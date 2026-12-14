@@ -175,7 +175,7 @@ test("nada na Central apaga feedback por relogio", () => {
   );
 });
 
-test("o erro da acao e uma FAIXA nas linhas de retorno do alto da acao", async () => {
+test("o erro da acao e uma FAIXA dentro da barra de acao do pedido", async () => {
   const markup = await painel({ actionError: "O iFood recusou o cancelamento." });
 
   const faixa = findRecorded(
@@ -192,18 +192,16 @@ test("o erro da acao e uma FAIXA nas linhas de retorno do alto da acao", async (
     "o texto do erro nao chega a tela",
   );
 
-  // Ela mora nas LINHAS DE RETORNO, no alto da coluna da acao, que e a parte
-  // que fica sempre a vista (Onda 1, 11/11/2026: a barra de comando desceu
-  // para o pe da coluna como atalhos quietos; o erro subiu com o estado).
-  const linhas = findRecorded(
-    (props) => props.className === "order-action-lines",
+  // Ela mora DENTRO da barra de acao, que e a parte que fica sempre a vista.
+  const barra = findRecorded(
+    (props) => props.className === "order-detail-actions",
   );
-  assert.ok(linhas, "as linhas de retorno da acao sumiram");
+  assert.ok(barra, "a barra de acao sumiu");
   const dentro = []
-    .concat(linhas.props.children ?? [])
+    .concat(barra.props.children ?? [])
     .flat(4)
     .some((filho) => filho && filho.props?.className === "order-detail-action-error");
-  assert.ok(dentro, "a faixa do erro esta solta, fora das linhas que ficam a vista");
+  assert.ok(dentro, "a faixa do erro esta solta, fora da barra que fica a vista");
 });
 
 test("quem tira a faixa e o operador — e ela some quando nao ha erro", async () => {

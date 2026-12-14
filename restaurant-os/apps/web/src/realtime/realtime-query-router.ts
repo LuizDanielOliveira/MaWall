@@ -131,7 +131,6 @@ const operationalResyncKeys = Array.from(
     "customer-history",
     "branch-settings",
     "settings",
-    "ready-clock",
     "delivery",
     "channel-shipping",
     "branch-regionalization",
@@ -168,20 +167,8 @@ export function invalidateOperationalQueries(
   let capabilitiesChanged = false;
   let deliveriesChanged = false;
   let courierPositionChanged = false;
-  let billPaidChanged = false;
 
   for (const event of eventNames) {
-    // O modo do pronto da filial mudou (pronto pelo tempo, 15/11/2026): so a
-    // hora do servidor e o modo. Antes do ramo `kitchen.*`, que releria os
-    // pedidos e as filas da cozinha e do bar a toa. `branch-settings`
-    // (16/11/2026, H3b-4): a Loja grava o tempo de preparo e solta SO este
-    // evento (nunca `settings.updated`); sem ela, Configuracoes > Producao
-    // aberta em outro aparelho mostrava a faixa velha ate o F5.
-    if (event === "kitchen.ready_clock.updated") {
-      keys.add("ready-clock");
-      keys.add("branch-settings");
-      continue;
-    }
     const tableEvent =
       event.startsWith("table.") ||
       event.startsWith("table_session.") ||
@@ -288,19 +275,6 @@ export function invalidateOperationalQueries(
       billKeys.forEach((key) => keys.add(key));
     }
 
-    // O DINHEIRO QUE ENTROU NA CONTA MUDA O CARIMBO DO PEDIDO (PR S2,
-    // 12/11/2026). A lista e o detalhe de Pedidos trazem `bill.paidCents`, e
-    // o pedido do link pago no link fica "PAGO NO LINK -- conferir no caixa"
-    // ate a conta registrar. So os dois eventos que mexem no pago, e so a
-    // lista e o detalhe (chave composta): resumo e filas de pronto nao leem
-    // o pago.
-    if (
-      event === "bill.payment_registered" ||
-      event === "bill.payment_reversed"
-    ) {
-      billPaidChanged = true;
-    }
-
     if (inventoryEvent) {
       inventoryKeys.forEach((key) => keys.add(key));
       addAiKeys([["brain", "stock"]]);
@@ -369,14 +343,10 @@ export function invalidateOperationalQueries(
       keys.add("delivery");
       // `branch-regionalization` alimenta a formatacao e o idioma de TODAS as
       // telas; sem ela aqui, fuso/moeda/idioma salvos em outro aparelho
-      // ficavam velhos ate o proximo login. `ready-clock`: o modo do pronto
-      // salvo em Configuracoes (quem le Configuracoes tambem recebe isto).
-      [
-        "branch-settings",
-        "settings",
-        "branch-regionalization",
-        "ready-clock",
-      ].forEach((key) => keys.add(key));
+      // ficavam velhos ate o proximo login.
+      ["branch-settings", "settings", "branch-regionalization"].forEach((key) =>
+        keys.add(key),
+      );
     }
 
     if (accessEvent) {
@@ -397,11 +367,6 @@ export function invalidateOperationalQueries(
     // lista de entregadores; a invalidacao estreita so entra quando o lote e
     // SO posicao.
     void invalidateCourierPositionQueries(queryClient);
-  }
-  // Um evento de pedido no mesmo lote ja rele todo `orders`.
-  if (billPaidChanged && !keys.has("orders")) {
-    void invalidateOperationalQuery(queryClient, { queryKey: ["orders", "center"] });
-    void invalidateOperationalQuery(queryClient, { queryKey: ["orders", "detail"] });
   }
   if (capabilitiesChanged) {
     void invalidateOperationalQuery(queryClient, {

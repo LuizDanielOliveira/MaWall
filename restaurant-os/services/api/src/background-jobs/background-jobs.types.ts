@@ -43,8 +43,6 @@ export const BackgroundJobName = {
   CardMachineInboxSync: 'card-machine-inbox.sync',
   // Nota fiscal F3 (16/10/2026): a emissao da NFC-e pela Focus NFe.
   FiscalIssue: 'fiscal.issue',
-  // Pronto pelo tempo (15/11/2026): o vigia do pronto que passou do prazo.
-  ReadyOverdueScan: 'kitchen.ready-overdue.scan',
 } as const;
 
 export type BackgroundJobName =
@@ -329,24 +327,6 @@ export const BACKGROUND_JOB_DEFINITIONS: readonly BackgroundJobDefinition[] = [
     intervalConfigKey: 'FISCAL_ISSUE_INTERVAL_MS',
     defaultIntervalMs: 30_000,
     enabledConfigKey: 'FISCAL_ISSUE_ENABLED',
-  },
-  {
-    // O VIGIA DO PRONTO VENCIDO (pronto pelo tempo, 15/11/2026, S6). A cada
-    // 30 s acha o pedido de canal ou de balcao cujo prazo da loja passou sem
-    // ninguem confirmar o pronto e AVISA na Central (`ORDER_READY_OVERDUE`);
-    // fecha o aviso quando o pedido deixa de estar vencido. Nunca escreve
-    // status de pedido, comanda ou item: o relogio nunca grava pronto. Lane
-    // critica (a unica que todo ambiente tem, e o aviso e operacional);
-    // prioridade 12, logo atras do motor de alertas (10) e na frente do
-    // dinheiro parado (15). Sob lease por nome; sem marca d'agua: cada tique
-    // rele o estado de agora.
-    schedulerId: 'kitchen-ready-overdue-scan-v1',
-    name: BackgroundJobName.ReadyOverdueScan,
-    lane: BackgroundJobLane.Critical,
-    priority: 12,
-    intervalConfigKey: 'READY_OVERDUE_SCAN_INTERVAL_MS',
-    defaultIntervalMs: 30_000,
-    enabledConfigKey: 'READY_OVERDUE_SCAN_ENABLED',
   },
 ] as const;
 

@@ -1,4 +1,3 @@
-import "./privacy-locale";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Download, ShieldCheck } from "lucide-react";
 import { useState } from "react";

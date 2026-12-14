@@ -88,21 +88,16 @@ test("the cancellation state is a backend verdict with the five honest states", 
   assert.match(stateModule, /const canReopen =\s*!partnerCancelled &&/);
 });
 
-test("the panel draws the chip; the queue row says the state through the next-action table", () => {
+test("one chip component serves the card and the panel, and never invents a state", () => {
   assert.match(chip, /export function ChannelCancellationChip\(/);
   assert.match(chip, /if \(!state\) return null;/);
+  assert.match(orderCard, /import \{ ChannelCancellationChip \} from "\.\/ChannelCancellationChip";/);
   assert.match(detailPanel, /import \{ ChannelCancellationChip \} from "\.\/ChannelCancellationChip";/);
-  /*
-   * ONDA 2: a LINHA da fila deixou de desenhar o selo. O estado do
-   * cancelamento virou PROXIMO PASSO da tabela unica ("iFood negou",
-   * "Aguardando o iFood"), no lugar da situacao, e o cancelado negado subiu
-   * para "Precisa de voce". O comportamento e provado montando a linha
-   * (`orders-row-situation.behavior.test.mjs`) e na tabela (O1 de
-   * `orders-next-action.test.mjs`); aqui fica so a fronteira: um selo a mais
-   * na linha diria o mesmo estado duas vezes, em duas cores.
-   */
-  assert.doesNotMatch(orderCard, /<ChannelCancellationChip/);
-  assert.match(orderCard, /const next = orderNextAction\(nextInput\);/);
+  // Cartao: so para pedido CANCELLED, lendo a anotacao da lista.
+  assert.match(
+    orderCard,
+    /\{order\.status === "CANCELLED" && \(\s*<ChannelCancellationChip\s*state=\{order\.channelLink\?\.cancellation \?\? null\}/,
+  );
   // Painel: a logistica manda; a lista e retaguarda.
   assert.match(
     detailPanel,

@@ -2,7 +2,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -18,7 +17,6 @@ import { RealtimeConnectionContext } from "../../../realtime/use-realtime";
 import { useBranchSettingsContext } from "../../../app/use-branch-settings-context";
 import { useOperationalFlags } from "../../../lib/use-operational-flags";
 import { useAuth } from "../../../auth/use-auth";
-import { markSelfStepUp, reuseSelfStepUp } from "../model/self-step-up";
 import { MAIN_STORE_ID, useBrandLens } from "../../../lib/brand-lens";
 import { isCashRegisterRequired } from "../../../lib/payment-error-code.js";
 import { operatorErrorMessage } from "../../../lib/operator-error";
@@ -27,10 +25,6 @@ import { flyTo } from "../../../ui/fly-to";
 import { formatCurrency, formatTime } from "../../../ui/formatters";
 import {
   addTableItem,
-  adjustBillDiscount,
-  adjustBillService,
-  approveOnThisDevice,
-  approversFor,
   createDelivery,
   createDirect,
   createTableOrder,
@@ -49,9 +43,6 @@ import {
   tableOrder,
 } from "../api/novo-pedido-client";
 import { novoPedidoAbilities, type NovoPedidoAbilities } from "../model/abilities";
-import { adjustedTotal, approvalLive, DEFAULT_DISCOUNT_POLICY, discountCentsOf, discountState, feeState, NO_ADJUSTMENTS, servicePct, serviceState, type Adjustments, type AdjustPerms, type Approval, type DiscountAdj, type DiscountPolicy } from "../model/adjust";
-
-import { adjustFeaturesOf, billDiscountBody, NO_ADJUST_FEATURES, serviceBody } from "../model/adjust-payload";
 import type { SectionAccessContext } from "../../../lib/section-access";
 import {
   addLine,
@@ -63,7 +54,6 @@ import {
   sentKeys,
   type Channel,
   type Draft,
-  type HeldBuild,
   type Line,
   type LineProblem,
   type Owner,
@@ -151,10 +141,9 @@ import {
   togetherLines,
   type MesaDraft,
   type SessionBill,
-  type TableProjection,
   type TableProgress,
 } from "../model/mesa";
-import { classifyError, type AdjustRefusal, type ApprovalReason } from "../model/refusal";
+import { classifyError } from "../model/refusal";
 import { classifyPaymentError, paymentFate, type PaymentFate } from "../model/payment-outcome";
 import {
   cashAmountToRegister,
@@ -165,30 +154,14 @@ import {
   primaryLabel,
   totalOf,
   itemCount,
-  itemsTotal,
   pickupWhoDone,
   deliveryClientMissing,
   onlyDigits,
 } from "../model/rules";
-import type { AddGuard, KeyBridge } from "./use-modal-keys";
-import { gestureTime } from "./gesture-time";
-
-/** O retangulo do elemento sem a escala do :active (o `scale(0.97)` do `.np-btn`). */
-function unscaledRect(element: HTMLElement | null): AddGuard["rect"] {
-  if (!element) return null;
-  const rect = element.getBoundingClientRect();
-  const match = /matrix\(([-\d.e]+)/.exec(getComputedStyle(element).transform ?? "");
-  const scale = match ? Number(match[1]) : 1;
-  const grow = (size: number) => (scale > 0 && scale < 1 ? (size / scale - size) / 2 : 0);
-  const dx = grow(rect.width);
-  const dy = grow(rect.height);
-  return { left: rect.left - dx, top: rect.top - dy, right: rect.right + dx, bottom: rect.bottom + dy };
-}
-import { buildHasContent, buildOfHeld, heldOf } from "../model/held-build";
+import type { KeyBridge } from "./use-modal-keys";
 import {
   BUILD_FOCUS,
   modeFor,
-  desenhoNovoFor,
   type Actions,
   type BuildState,
   type IntakeState,
@@ -198,9 +171,6 @@ import {
   type Ui,
   type FocusTarget,
 } from "../np-context";
-
-/** Sem permissao nenhuma de ajuste (abilities antigas, sem `adjust`). */
-const NO_ADJUST_PERMS: AdjustPerms = { discount: false, discountHigh: false, fee: false, service: false };
 
 /*
  * O CONTROLE DO MODAL: rascunho, tela, dados e acoes. A tela (`*.tsx`) so
@@ -228,31 +198,19 @@ export type NovoPedidoProps = {
   /** Retomar este rascunho em espera (em vez de abrir um novo). */
   resumeKey?: string | null;
   onClose: (outcome: NovoPedidoOutcome) => void;
-  /**
-   * Comanda viva (>= 1280 px, decisao 6 do dono): com ela, o pedido criado
-   * chega ao host NA HORA (uma vez so) e o modal mostra "Pedido criado", que
-   * espera o operador (N ou Enter = novo pedido; Esc ou Fechar = fecha com
-   * `empty`, o pouso ja aconteceu). Sem ela (e abaixo de 1280 px), o modal
-   * fecha sozinho com `created` como sempre.
-   */
-  onCreated?: (outcome: CreatedOutcome) => void;
 };
-
-export type CreatedOutcome = Extract<NovoPedidoOutcome, { kind: "created" }>;
 
 /** O ultimo canal usado nesta aba: o modal abre nele. */
 let lastChannel: Channel = "balcao";
 
 /**
  * Abre no passo 1: entrega sem cliente pronto, mesa sem mesa escolhida e,
- * no modo largo abaixo de 1280 px (prototipo aprovado), retirada sem "para
- * quem". Na Comanda viva (`novo`) a retirada nao tem passo 1: o nome e o
- * telefone moram no cartao da comanda.
+ * no modo largo (prototipo aprovado), retirada sem "para quem".
  */
-function needsStep1(draft: Draft, mode: Mode, novo: boolean) {
+function needsStep1(draft: Draft, mode: Mode) {
   if (draft.channel === "entrega") return !clientDone(draft);
   if (draft.channel === "mesa") return !draft.table;
-  if (draft.channel === "retirada") return mode === "wide" && !novo && !pickupWhoDone(draft);
+  if (draft.channel === "retirada") return mode === "wide" && !pickupWhoDone(draft);
   return false;
 }
 
@@ -286,19 +244,7 @@ const INITIAL_UI: Ui = {
   tableQuery: "",
   tablePage: null,
   adoptFailed: false,
-  heldUndo: null,
 };
-
-/** Quanto o botao principal espera depois que a montagem fecha (toque duplo, Enter repetido). */
-export const SUBMIT_AFTER_BUILD_MS = 400;
-/*
- * Depois de ADICIONAR (nunca depois de Voltar/Esc), por 750 ms (ADD_GUARD_MS,
- * em use-modal-keys) o botao principal inteiro e o lugar onde estava o
- * "Adicionar" (24 px de folga) nao aceitam ponteiro: cobre o toque duplo lento
- * do toque (o Chrome zera a contagem em ~300 ms e o 2o toque chega com
- * `detail` 1) e o duplo clique do Windows (ate 500 ms), sem depender de
- * `detail`. Vale para a barra de cima do nivel 2 (busca, "Em espera", X).
- */
 
 /** Recusa do servidor (4xx): tentar de novo sozinho nao muda nada. */
 function clientRefusal(error: unknown) {
@@ -379,20 +325,10 @@ export function useNovoPedido(
   const ownerRef = useRef(props.owner);
   const onCloseRef = useRef(props.onClose);
   onCloseRef.current = props.onClose;
-  const onCreatedRef = useRef(props.onCreated);
-  onCreatedRef.current = props.onCreated;
 
   const [mode, setMode] = useState<Mode>(() => modeFor(window.innerWidth));
-  const [wideEnough, setWideEnough] = useState(() => desenhoNovoFor(window.innerWidth));
-  /** O desenho novo (Quadro do cardapio): modo largo e >= 1280 px. */
-  const desenhoNovo = mode === "wide" && wideEnough;
-  const desenhoNovoRef = useRef(desenhoNovo);
-  desenhoNovoRef.current = desenhoNovo;
   useEffect(() => {
-    const onResize = () => {
-      setMode(modeFor(window.innerWidth));
-      setWideEnough(desenhoNovoFor(window.innerWidth));
-    };
+    const onResize = () => setMode(modeFor(window.innerWidth));
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
@@ -421,9 +357,7 @@ export function useNovoPedido(
   draftRef.current = draft;
 
   const [ui, setUiState] = useState<Ui>(() =>
-    needsStep1(draft, modeFor(window.innerWidth), modeFor(window.innerWidth) === "wide" && desenhoNovoFor(window.innerWidth))
-      ? { ...INITIAL_UI, tab: "client" }
-      : INITIAL_UI,
+    needsStep1(draft, modeFor(window.innerWidth)) ? { ...INITIAL_UI, tab: "client" } : INITIAL_UI,
   );
   const uiRef = useRef(ui);
   uiRef.current = ui;
@@ -441,8 +375,6 @@ export function useNovoPedido(
   // Retomado: a montagem o toma (vivo desta aba) e avisa a espera.
   const persistedRef = useRef(Boolean(props.resumeKey) && draft.key === props.resumeKey);
   /** O rascunho continua desta aba: aberto, com conteudo, nada concluido. */
-  // A montagem aberta guardada no rascunho, para o `pagehide` (definida mais abaixo).
-  const withOpenBuildRef = useRef<(current: Draft) => Draft>((current) => current);
   const isLive = useCallback(
     (current: Draft) =>
       !closedRef.current &&
@@ -499,9 +431,7 @@ export function useNovoPedido(
     // Recarregar: o rascunho vai para a espera ja (a aba nova mostra
     // "Retomar" na hora). Pagina guardada pelo navegador ("voltar"): viva.
     const hide = (event: PageTransitionEvent) => {
-      // Recarregar com a montagem aberta: ela vai junto (Quadro), mesmo que
-      // seja a unica coisa feita.
-      const current = withOpenBuildRef.current(draftRef.current);
+      const current = draftRef.current;
       if (!isLive(current)) return;
       if (event.persisted) keepLive(current);
       else holdDraft(current);
@@ -598,9 +528,6 @@ export function useNovoPedido(
   // S3: o servidor anunciou a chave propria? Entao so ela libera fora do raio.
   const outOfRangeServer = intakeState === "known" && intake.features.includes(INTAKE_FEATURE.outOfRangePermission);
   const outOfRangeAllowed = (outOfRangeServer ? abilities.outOfRangeServer : abilities.outOfRange) && !ui.outForbidden;
-  // Os Ajustes: cada secao so com o recurso anunciado (contrato 7.1).
-  const adjustFeatures = intakeState === "known" ? adjustFeaturesOf(intake.features) : NO_ADJUST_FEATURES;
-  const adjustPerms = abilities.adjust ?? NO_ADJUST_PERMS;
   const retryIntake = useCallback(() => void intakeQuery.refetch(), [intakeQuery]);
 
   /* --------------------------------- mesa --------------------------------- */
@@ -745,11 +672,6 @@ export function useNovoPedido(
     typeof (settings as { serviceFeePercent?: unknown } | null | undefined)?.serviceFeePercent === "number"
       ? (settings as { serviceFeePercent: number }).serviceFeePercent
       : null;
-  // O servico DESTA conta (Ajustes): so com o recurso anunciado; vale na
-  // projecao como no servidor (vence o da filial, tambem com a conta pedida).
-  const serviceOverride = adjustFeatures.service && draft.adjust?.service ? servicePct(draft.adjust.service, null) : null;
-  // O desconto DESTA conta (Ajustes da Mesa): sobre a conta depois de lancar.
-  const tableDiscount = adjustFeatures.discount && draft.channel === "mesa" ? draft.adjust?.discount ?? null : null;
   const cartCents = useMemo(() => draft.lines.reduce((sum, line) => sum + line.unitCents * line.qty, 0), [draft.lines]);
   const pendingCents = useMemo(
     () => pendingLines({ lines: draft.lines, table: draft.table }).reduce((sum, line) => sum + line.unitCents * line.qty, 0),
@@ -774,40 +696,30 @@ export function useNovoPedido(
   // A projecao exata da conta depois de lancar (a regra do servidor); sem os
   // dados para ela, `null` e a sacola mostra so os fatos. Durante o envio
   // fica a de antes (o progresso anda antes de a leitura voltar).
-  const lastProjection = useRef<TableProjection | null>(null);
-  // A conta com um servico qualquer (o editor do servico mostra o "fica").
-  const projectFor = useCallback(
-    (override: number | null, discount: Pick<DiscountAdj, "mode" | "value"> | null = null) => {
-      const mesa = draft.table;
-      if (!mesa || !draft.lines.length) return null;
-      // A mesa virou (outro cliente, ou livre de novo): ate o gesto do operador
-      // nao se sabe em que conta as linhas entram; nunca na do cliente novo (B2).
-      if (turnNow.kind !== "ok") return null;
-      // Conta pedida com a regra da filial ainda desconhecida: nao se sabe se a
-      // taxa trava ou se a conta reabre.
-      if (mesaView?.requested && allowAfterKnown === null) return null;
-      return projectBill({
-        bill: billVisible ? freshPair?.bill ?? null : null,
-        free: !sessionId,
-        percent: servicePercent,
-        reopening: reopenAtSend(mesa, mesaView, allowAfterRequest),
-        servicePct: override,
-        discountOf: discount ? (subtotal: number) => discountCentsOf(discount, subtotal) : null,
-        addCents: centsToBill({
-          pendingCents,
-          orders: sessionId ? freshPair?.orders ?? null : [],
-          mesa,
-          hasSession: Boolean(sessionId),
-        }),
-      });
-    },
-    [allowAfterKnown, allowAfterRequest, billVisible, draft.lines.length, draft.table, freshPair, mesaView, pendingCents, servicePercent, sessionId, turnNow],
-  );
-  // Durante o envio fica a de antes (o progresso anda antes de a leitura voltar).
-  const projection = useMemo(
-    () => (draft.submit.state === "sending" ? lastProjection.current : projectFor(serviceOverride, tableDiscount)),
-    [draft.submit.state, projectFor, serviceOverride, tableDiscount],
-  );
+  const lastProjection = useRef<{ totalCents: number; serviceCents: number } | null>(null);
+  const projection = useMemo(() => {
+    const mesa = draft.table;
+    if (!mesa || !draft.lines.length) return null;
+    if (draft.submit.state === "sending") return lastProjection.current;
+    // A mesa virou (outro cliente, ou livre de novo): ate o gesto do operador
+    // nao se sabe em que conta as linhas entram; nunca na do cliente novo (B2).
+    if (turnNow.kind !== "ok") return null;
+    // Conta pedida com a regra da filial ainda desconhecida: nao se sabe se a
+    // taxa trava ou se a conta reabre.
+    if (mesaView?.requested && allowAfterKnown === null) return null;
+    return projectBill({
+      bill: billVisible ? freshPair?.bill ?? null : null,
+      free: !sessionId,
+      percent: servicePercent,
+      reopening: reopenAtSend(mesa, mesaView, allowAfterRequest),
+      addCents: centsToBill({
+        pendingCents,
+        orders: sessionId ? freshPair?.orders ?? null : [],
+        mesa,
+        hasSession: Boolean(sessionId),
+      }),
+    });
+  }, [allowAfterKnown, allowAfterRequest, billVisible, draft.lines.length, draft.submit.state, draft.table, freshPair, mesaView, pendingCents, servicePercent, sessionId, turnNow]);
   if (draft.submit.state !== "sending") lastProjection.current = projection;
   const mesaState = {
     tables: tableViews,
@@ -887,20 +799,10 @@ export function useNovoPedido(
       brandId: effBrand,
       streetSale,
       keepInPlace: keepInPlace.current,
-      // O pausado no lugar e do quadro (>= 1280 px); abaixo, o fim (a main).
-      pausedInPlace: desenhoNovo,
-      // Com varias marcas, a categoria que nao vende em loja nenhuma nao entra
-      // (so na Comanda viva; abaixo de 1280 px o cardapio e o da main).
-      orphansOut: desenhoNovo && brandOptions.length > 0,
     });
     if (!keepInPlace.current && products.length) keepInPlace.current = sellableIds(list);
     return list;
-  }, [brandOptions.length, desenhoNovo, effBrand, products, streetSale]);
-  // Comanda viva: o trilho esconde os pausados, menos os que vendiam na abertura (B5).
-  const soldAtOpen = useMemo(() => {
-    void entries;
-    return keepInPlace.current;
-  }, [entries]);
+  }, [effBrand, products, streetSale]);
 
   const brands = useMemo(
     () =>
@@ -948,14 +850,10 @@ export function useNovoPedido(
     // Linha que ja esta no servidor (rascunho da mesa) tem o preco e a vez que
     // o servidor gravou: nao se reconfere (nada a aceitar, nada a tirar daqui).
     const onServer = sentKeys({ table: draft.table });
-    // Confere pela lista INTEIRA (ativo + disponivel), nunca pela grade: com
-    // varias marcas a grade tira o orfao (`orphansOut`), que existe, esta ativo
-    // e o servidor aceita; marca-lo "acabou" mentiria. A marca e do "Falta".
-    const whole = catalogEntries(products, { brandId: null, streetSale, pausedInPlace: true });
     for (const line of draft.lines) {
       if (onServer.has(line.key)) continue;
       const product = productById.get(line.productId);
-      const entry = whole.find((item) => item.product.id === line.productId);
+      const entry = entries.find((item) => item.product.id === line.productId);
       if (!product || !entry || entry.unavailable) {
         problems[line.key] = { kind: "soldout" };
         gone += 1;
@@ -968,7 +866,7 @@ export function useNovoPedido(
       dispatch({ type: "mark", problems });
       setUi({ recheck: { price, gone } });
     }
-  }, [draft.created, draft.lines, draft.submit.state, draft.table, productById, products, productsQuery.isSuccess, setUi, streetSale]);
+  }, [draft.created, draft.lines, draft.submit.state, draft.table, entries, productById, productsQuery.isSuccess, setUi]);
 
   /* --------------------------------- regras -------------------------------- */
 
@@ -983,18 +881,6 @@ export function useNovoPedido(
   };
   const changeLimit = panelChangeLimit(payRules, "delivery");
   const counterChangeLimit = panelChangeLimit(payRules, "counter");
-  // O limite da filial e o "desconto ligado" (flags operacionais; contrato 7.3).
-  const flagValues = (flagsQuery.data ?? {}) as { allowDiscounts?: unknown; defaultDiscountLimitPercent?: unknown };
-  // As regras do desconto: o `intake-context` (quando o servidor anuncia) vence
-  // as flags operacionais; sem nenhum, R$ 50 e limite desconhecido.
-  const discountLimitPct =
-    typeof intake.defaultDiscountLimitPercent === "number"
-      ? intake.defaultDiscountLimitPercent
-      : typeof flagValues.defaultDiscountLimitPercent === "number"
-        ? flagValues.defaultDiscountLimitPercent
-        : null;
-  const allowDiscounts = (intake.allowDiscounts ?? flagValues.allowDiscounts) !== false;
-  const discountPolicy: DiscountPolicy = { approvalCents: intake.discountApprovalCents ?? DEFAULT_DISCOUNT_POLICY.approvalCents, limitPct: discountLimitPct };
   const missing = missingOf(draft, {
     building: building || null,
     canReceive,
@@ -1018,94 +904,8 @@ export function useNovoPedido(
         : undefined,
     channelOff: draft.channel === "mesa" && !channels.includes("mesa"),
     intake: intakeState,
-    adjust: {
-      perms: adjustPerms,
-      discount: adjustFeatures.discount && allowDiscounts,
-      fee: adjustFeatures.fee,
-      surcharge: adjustFeatures.surcharge,
-      service: adjustFeatures.service,
-      limitPct: discountLimitPct,
-      approvalCents: discountPolicy.approvalCents,
-      mesaBase: draft.channel === "mesa" ? projection?.subtotalCents ?? null : null,
-    },
   });
   const primary = primaryLabel(draft, canReceive, reopenAtSend(draft.table, mesaView, allowAfterRequest));
-  // Os Ajustes como a tela os ve: as secoes deste canal, o desconto contra os
-  // itens de agora e os totais (o mesmo calculo do total e do corpo).
-  const quotedFee = draft.channel === "entrega" ? deliveryFee({ channel: "entrega", address: draft.address ?? null }) : null;
-  // A taxa trocada vale sobre a cotacao em que o gerente a trocou: o endereco
-  // mudou (outra cotacao), a troca sai e a sacola avisa no lugar (Metade de
-  // uma cotacao velha nunca fica calada).
-  const feeAdj = draft.adjust?.fee ?? null;
-  const feeBase = feeAdj?.quotedCents;
-  useEffect(() => {
-    if (draft.channel !== "entrega" || !feeAdj || feeBase === undefined || quotedFee === null || quotedFee === feeBase || isFrozen(draft)) return;
-    dispatch({ type: "adjust", patch: { fee: null } });
-    setUi({ feeReset: feeAdj.feeCents });
-  }, [draft, feeAdj, feeBase, quotedFee, setUi]);
-  const adjustTotals = adjustedTotal({
-    itemsCents: itemsTotal(draft.lines),
-    quotedFeeCents: quotedFee,
-    adjust: draft.adjust,
-    perms: adjustPerms,
-    channel: draft.channel,
-  });
-  // A base do desconto: os itens; na Mesa, a conta depois de lancar.
-  const discountBase = draft.channel === "mesa" ? projection?.subtotalCents ?? itemsTotal(draft.lines) : itemsTotal(draft.lines);
-  const adjustCtx = {
-    features: adjustFeatures,
-    perms: adjustPerms,
-    limitPct: discountLimitPct,
-    allowDiscounts,
-    // Na Mesa, o servico e o desconto DESTA conta (as rotas pedem
-    // `bill.discount.apply`).
-    any:
-      draft.channel === "mesa"
-        ? (adjustFeatures.service || (adjustFeatures.discount && allowDiscounts)) && adjustPerms.discount && abilities.table
-        : // Sem `bill.discount.apply` o botao fica: o painel diz por que nao ha desconto.
-          (adjustFeatures.discount && allowDiscounts) || adjustFeatures.surcharge || (draft.channel === "entrega" && adjustFeatures.fee),
-    discount: discountState(draft.adjust?.discount, discountBase, adjustPerms, discountPolicy),
-    policy: discountPolicy,
-    discountBase,
-    // O total com outro desconto em R$ (o "fica" do editor).
-    discountAfter: (cents: number) =>
-      draft.channel === "mesa"
-        ? projectFor(serviceOverride, { mode: "brl", value: cents })?.totalCents ?? null
-        : adjustTotals.totalCents + adjustTotals.discountCents - cents,
-    fee: draft.channel === "entrega" ? feeState(draft.adjust?.fee, quotedFee, adjustPerms) : null,
-    service: draft.channel === "mesa" ? serviceState(draft.adjust?.service, adjustPerms) : null,
-    housePct: servicePercent,
-    serviceAfter: (pct: number | null) => (draft.channel === "mesa" ? projectFor(pct, tableDiscount) : null),
-    totals: adjustTotals,
-    quotedFeeCents: quotedFee,
-    approvers: (action: string) => approversFor(token, action),
-    selfId: auth.user?.id ?? null,
-    selfReuse: (amountCents: number) => reuseSelfStepUp(auth.user?.id ?? null, auth.user?.name ?? "", amountCents),
-    approve: async (input: { approverId: string; code: string; action: string; amountCents: number }): Promise<Approval> => {
-      // O PROPRIO LOGADO (decisao do coordenador, 11/11): o segundo fator do
-      // painel (`POST /auth/mfa/step-up`, o mesmo do estorno), um codigo que
-      // vale 300 s; o ajuste segue sem comprovante. Outra pessoa: o comprovante
-      // por ajuste da rota de aprovacao.
-      if (input.approverId === auth.user?.id) {
-        await api.mfaStepUp("totp", input.code);
-        return markSelfStepUp(input.approverId, auth.user?.name ?? "", input.amountCents);
-      }
-      const reply = await approveOnThisDevice(token, {
-        approverUserId: input.approverId,
-        code: input.code,
-        action: input.action,
-        amountCents: input.amountCents,
-      });
-      return {
-        token: reply.approvalToken,
-        byId: reply.approver.id,
-        byName: reply.approver.name,
-        upToCents: reply.maxAmountCents,
-        at: Date.now(),
-        ...(Number.isFinite(Date.parse(reply.expiresAt)) ? { expiresAt: Date.parse(reply.expiresAt) } : {}),
-      };
-    },
-  };
   const total = totalOf(draft);
   const change = changeDue(draft, canReceive);
 
@@ -1235,45 +1035,6 @@ export function useNovoPedido(
     [],
   );
 
-  /**
-   * O pedido criado (e, cobrando agora, recebido). Sem `onCreated` (ou abaixo
-   * de 1280 px): o "{code} na cozinha" do botao e o modal fecha sozinho com o
-   * pedido (como sempre). Com ele (decisao 6): o host recebe o pedido NA HORA,
-   * uma vez so, e a tela "Pedido criado" espera o operador.
-   */
-  const landedRef = useRef(false);
-  const landCreated = useCallback(
-    (outcome: CreatedOutcome, current: Draft, totalCents: number, extraItems = 0) => {
-      const host = onCreatedRef.current;
-      if (!host || !desenhoNovoRef.current) {
-        later(() => finish(outcome), window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650);
-        return;
-      }
-      if (landedRef.current || closedRef.current) return;
-      landedRef.current = true;
-      // "Novo pedido" nasce no mesmo canal deste.
-      lastChannel = current.channel;
-      const mesa = current.channel === "mesa" ? current.table : null;
-      setUi({
-        done: {
-          code: outcome.code,
-          channel: current.channel,
-          who: mesa ? mesa.code : current.customer.name.trim(),
-          brand: mesa ? "" : brandName(current.brandId),
-          count: itemCount(current.lines) + extraItems,
-          totalCents,
-          note: outcome.feedback,
-          tone: outcome.tone,
-        },
-        pop: null,
-        popAnchor: null,
-        noteOpen: false,
-      });
-      host(outcome);
-    },
-    [brandName, finish, later, setUi],
-  );
-
   const autoBrand = useCallback(
     (product: Product) => {
       const current = draftRef.current;
@@ -1284,15 +1045,14 @@ export function useNovoPedido(
     [brandIds],
   );
 
-  /** Poe a linha na sacola; `false` = a sacola esta cheia (50 linhas) e nada entrou. */
   const pushLine = useCallback(
-    (line: Line, from: HTMLElement | null, product: Product): boolean => {
+    (line: Line, from: HTMLElement | null, product: Product) => {
       const { key, full } = addLine(draftRef.current, line);
       if (full) {
         const at = Date.now();
         setUi({ cartFull: at });
         later(() => setUi((u) => (u.cartFull === at ? { cartFull: null } : {})), 4_200);
-        return false;
+        return;
       }
       const merged = key !== line.key;
       autoBrand(product);
@@ -1304,98 +1064,20 @@ export function useNovoPedido(
         removed: null,
       });
       flyToLine(from, key);
-      return true;
     },
     [autoBrand, flyToLine, later, setUi],
   );
 
-  // A montagem aberta com algo feito nunca se perde ao sair dela (outra
-  // montagem, o Conferir, os Ajustes, voltar ao cardapio): fica guardada no
-  // rascunho. A edicao de uma linha nao guarda (a linha fica). A guardada so
-  // sai do rascunho quando vira linha (Adicionar) ou e descartada; retomar a
-  // deixa la (R2). `consumedRef`: so o que foi ADICIONADO de verdade (R3).
-  const consumedRef = useRef(new Set<string>());
-  /** A montagem aberta como fica guardada (null: nada a guardar). */
-  // ABAIXO DE 1280 NAO SE CRIA "MONTANDO" (regra do coordenador, 12/11): sem
-  // o desenho novo, Voltar/Esc/Ajustes/outro produto descartam a montagem como
-  // a producao (7848e4af). Excecao unica: a que veio de uma guardada (criada
-  // acima do corte) volta a ser guardada ao sair.
-  const holdable = useCallback((build: BuildState) => desenhoNovo || Boolean(build.fromHeld), [desenhoNovo]);
-  const openHeld = useCallback((): HeldBuild | null => {
-    const open = uiRef.current.build;
-    if (!open || open.editKey || !holdable(open) || !buildHasContent(open)) return null;
-    if (open.holdKey && consumedRef.current.has(open.holdKey)) return null;
-    const name = productById.get(open.productId)?.name ?? "";
-    return heldOf(open, name, open.holdKey ?? randomKey());
-  }, [holdable, productById]);
-  const stashBuild = useCallback(() => {
-    const held = openHeld();
-    if (held) dispatch({ type: "hold", build: held });
-  }, [openHeld]);
-  /** O rascunho com a montagem aberta ja guardada (para gravar de uma vez: fechar, espera, recarregar). */
-  const withOpenBuild = useCallback(
-    (current: Draft): Draft => {
-      if (isFrozen(current)) return current;
-      const held = openHeld();
-      if (held) return reduceDraft(current, { type: "hold", build: held });
-      // A retomada esvaziada (B7) sai da espera junto: nunca volta como era.
-      const open = uiRef.current.build;
-      if (open && !open.editKey && open.holdKey && !buildHasContent(open)) return reduceDraft(current, { type: "unhold", key: open.holdKey });
-      return current;
-    },
-    [openHeld],
-  );
-  withOpenBuildRef.current = withOpenBuild;
-  // Toda saida da montagem guarda o que tem conteudo (o dono: dado digitado
-  // nunca se perde), inclusive as que nao passam pelo Voltar/X: canal
-  // desligado no meio, passo do cliente, Conferir, Ajustes.
-  const lastBuildRef = useRef<BuildState | null>(null);
-  // A tela trocou da montagem para o cardapio/sacola: o botao principal da
-  // sacola fica no mesmo canto do "Adicionar"; o 2o toque de um toque duplo
-  // (ou o Enter repetido) nunca lanca o pedido (ver `submit`).
-  const leftBuildAt = useRef(Number.NEGATIVE_INFINITY);
-  const addGuard = useRef<AddGuard>({ rect: null, at: Number.NEGATIVE_INFINITY });
-  const activeBuild = ui.view === "build" ? ui.build : null;
-  useLayoutEffect(() => {
-    const prev = lastBuildRef.current;
-    lastBuildRef.current = activeBuild;
-    // A hora do GESTO que saiu da montagem (o clique no Adicionar), nao a do efeito.
-    if (prev && !activeBuild) leftBuildAt.current = gestureTime();
-    if (!prev || prev.editKey || !prev.holdKey || activeBuild?.holdKey === prev.holdKey) return;
-    // Saiu da montagem sem limpar a montagem (a vista mudou): limpa, para ela
-    // nunca voltar duas vezes (aberta e guardada).
-    if (uiRef.current.build === prev) setUi({ build: null });
-    if (consumedRef.current.has(prev.holdKey) || isFrozen(draftRef.current) || !holdable(prev)) return;
-    if (!buildHasContent(prev)) {
-      // Retomada e esvaziada (tirou o sabor) e saiu: a guardada antiga NAO
-      // volta como era nem trava o pedido; sai com o mesmo Desfazer do X (B7).
-      const list = draftRef.current.held ?? [];
-      const index = list.findIndex((item) => item.key === prev.holdKey);
-      if (index < 0) return;
-      dispatch({ type: "unhold", key: prev.holdKey });
-      const at = Date.now();
-      setUi({ heldUndo: { build: list[index], index, at } });
-      later(() => setUi((u) => (u.heldUndo?.at === at ? { heldUndo: null } : {})), 6_000);
-      return;
-    }
-    // A mesma chave: atualiza a guardada no lugar (retomada e mexida).
-    dispatch({ type: "hold", build: heldOf(prev, productById.get(prev.productId)?.name ?? "", prev.holdKey) });
-  }, [activeBuild, holdable, later, productById, setUi]);
-
   const openBuilder = useCallback(
-    (product: Product, options: { editKey?: string; fromConferir?: boolean; qty?: number } = {}) => {
+    (product: Product, options: { editKey?: string; fromConferir?: boolean } = {}) => {
       const current = draftRef.current;
       if (isFrozen(current)) return;
-      stashBuild();
       const line = options.editKey ? current.lines.find((item) => item.key === options.editKey) : null;
       const build: BuildState = {
         productId: product.id,
         editKey: options.editKey ?? null,
         fromConferir: Boolean(options.fromConferir),
-        // "2 calabresa" + Enter (a busca do cardapio): a montagem abre com 2.
-        qty: line?.qty ?? Math.max(1, Math.min(99, options.qty ?? 1)),
-        qty0: line?.qty ?? Math.max(1, Math.min(99, options.qty ?? 1)),
-        holdKey: randomKey(),
+        qty: line?.qty ?? 1,
         note: line?.note ?? "",
         picks: {},
         pizza: null,
@@ -1409,7 +1091,7 @@ export function useNovoPedido(
       };
       setUi({ view: "build", build, tab: "menu", pop: null, popAnchor: null, qtyKey: null });
     },
-    [setUi, stashBuild],
+    [setUi],
   );
 
   const tapProduct = useCallback(
@@ -1425,9 +1107,7 @@ export function useNovoPedido(
         return;
       }
       if (entry.hasChoices) {
-        // "2 smash" abre a montagem com 2 so no desenho novo; abaixo de 1280,
-        // como a main, abre com 1.
-        openBuilder(product, desenhoNovo ? { qty } : {});
+        openBuilder(product);
         return;
       }
       pushLine(
@@ -1446,7 +1126,7 @@ export function useNovoPedido(
         product,
       );
     },
-    [desenhoNovo, later, openBuilder, pushLine, setUi],
+    [later, openBuilder, pushLine, setUi],
   );
 
   const backFromBuild = useCallback(
@@ -1487,25 +1167,13 @@ export function useNovoPedido(
         // Meio a meio com os dois sabores: "Cobra o sabor mais caro" (38).
         ...(build.pizza?.half === "meio" && build.pizza.flavors[0] && build.pizza.flavors[1] ? { rule: "max" as const } : {}),
       };
-      // O retangulo do "Adicionar" (ver ADD_GUARD_MS): o 2o toque ali nao vale.
-      // A hora do GESTO que adicionou (sem gesto: a adicao automatica, o agora).
-      addGuard.current = { rect: unscaledRect(from), at: gestureTime() };
       if (build.editKey) {
         dispatch({ type: "replace", key: build.editKey, line });
         setUi({ fresh: { key: line.key, n: Date.now() } });
         backFromBuild(line.key);
         return;
       }
-      // Sacola cheia (R4): a montagem NAO fecha nem se perde; o aviso aparece
-      // no proprio rodape (Quadro) e na sacola.
-      if (!pushLine(line, from, detail)) {
-        setUi({ build: { ...build, hint: { kind: "full" } } });
-        return;
-      }
-      if (build.holdKey) {
-        consumedRef.current.add(build.holdKey);
-        dispatch({ type: "unhold", key: build.holdKey });
-      }
+      pushLine(line, from, detail);
       setUi({ build: null, view: "menu" });
       focus("#np-search", true);
     },
@@ -1681,13 +1349,7 @@ export function useNovoPedido(
       if (current.channel === "mesa" && mesaStarted(current.table)) return;
       lastChannel = channel;
       dispatch({ type: "channel", channel });
-      // Comanda viva (pagamento sempre aberto): o Vale e so da Entrega com a
-      // loja que o aceita; no canal que nao o aceita a forma volta a vazia (o
-      // botao nao existe la). Abaixo de 1280 px fica como hoje (o resumo).
-      if (desenhoNovo && current.payment.method === "vale" && !(channel === "entrega" && settings?.publicOrderAcceptsVoucher === true)) {
-        dispatch({ type: "payment", patch: { method: null, cashCents: null, cardKind: null, editing: false } });
-      }
-      const toClient = needsStep1({ ...current, channel }, mode, desenhoNovo);
+      const toClient = needsStep1({ ...current, channel }, mode);
       setUi((u) => ({
         pop: null,
         popAnchor: null,
@@ -1707,8 +1369,7 @@ export function useNovoPedido(
         focus(toClient ? [".np-table[aria-checked='true']", "#np-table-first", "#np-tables-retry"] : "#np-search");
         return;
       }
-      // Retirada sem "para quem": o Telefone (no passo 1, ou no cartao da Comanda viva).
-      focus(channel === "retirada" && (toClient || (desenhoNovo && !pickupWhoDone(current))) ? "#np-who-phone" : "#np-search");
+      focus(channel === "retirada" && toClient ? "#np-who-phone" : "#np-search");
     },
     address: (patch) => {
       if (isFrozen(draftRef.current)) return;
@@ -1917,41 +1578,9 @@ export function useNovoPedido(
     adoptTable: () => void adoptTable(),
 
     tapProduct,
-    stashBuild,
     openBuilder,
     confirmBuild,
-    cancelBuild: () => {
-      stashBuild();
-      backFromBuild(uiRef.current.build?.editKey ?? null);
-    },
-    resumeBuild: (key) => {
-      const held = (draftRef.current.held ?? []).find((item) => item.key === key);
-      if (!held || isFrozen(draftRef.current)) return;
-      stashBuild();
-      // A guardada FICA no rascunho ate virar linha ou ser descartada (R2).
-      setUi({ view: "build", build: buildOfHeld(held, performance.now()), tab: "menu", pop: null, popAnchor: null, qtyKey: null, heldUndo: null });
-      // Quadro: o campo do sabor (ou o Adicionar, ja semeada). Builder antigo:
-      // o foco de sempre da montagem (o 1o grupo), nunca o Adicionar (um Enter
-      // em seguida adicionaria a retomada sem olhar).
-      focus(desenhoNovo ? ["#np-flv-q", "#np-build-add"] : [".np-group:not([hidden]) [data-rv][tabindex='0']", ".np-group:not([hidden]) button", "#np-build-back"]);
-    },
-    discardBuild: (key) => {
-      const list = draftRef.current.held ?? [];
-      const index = list.findIndex((item) => item.key === key);
-      if (index < 0) return;
-      dispatch({ type: "unhold", key });
-      const at = Date.now();
-      setUi({ heldUndo: { build: list[index], index, at } });
-      later(() => setUi((u) => (u.heldUndo?.at === at ? { heldUndo: null } : {})), 6_000);
-      focus("#np-undo-held");
-    },
-    undoDiscardBuild: () => {
-      const undo = uiRef.current.heldUndo;
-      if (!undo) return;
-      dispatch({ type: "hold", build: undo.build, index: undo.index });
-      setUi({ heldUndo: null });
-      focus(`[data-held="${undo.build.key}"] .np-held-resume`);
-    },
+    cancelBuild: () => backFromBuild(uiRef.current.build?.editKey ?? null),
     dropEdited: () => {
       const build = uiRef.current.build;
       if (!build?.editKey) return;
@@ -2081,11 +1710,7 @@ export function useNovoPedido(
     },
     close: () => {
       const current = draftRef.current;
-      if (current.submit.state === "ok") {
-        // "Pedido criado" na tela (decisao 6): o host ja pousou o pedido; so fecha.
-        if (uiRef.current.done) finish({ kind: "empty" });
-        return;
-      }
+      if (current.submit.state === "ok") return;
       // Mesa lancando: o passo em voo e os seguintes acabam aqui, com a tela
       // aberta (o prototipo nao fecha no envio; o botao diz "Lancando...").
       if (current.channel === "mesa" && current.submit.state === "sending") return;
@@ -2101,12 +1726,10 @@ export function useNovoPedido(
         actions.payLater();
         return;
       }
-      if (hasContent(withOpenBuild(current))) {
-        // A montagem aberta vai junto para a espera (fechar pelo X ou pelo veu).
-        const kept = withOpenBuild(current);
+      if (hasContent(current)) {
         // Sem espaco no aparelho: avisa no proprio modal e so fecha no
         // segundo toque (o rascunho fica so nesta aba ate recarregar).
-        if (!holdDraft(kept) && !uiRef.current.holdFailed) {
+        if (!holdDraft(current) && !uiRef.current.holdFailed) {
           setUi({ holdFailed: true });
           return;
         }
@@ -2134,32 +1757,12 @@ export function useNovoPedido(
       }
       void send();
     },
-    // Hora de evento contra hora de evento, sem limite inferior.
-    justLeftBuild: (stamp = performance.now()) => stamp - leftBuildAt.current < SUBMIT_AFTER_BUILD_MS,
-    addGuard: () => addGuard.current,
     receive: () => void receive(),
     payLater: () => void payLater(),
     otherMethod: () => void otherMethod(),
-    openAdjust: () => {
-      const current = draftRef.current;
-      if (current.created || isFrozen(current)) return;
-      stashBuild();
-      setUi({ view: "ajustes", build: null, pop: null, popAnchor: null, qtyKey: null, ...(mode !== "wide" ? { tab: "menu" as const } : {}) });
-      focus(["#aj-row-disc", "#aj-row-svc", "#aj-back"]);
-    },
-    closeAdjust: () => {
-      setUi({ view: "menu" });
-      focus(["#np-adj-btn", "#np-search"]);
-    },
-    setAdjust: (patch: Partial<Adjustments>) => dispatch({ type: "adjust", patch }),
     goToMissing: () => {
       const lack = missing;
       if (!lack) return;
-      if (lack.focus === "adjust") {
-        setUi({ view: "ajustes", build: null, pop: null, ...(mode !== "wide" ? { tab: "menu" as const } : {}) });
-        focus(["#aj-row-disc", "#aj-row-svc", "#aj-back"]);
-        return;
-      }
       const toCart = ["who", "pay", "cash", "wallet", "lines", "brand", "note"].includes(lack.focus);
       setUi((u) => ({
         tab: lack.client
@@ -2180,8 +1783,7 @@ export function useNovoPedido(
       }));
       const targets: Record<string, FocusTarget> = {
         build: "#np-build-add",
-        // A linha com problema: o conserto, ou a propria linha (que abre a edicao).
-        lines: [".np-line[data-bad] .np-fix", ".np-line[data-bad] .np-line-main"],
+        lines: ".np-line[data-bad] .np-fix",
         who: "#np-who-name",
         search: "#np-search",
         brand: "#np-brandfix",
@@ -2208,8 +1810,7 @@ export function useNovoPedido(
         pickBrand: "#np-brand",
         note: ["#np-note", "#np-note-btn"],
       };
-      // Montagem guardada (Quadro): o Retomar dela, na sacola ou no Conferir.
-      const target = lack.code === "finishHeld" ? ["[data-hold] .np-held-resume", "[data-hold] .np-held-x"] : targets[lack.focus];
+      const target = targets[lack.focus];
       if (target) focus(target);
     },
     openPop: (pop: Pop, anchor) => {
@@ -2222,27 +1823,17 @@ export function useNovoPedido(
     },
     resumeHeld: (key) => {
       const current = draftRef.current;
-      // "Pedido criado" na tela: o pedido ja foi para a cozinha; nunca vai
-      // para a espera (seria refeito a mao, em dobro).
-      if (current.submit.state === "sending" || current.submit.state === "ok") return;
+      if (current.submit.state === "sending") return;
       const next = takeDraft(ownerRef.current, key);
       if (!next) return;
       // O que estava aberto vai para a espera, inclusive o pedido criado que
-      // falta receber (retomado, volta direto para o recebimento) e a montagem
-      // aberta (Quadro).
-      const kept = withOpenBuild(current);
-      // A montagem aberta foi junto com o rascunho que saiu: o efeito de
-      // "toda saida guarda" esquece ela (nunca a poe no rascunho que entra) e
-      // nada vira "consumido" (R3: so o que foi adicionado).
-      lastBuildRef.current = null;
-      if (hasContent(kept)) holdDraft(kept);
+      // falta receber (retomado, volta direto para o recebimento).
+      if (hasContent(current)) holdDraft(current);
       else dropDraft(ownerRef.current, current.key);
       persistedRef.current = true;
       rechecked.current = false;
       dispatch({ type: "load", draft: next });
-      // O rascunho que entra e outro pedido: o pouso dele ainda nao aconteceu.
-      landedRef.current = false;
-      const toClient = needsStep1(next, mode, desenhoNovo);
+      const toClient = needsStep1(next, mode);
       setUiState({ ...INITIAL_UI, tab: toClient ? "client" : "menu" });
       focus(toClient ? (next.channel === "mesa" ? CLIENT_FOCUS.table : "#np-phone") : "#np-search");
     },
@@ -2255,21 +1846,6 @@ export function useNovoPedido(
 
   async function send() {
     if (sendingRef.current) return;
-    // Balcao, Retirada e Entrega: o comprovante do gerente que venceu (300 s)
-    // no rascunho editavel nao vai ao servidor; o gerente confirma de novo.
-    // (Congelado reenvia o corpo gravado: o servidor decide.)
-    const ahead = draftRef.current;
-    if (ahead.channel !== "mesa" && !isFrozen(ahead)) {
-      const kept = ahead.adjust;
-      const now = Date.now();
-      const stale = [kept?.discount?.approval, ahead.channel === "entrega" ? kept?.fee?.approval : null].some(
-        (approval) => approval && !approvalLive(approval, now),
-      );
-      if (stale) {
-        approvalRefused(ahead, ahead.submit.tries);
-        return;
-      }
-    }
     if (draftRef.current.channel === "entrega") {
       await sendDelivery();
       return;
@@ -2284,7 +1860,7 @@ export function useNovoPedido(
     // Congelado (resposta que nao voltou): o MESMO corpo do primeiro envio, e a
     // chave dele. So um rascunho editavel refaz o corpo com o contexto da hora.
     const frozen = frozenSent(current, "direct");
-    const body = frozen ? frozen.body : directBody(current, { itemNotes, counterChangeLimit, adjust: adjustFeatures });
+    const body = frozen ? frozen.body : directBody(current, { itemNotes, counterChangeLimit });
     const charging = frozen ? frozen.charging : chargesNow(current, canReceive);
     const sent: SentBody = { kind: "direct", body, charging };
     const identity = directIdentity(current, body);
@@ -2331,18 +1907,21 @@ export function useNovoPedido(
       }
       dispatch({ type: "submit", submit: { state: "ok", tries, msg: code } });
       dropDraft(ownerRef.current, current.key);
-      landCreated(
-        { kind: "created", orderId: order.id, code, channel: current.channel, tone: "ok", feedback: t("novoPedido.landed.created") },
-        current,
-        order.bill?.totalCents ?? totalOf(current),
+      later(
+        () =>
+          finish({
+            kind: "created",
+            orderId: order.id,
+            code,
+            channel: current.channel,
+            tone: "ok",
+            feedback: t("novoPedido.landed.created"),
+          }),
+        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
       );
     } catch (error) {
       const verdict = classifyError(error, current.lines);
-      if (verdict.kind === "approval") {
-        approvalRefused(current, tries, verdict.why, verdict.reason);
-      } else if (verdict.kind === "adjust") {
-        adjustRefused(current, tries, verdict.group, verdict.phrase);
-      } else if (verdict.kind === "refused") {
+      if (verdict.kind === "refused") {
         const kind: LineProblem["kind"] = /indispon|estoque|disponivel agora|inativa/.test(
           verdict.message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(),
         )
@@ -2366,72 +1945,13 @@ export function useNovoPedido(
     }
   }
 
-  /**
-   * A aprovacao do gerente venceu (300 s), ja foi usada ou faltou: o servidor
-   * recusou SEM criar o pedido. As aprovacoes saem do rascunho, o envio volta a
-   * ser editavel e o Falta pede o gerente de novo. A chave do envio nao muda
-   * (o token fica fora da identidade, contrato 2).
-   */
-  function approvalRefused(current: Draft, tries: number, why: "invalid" | "required" = "invalid", reason?: ApprovalReason) {
-    // O porque do servidor (contrato 2.5): acima do limite, R$ 50 ou mais, sem permissao.
-    const msgKey =
-      why === "invalid"
-        ? "novoPedido.adjust.approvalExpired"
-        : reason === "OVER_BRANCH_LIMIT"
-          ? "novoPedido.adjust.approvalOverLimit"
-          : reason === "HIGH_AMOUNT"
-            ? "novoPedido.adjust.approvalHigh"
-            : reason === "NO_DISCOUNT_PERMISSION"
-              ? "novoPedido.adjust.approvalNoPermission"
-              : "novoPedido.adjust.approvalRequired";
-    const submit = { state: "refused" as const, tries, msg: t(msgKey) };
-    dispatch({ type: "submit", submit });
-    const adjust = current.adjust ?? NO_ADJUSTMENTS;
-    // `required`: o servidor diz que falta o gerente (o teto em R$ do ambiente,
-    // o limite da filial): o ajuste so sai com o comprovante (`force`), e o
-    // Falta pede o gerente (sem laco de "venceu").
-    // Sem permissao de desconto o gerente nao e caminho (quem pede precisa de
-    // `bill.discount.apply`): a frase diz e nada forca o teclado do gerente.
-    const asks = why === "required" && reason !== "NO_DISCOUNT_PERMISSION";
-    const discountForce = asks && Boolean(adjust.discount);
-    const feeForce = asks && !adjust.discount && Boolean(adjust.fee);
-    dispatch({
-      type: "adjust",
-      patch: {
-        discount: adjust.discount ? { ...adjust.discount, approval: null, ...(discountForce ? { force: true } : {}) } : null,
-        fee: adjust.fee ? { ...adjust.fee, approval: null, ...(feeForce ? { force: true } : {}) } : null,
-        service: adjust.service ? { ...adjust.service, approval: null } : null,
-      },
-    });
-    if (closedRef.current || unmountedRef.current) holdDraft({ ...current, submit });
-    focus(["#np-adj-btn", ".np-primary"]);
-  }
-
-  /**
-   * Um ajuste recusado na criacao (desconto que nao bate, acrescimo, motivo,
-   * taxa, desconto desligado na filial): nada foi criado; a frase e nossa (no
-   * idioma da tela), e os Ajustes abrem para corrigir.
-   */
-  function adjustRefused(current: Draft, tries: number, group: AdjustRefusal, phrase: string) {
-    const submit = { state: "refused" as const, tries, msg: t(`novoPedido.adjust.refused.${phrase}`) };
-    dispatch({ type: "submit", submit });
-    if (group === "disabled") void queryClient.invalidateQueries({ queryKey: ["operational-flags"] });
-    if (group === "discount" || group === "disabled") void queryClient.invalidateQueries({ queryKey: ["products", "direct-order-picker"] });
-    if (closedRef.current || unmountedRef.current) {
-      holdDraft({ ...current, submit });
-      return;
-    }
-    setUi({ view: "ajustes", build: null, pop: null, ...(mode !== "wide" ? { tab: "menu" as const } : {}) });
-    focus(["#aj-row-disc", "#aj-row-extra", "#aj-row-fee", "#aj-back"]);
-  }
-
   /** Entrega: `POST /delivery` com a chave do rascunho; a forma ja vai junto. */
   async function sendDelivery() {
     if (sendingRef.current) return;
     sendingRef.current = true;
     const current = draftRef.current;
     const frozen = frozenSent(current, "delivery");
-    const body = frozen ? frozen.body : deliveryBody(current, { itemNotes, deliveryNote, adjust: adjustFeatures });
+    const body = frozen ? frozen.body : deliveryBody(current, { itemNotes, deliveryNote });
     const sent: SentBody = { kind: "delivery", body };
     const identity = deliveryIdentity(current, body);
     const tries = current.submit.tries + 1;
@@ -2452,9 +1972,7 @@ export function useNovoPedido(
       if (closedRef.current || unmountedRef.current) return;
       // O servidor mede a distancia de novo ao criar: se a taxa mudou, o
       // operador fica sabendo o total (e o troco) que vale (L2-8).
-      // A taxa do gerente vale como foi (o servidor nao a recota).
-      const override = (body as { deliveryFeeOverrideCents?: unknown }).deliveryFeeOverrideCents;
-      const promisedFee = typeof override === "number" ? override : deliveryFee(current);
+      const promisedFee = deliveryFee(current);
       const recalculated = promisedFee != null && result.deliveryFeeCents != null && result.deliveryFeeCents !== promisedFee;
       const cash = current.payment.method === "dinheiro" ? current.payment.cashCents ?? 0 : 0;
       const landing = recalculated
@@ -2466,23 +1984,20 @@ export function useNovoPedido(
           : t("novoPedido.landed.feeChanged", { total: formatCurrency(result.totalCents), was: formatCurrency(totalOf(current)) })
         : t("novoPedido.landed.delivery", { amount: formatCurrency(result.totalCents) });
       dispatch({ type: "submit", submit: { state: "ok", tries, msg: code } });
-      landCreated(
-        { kind: "created", orderId: result.orderId, code, channel: "entrega", tone: recalculated ? "warn" : "ok", feedback: landing },
-        current,
-        result.totalCents,
+      later(
+        () =>
+          finish({
+            kind: "created",
+            orderId: result.orderId,
+            code,
+            channel: "entrega",
+            tone: recalculated ? "warn" : "ok",
+            feedback: landing,
+          }),
+        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
       );
     } catch (error) {
       const verdict = classifyError(error, current.lines);
-      if (verdict.kind === "approval") {
-        // A aprovacao venceu: nada foi criado; o gerente confirma de novo (a
-        // cadeia de baixo e outra: sem o return, virava "sem resposta").
-        approvalRefused(current, tries, verdict.why, verdict.reason);
-        return;
-      }
-      if (verdict.kind === "adjust") {
-        adjustRefused(current, tries, verdict.group, verdict.phrase);
-        return;
-      }
       if (verdict.kind === "outForbidden") {
         // S3: so gerente libera fora do raio. Nada foi criado: o pedido volta
         // a ser editavel, a liberacao sai e a caixa do fora da area diz por
@@ -2579,21 +2094,8 @@ export function useNovoPedido(
       leftElsewhere(where === "gone" ? "dropped" : "taken", null);
       return;
     }
-    // Os ajustes DESTA conta (servico e desconto) vao depois dos itens. Um
-    // comprovante do gerente que ja venceu (300 s): nada sai; ele confirma de novo.
-    const svc = adjustFeatures.service ? start.adjust?.service ?? null : null;
-    const disc = adjustFeatures.discount ? start.adjust?.discount ?? null : null;
-    const now = Date.now();
-    if ((svc?.approval && !approvalLive(svc.approval, now)) || (disc?.approval && !approvalLive(disc.approval, now))) {
-      approvalRefused(start, start.submit.tries);
-      return;
-    }
     sendingRef.current = true;
     const tries = start.submit.tries + 1;
-    // O que vai junto (itens de outra pessoa no rascunho da mesa), como o botao
-    // mostrava no toque: entra no total e na contagem do tiquete.
-    const togetherCents = together.reduce((sum, line) => sum + line.cents, 0);
-    const togetherQty = together.reduce((sum, line) => sum + line.qty, 0);
     let mesa: MesaDraft = start.table;
     // A copia gravada no aparelho pode ter ido mais longe (outra aba levou o
     // rascunho, lancou um pedaco e o pos em espera): o que um passo fez no
@@ -2726,75 +2228,6 @@ export function useNovoPedido(
       setUi({ tab: "client", view: "menu" });
       stop({ state: "idle", tries }, "#np-together");
     };
-    /**
-     * 10. Os ajustes DESTA conta (Ajustes da Mesa), depois do envio: o
-     * lancamento recalcula a conta pela taxa da filial, entao o servico vai
-     * por ultimo; o desconto sai sobre a conta de AGORA. Valores absolutos: o
-     * que ja esta na conta nao vai de novo (a resposta perdida da primeira
-     * tentativa). Falhou: os itens ja estao na cozinha; o rascunho fica, e
-     * "Tentar de novo" refaz SO o ajuste (a reconciliacao ve o pedido enviado).
-     */
-    const adjustTable = async (session: string): Promise<"expired" | "required" | "failed" | null> => {
-      if (!svc && !disc) return null;
-      const verdictOf = (error: unknown) => {
-        const verdict = classifyError(error, []);
-        if (verdict.kind !== "approval") return "failed" as const;
-        return verdict.why === "required" ? ("required" as const) : ("expired" as const);
-      };
-      let bill: SessionBill;
-      try {
-        bill = await sessionBill(token, session);
-      } catch (error) {
-        return verdictOf(error);
-      }
-      if (svc) {
-        const want = svc.mode === "house" ? null : svc.mode === "none" ? 0 : svc.pct;
-        if ((bill.serviceFeeOverridePercent ?? null) !== want) {
-          try {
-            const key = await stepKey(mesaIdentity("service", start, [bill.id, want], round()));
-            await adjustBillService(token, bill.id, serviceBody(svc), key);
-          } catch (error) {
-            const again = await sessionBill(token, session).catch(() => null);
-            if (!again || (again.serviceFeeOverridePercent ?? null) !== want) return verdictOf(error);
-          }
-        }
-      }
-      if (disc) {
-        const fresh = await sessionBill(token, session).catch(() => bill);
-        const cents = discountCentsOf(disc, fresh.subtotalCents);
-        if (fresh.discountCents !== cents) {
-          try {
-            const key = await stepKey(mesaIdentity("discount", start, [fresh.id, cents, disc.reason.code, disc.reason.other.trim()], round()));
-            await adjustBillDiscount(token, fresh.id, billDiscountBody(disc, cents), key);
-          } catch (error) {
-            const again = await sessionBill(token, session).catch(() => null);
-            if (!again || again.discountCents !== cents) return verdictOf(error);
-          }
-        }
-      }
-      return null;
-    };
-    /** Os ajustes e o pouso; `false` = parou (o motivo no lugar, os itens ja lancados). */
-    const finishTable = async (orderId: string, session: string | null): Promise<boolean> => {
-      const failed = session ? await adjustTable(session) : null;
-      if (!failed) {
-        land(orderId);
-        return true;
-      }
-      const approval = failed !== "failed";
-      stop({ state: "refused", tries, code: approval ? "adjustExpired" : "adjustFailed" }, approval ? ["#np-adj-btn", ".np-primary"] : ".np-primary");
-      if (approval) {
-        const adjust = draftRef.current.adjust ?? NO_ADJUSTMENTS;
-        dispatch({
-          type: "adjust",
-          patch: {
-            discount: adjust.discount ? { ...adjust.discount, approval: null, ...(failed === "required" ? { force: true } : {}) } : null,
-            service: adjust.service ? { ...adjust.service, approval: null } : null,
-          },
-        });
-      }
-      return false;
-    };
     const land = (orderId: string) => {
       void queryClient.invalidateQueries({ queryKey: ["tables"] });
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
@@ -2809,19 +2242,17 @@ export function useNovoPedido(
       if (closedRef.current || unmountedRef.current) return;
       dispatch({ type: "submit", submit: { state: "ok", tries, msg: code } });
       const reopened = progress.resumed;
-      const now = draftRef.current;
-      landCreated(
-        {
-          kind: "created",
-          orderId,
-          code,
-          channel: "mesa",
-          tone: "ok",
-          feedback: t(reopened ? "novoPedido.landed.tableReopened" : "novoPedido.landed.table"),
-        },
-        { ...now, table: now.table ? { ...now.table, progress } : now.table },
-        totalOf(now) + togetherCents,
-        togetherQty,
+      later(
+        () =>
+          finish({
+            kind: "created",
+            orderId,
+            code,
+            channel: "mesa",
+            tone: "ok",
+            feedback: t(reopened ? "novoPedido.landed.tableReopened" : "novoPedido.landed.table"),
+          }),
+        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
       );
     };
 
@@ -2837,7 +2268,8 @@ export function useNovoPedido(
       // Tudo ja foi para a cozinha (pelo envio de outra pessoa): pousa.
       const lastGone = progress.gone?.at(-1) ?? null;
       if (!progress.orderId && lastGone && !pendingLines({ lines: start.lines, table: { ...mesa, progress } }).length) {
-        return finishTable(lastGone, progress.sessionId ?? null);
+        land(lastGone);
+        return true;
       }
       // 2. A mesa como esta AGORA (a sessao e a conta podem ter mudado).
       const views = sortTables(tables).map(viewOf);
@@ -2971,7 +2403,8 @@ export function useNovoPedido(
       const sendBody = tableSendBody(start);
       const key = await stepKey(mesaIdentity("send", start, [orderId, sendBody], round()));
       await sendTableOrder(token, orderId, sendBody, key);
-      return finishTable(orderId, session);
+      land(orderId);
+      return true;
     };
 
     sending("create");
@@ -3226,21 +2659,21 @@ export function useNovoPedido(
         ? pay.cashCents - created.totalCents
         : 0;
     dispatch({ type: "submit", submit: { state: "ok", tries, msg: created.code } });
-    landCreated(
-      {
-        kind: "created",
-        orderId: created.orderId,
-        code: created.code,
-        channel: current.channel,
-        tone: "ok",
-        feedback: !fate.ours
-          ? t("novoPedido.landed.alreadyPaid")
-          : changeCents
-            ? t("novoPedido.landed.change", { amount: formatCurrency(changeCents) })
-            : t("novoPedido.landed.paid"),
-      },
-      current,
-      created.totalCents,
+    later(
+      () =>
+        finish({
+          kind: "created",
+          orderId: created.orderId,
+          code: created.code,
+          channel: current.channel,
+          tone: "ok",
+          feedback: !fate.ours
+            ? t("novoPedido.landed.alreadyPaid")
+            : changeCents
+              ? t("novoPedido.landed.change", { amount: formatCurrency(changeCents) })
+              : t("novoPedido.landed.paid"),
+        }),
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? 250 : 650,
     );
   }
 
@@ -3337,7 +2770,6 @@ export function useNovoPedido(
     t,
     money: formatCurrency,
     mode,
-    desenhoNovo,
     token,
     draft,
     dispatch,
@@ -3349,7 +2781,6 @@ export function useNovoPedido(
     productsState,
     retryProducts: () => void productsQuery.refetch(),
     entries,
-    soldAtOpen,
     productById,
     brands,
     brandName,
@@ -3373,7 +2804,6 @@ export function useNovoPedido(
     acceptsVoucher: settings?.publicOrderAcceptsVoucher === true,
     storeBanner,
     mesa: mesaState,
-    adjust: adjustCtx,
     otherBrandKeys,
     heldCount: held,
     act: actions,

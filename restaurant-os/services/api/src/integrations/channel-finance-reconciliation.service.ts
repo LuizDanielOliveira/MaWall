@@ -10,7 +10,6 @@ import {
   upsertReconciliationIssues,
   type ReconciliationIssueWrite,
 } from './integration-reconciliation.service';
-import { isPartnerDelivery } from '../orders/channel-origin';
 
 /**
  * Conciliacao do financeiro de canal com os eventos REAIS do parceiro.
@@ -429,7 +428,7 @@ export function reconciledNetCents(input: {
   ) {
     return null;
   }
-  const partnerDelivery = isPartnerDelivery(input.deliveredBy);
+  const partnerDelivery = input.deliveredBy === 'IFOOD';
   if (partnerDelivery && input.deliveryFeeCents === null) return null;
   return (
     base -

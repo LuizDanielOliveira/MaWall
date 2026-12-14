@@ -103,21 +103,6 @@ export function shouldRunDeadlineMonitor(configService: ConfigService) {
 }
 
 /**
- * O vigia do pronto vencido (pronto pelo tempo, 15/11/2026) no TIMER INLINE de
- * desenvolvimento. Em producao quem roda e o job de fila
- * `kitchen.ready-overdue.scan` (lane critica, `READY_OVERDUE_SCAN_ENABLED`):
- * por passar por `legacyTimers`, este timer NUNCA roda em producao nem num
- * processo de papel `worker`. `auto` liga, como os vizinhos criticos: o vigia
- * so avisa, e um pedido parado sem aviso e pior que uma varredura a toa.
- */
-export function shouldRunReadyOverdueMonitor(configService: ConfigService) {
-  const mode = featureMode(configService, 'READY_OVERDUE_SCAN_ENABLED', 'auto');
-  return (
-    mode !== 'false' && resolveBackgroundJobsRuntime(configService).legacyTimers
-  );
-}
-
-/**
  * Decide onde os jobs agendados rodam sem depender de Redis durante o boot.
  * Em producao nunca existe fallback para setInterval dentro da API: Redis
  * ausente deixa os jobs explicitamente desabilitados, sem duplicar trabalho.

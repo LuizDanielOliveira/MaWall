@@ -18,10 +18,6 @@ import {
   renderCourierSlip,
   renderMawallSignature,
 } from './escpos-courier-slip';
-import {
-  isPartnerDelivery,
-  partnerDeliveryLabel,
-} from '../orders/channel-origin';
 
 /**
  * M4 — renderiza os envelopes da camada de documentos (thermal-80mm) em
@@ -50,11 +46,6 @@ interface BillData {
   totalCents: number;
   paidCents?: number;
   payments?: Array<{ method: string; amountCents: number }>;
-  /** Ajustes (10/11/2026), ja em ASCII maiusculo. */
-  discountReasonText?: string | null;
-  /** "SEM SERVICO (CORTESIA)" ou "SERVICO 5% (CLIENTE FREQUENTE)". */
-  serviceText?: string | null;
-  approvedBy?: string[];
 }
 
 interface PaymentReceiptData {
@@ -577,20 +568,15 @@ function renderTicketCharge(
   }
   if (charge.discountCents > 0) {
     builder.row(
-      charge.discountReasonText
-        ? `DESCONTO (${printableText(charge.discountReasonText)})`
-        : charge.discountLabel
-          ? `Desconto (${printableText(charge.discountLabel)})`
-          : 'Desconto',
+      charge.discountLabel
+        ? `Desconto (${printableText(charge.discountLabel)})`
+        : 'Desconto',
       `-${money(charge.discountCents, branch)}`,
     );
   }
   builder.hr('-');
   wideRow(builder, 'TOTAL', money(charge.totalCents, branch));
   builder.hr('-');
-  for (const name of charge.approvedBy ?? []) {
-    builder.line(`APROVADO ${printableText(name)}`);
-  }
 
   if (charge.status === 'PAID') {
     wideCentered(builder, 'PAGO');
@@ -680,15 +666,11 @@ function originLabel(origin: NonNullable<TicketData['origin']>): string {
     INTERNAL: 'Equipe da loja',
     PUBLIC_LINK: 'Cardápio digital',
     IFOOD: 'iFood',
-    NINETYNINE_FOOD: '99Food',
   }[origin];
 }
 
 function providerLabel(provider: string): string {
-  if (provider === 'IFOOD') return 'IFOOD';
-  // O nome do enum (`NINETYNINE_FOOD`) nao e o que o operador le no papel.
-  if (provider === 'NINETYNINE_FOOD') return '99FOOD';
-  return provider.toUpperCase();
+  return provider === 'IFOOD' ? 'IFOOD' : provider.toUpperCase();
 }
 
 function paymentMethodLabel(method: string | null): string {
@@ -762,11 +744,6 @@ function renderTicketChannel(
   if (channel.displayId) {
     builder.row(`${providerLabel(channel.provider)} #`, channel.displayId);
   }
-  // Numero longo do pedido no parceiro (hoje so a 99Food o envia): e por ele
-  // que o suporte dela localiza o pedido, e ela exige que saia no recibo.
-  if (channel.partnerOrderId) {
-    builder.row('Pedido no.', printableText(channel.partnerOrderId));
-  }
   // Texto de quem pediu (nome, endereco, observacoes) passa por
   // `printableText` antes do papel (S-26): o encoder nao filtra bytes de
   // controle, e este bloco imprime o que o cliente digitou no app do parceiro.
@@ -794,9 +771,7 @@ function renderTicketChannel(
   if (channel.deliveredBy) {
     builder.row(
       'Quem entrega',
-      isPartnerDelivery(channel.deliveredBy)
-        ? `Entregador ${partnerDeliveryLabel(channel.deliveredBy)}`
-        : 'Entrega propria',
+      channel.deliveredBy === 'IFOOD' ? 'Entregador iFood' : 'Entrega propria',
     );
   }
 
@@ -901,20 +876,10 @@ function renderBill(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
 
   builder.hr().row('Subtotal', money(data.subtotalCents, envelope.branch));
   if (data.serviceFeeCents > 0) {
-    builder.row(
-      data.serviceText ? printableText(data.serviceText) : 'Serviço',
-      money(data.serviceFeeCents, envelope.branch),
-    );
-  } else if (data.serviceText) {
-    builder.line(printableText(data.serviceText));
+    builder.row('Serviço', money(data.serviceFeeCents, envelope.branch));
   }
   if (data.discountCents > 0) {
-    builder.row(
-      data.discountReasonText
-        ? `DESCONTO (${printableText(data.discountReasonText)})`
-        : 'Desconto',
-      `-${money(data.discountCents, envelope.branch)}`,
-    );
+    builder.row('Desconto', `-${money(data.discountCents, envelope.branch)}`);
   }
   builder
     .hr('=')
@@ -924,10 +889,6 @@ function renderBill(builder: EscPosBuilder, envelope: DocumentEnvelope): void {
     .doubleHeight(false)
     .bold(false)
     .hr('=');
-
-  for (const name of data.approvedBy ?? []) {
-    builder.line(`APROVADO ${printableText(name)}`);
-  }
 
   if (data.payments && data.payments.length > 0) {
     builder.hr();

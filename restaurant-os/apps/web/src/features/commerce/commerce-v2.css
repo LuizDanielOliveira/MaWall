@@ -438,6 +438,25 @@
   box-shadow: var(--ros-shadow-sm), var(--ros-inset-hairline);
 }
 
+:where(.commerce-v2) .orders-list-heading {
+  min-block-size: 3.35rem;
+  padding-inline: 1rem;
+  border-color: var(--ros-border);
+  background: var(--ros-canvas-soft);
+}
+
+.commerce-v2 :where(.orders-list-heading) strong {
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-weight: 800;
+}
+
+.commerce-v2 :where(.orders-list-heading) span {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 :where(.commerce-v2) .orders-list {
   gap: 0.6rem;
   padding: 0.75rem;
@@ -531,6 +550,31 @@
 
 .commerce-v2 .order-card.is-critical {
   border-color: color-mix(in srgb, var(--ros-danger) 38%, transparent);
+}
+
+.commerce-v2 :where(.order-card-topline) > div > strong {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: var(--ros-text-lg);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+
+.commerce-v2 :where(.order-card-topline) > div > span,
+:where(.commerce-v2) .order-card-meta,
+:where(.commerce-v2) .order-card-footer {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-xs);
+}
+
+.commerce-v2 .order-card-meta {
+  gap: 0.55rem;
+  color: var(--ros-text-soft);
+  font-weight: 700;
+}
+
+.commerce-v2 .order-card-meta span + span::before {
+  color: var(--ros-color-graphite-300);
 }
 
 
@@ -629,6 +673,47 @@
   color: var(--ros-text-muted);
 }
 
+:where(.commerce-v2) .order-detail-status {
+  gap: 0.5rem;
+  padding-block-end: 0.2rem;
+}
+
+.commerce-v2
+  :where(.order-detail-status)
+  > span:not(.order-status-pill) {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+}
+
+:where(.commerce-v2) .order-detail-summary {
+  border-color: var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-canvas-soft);
+}
+
+.commerce-v2 :where(.order-detail-summary) > div {
+  min-block-size: 4.25rem;
+  align-content: center;
+  gap: 0.3rem;
+  padding: 0.75rem;
+  border-color: var(--ros-border);
+  background: transparent;
+}
+
+.commerce-v2 :where(.order-detail-summary) span {
+  color: var(--ros-text-muted);
+  font-size: var(--ros-text-2xs);
+  font-weight: 800;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+
+.commerce-v2 :where(.order-detail-summary) strong {
+  color: var(--ros-text);
+  font-size: var(--ros-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
 :where(.commerce-v2) .order-detail-section,
 :where(.commerce-v2) .order-timeline {
   gap: 0.7rem;
@@ -659,10 +744,16 @@
   background: var(--ros-canvas-soft);
 }
 
-.commerce-v2 :where(.order-production-list > div) {
+.commerce-v2 :where(.order-production-list > div, .order-bill-link) {
   min-block-size: 2.75rem;
   padding-inline: 0.75rem;
   border-radius: var(--ros-radius-sm);
+}
+
+.commerce-v2 .order-bill-link {
+  border-color: color-mix(in srgb, var(--ros-success) 24%, transparent);
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
 }
 
 :where(.commerce-v2) .register-payment-form {
@@ -1680,6 +1771,19 @@
   letter-spacing: -0.01em;
 }
 
+/* Order card meta — elapsed timer mono, money in the display face. */
+.commerce-v2 .order-card-meta span:first-child {
+  font-family: var(--ros-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.commerce-v2 .order-card-meta span:last-child {
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
 /* Money always in the display face with tabular numerals. */
 .commerce-v2 .cash-history-list > button strong,
 .commerce-v2 .cash-payment-summary article > strong,
@@ -2027,11 +2131,6 @@
 .commerce-v2 .order-origin-badge.is-ifood {
   background: var(--ros-origin-ifood-bg);
   color: var(--ros-origin-ifood-ink);
-}
-
-.commerce-v2 .order-origin-badge.is-ninetynine-food {
-  background: var(--ros-origin-ninetynine-bg);
-  color: var(--ros-origin-ninetynine-ink);
 }
 
 .commerce-v2 .order-origin-badge.is-public-link {
@@ -2648,6 +2747,28 @@
   gap: 0.3rem;
 }
 
+.commerce-v2 .channel-payment-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-size: 0.84rem;
+}
+
+.commerce-v2 .channel-payment-row > span {
+  color: var(--ros-text-soft);
+}
+
+.commerce-v2 .channel-payment-prepaid {
+  color: var(--ros-success-strong);
+  font-size: 0.78rem;
+}
+
+.commerce-v2 .channel-payment-collect {
+  color: var(--ros-warning-strong);
+  font-size: 0.78rem;
+}
+
 /* TROCO em destaque warning: e o aviso que evita o entregador sair sem
    dinheiro trocado — errar aqui e voltar do cliente sem concluir. */
 .commerce-v2 .channel-payment-change {
@@ -2658,6 +2779,10 @@
   color: var(--ros-warning-strong);
   font-size: 0.8rem;
   font-weight: 600;
+}
+
+.commerce-v2 .channel-payment-row.is-benefit strong {
+  color: var(--ros-success-strong);
 }
 
 /* CPF/CNPJ selecionavel em um clique — vai digitado no emissor da nota. */
@@ -2899,6 +3024,13 @@
   .commerce-v2 .orders-refresh-button {
     grid-column: auto;
     inline-size: 100%;
+  }
+
+  /* Seis metricas em duas colunas empurravam a lista para fora da tela. Tres
+     por linha cabem porque o numero e curto e o rotulo e uma palavra. */
+  .commerce-v2 .orders-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.4rem;
   }
 
   :where(.commerce-v2) .orders-metric,

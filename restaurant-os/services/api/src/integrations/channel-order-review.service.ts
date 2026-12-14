@@ -15,7 +15,6 @@ import {
   OrderOrigin,
   OrderStatus,
   Prisma,
-  ProductType,
   ProviderCommandStatus,
   ProviderCommandType,
 } from '@prisma/client';
@@ -39,7 +38,6 @@ import { cancelDeliveryWithin } from '../delivery/cancel-delivery-within';
  * contra o ETA do proprio despacho — a mesma trapaca que a frente fecha nos
  * outros dois.
  */
-import { isOrderReadyToLeave } from '../delivery/delivery-kitchen-schedule';
 import { computeDeliveryPromise } from '../delivery/delivery-promise';
 import { StockService } from '../inventory/stock.service';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -58,7 +56,6 @@ import {
   DENY_CONSUMER_CANCELLATION_COMMAND,
   loadConsumerCancellationCommands,
   resolveConsumerCancellation,
-  storedLogisticsTimeline,
 } from './channel-consumer-cancellation';
 import {
   disputeAcceptReasonsOf,
@@ -107,18 +104,7 @@ import {
   resolveAuthority,
   type AuthorityPolicyInput,
 } from './integration-authority';
-import {
-  enqueueProviderCommandWithin,
-  loadReadySignalFacts,
-  planManualReadySignal,
-  readySignalHeld,
-} from './provider-command-enqueue';
-import {
-  channelOriginArticle,
-  isChannelOrderOrigin,
-  isPartnerDelivery,
-  partnerDeliveryLabel,
-} from '../orders/channel-origin';
+import { deriveCommandIdempotencyKey } from './provider-command-journal';
 
 export const CHANNEL_ORDER_ACCEPTANCE_SLA_SECONDS = 8 * 60;
 
@@ -1501,14 +1487,13 @@ export class ChannelOrderReviewService {
       },
     });
     if (!order) throw new NotFoundException('Pedido nao encontrado.');
-    // So o pedido de marketplace (iFood, 99Food) COM vinculo tem para quem
-    // pedir o cancelamento. O link publico e o pedido interno continuam no
-    // cancelamento generico.
-    if (!isChannelOrderOrigin(order.origin) || !order.channelLink) {
+    // So o pedido do iFood COM vinculo tem para quem pedir o cancelamento. O
+    // link publico e o pedido interno continuam no cancelamento generico.
+    if (order.origin !== OrderOrigin.IFOOD || !order.channelLink) {
       throw new BadRequestException({
         code: 'CHANNEL_CANCEL_NOT_PARTNER_ORDER',
         message:
-          'Este pedido nao tem vinculo com um aplicativo de entrega; use o cancelamento normal.',
+          'Este pedido nao tem vinculo com o iFood; use o cancelamento normal.',
       });
     }
     // Rascunho e decisao, nao cancelamento: a recusa e o caminho — e ela que
@@ -2422,22 +2407,6 @@ export class ChannelOrderReviewService {
    * que notifica o cliente para buscar — e permitido em DELIVERY como aviso
    * de coleta ao entregador do parceiro. Enfileira no diario (202 assincrono,
    * resultado como evento RTP no polling).
-   *
-   * O BURACO DO AVISO MANUAL (S7 do pronto pelo tempo, 15/11/2026). Ate aqui
-   * o botao aceitava pedido EM PREPARO: o parceiro chamava o cliente (ou o
-   * entregador) para uma comida que a cozinha nao tinha terminado, a mesma
-   * familia do 6124. Quatro regras novas, depois das guardas de sempre:
-   *
-   * - (a) so com a cozinha pronta (`channelDispatchReady`, a MESMA regra do
-   *   "Saiu para entrega" e da tela): 409 `CHANNEL_READY_NOT_READY`, com as
-   *   pracas que faltam;
-   * - (b) entrega com motoboy da loja nao avisa daqui: o parceiro sabe na
-   *   saida (409 `CHANNEL_READY_OWN_FLEET`);
-   * - (c) com cancelamento aberto (do cliente ou nosso), nada avisa o
-   *   parceiro (409 `CHANNEL_READY_CANCEL_PENDING`);
-   * - (d) o reenvio e de verdade: a ultima linha recusada ganha uma linha
-   *   nova com `attemptEpoch`. Antes o upsert achava a linha recusada e o
-   *   botao respondia sucesso sem avisar ninguem.
    */
   async notifyReady(user: JwtPayload, orderId: string) {
     const branchId = this.requireBranch(user);
@@ -2454,7 +2423,6 @@ export class ChannelOrderReviewService {
             merchantRef: true,
             externalId: true,
             preparationStartAt: true,
-            deliveredBy: true,
           },
         },
       },
@@ -2498,130 +2466,24 @@ export class ChannelOrderReviewService {
           'preparo combinado.',
       });
     }
-    const partner = channelOriginArticle(order.origin);
-    // (a) A cozinha ainda tem algo a fazer: o parceiro nao e avisado. Passam
-    // o pedido PRONTO, o do PDV externo sem comanda e o so de servico.
-    if (
-      !(await this.channelDispatchReady(
-        { tenantId: user.tenantId, branchId },
-        order.id,
-        order.status,
-        order.channelLink.connectionId,
-      ))
-    ) {
-      const stations = await this.liveStationNames(
-        { tenantId: user.tenantId, branchId },
-        order.id,
-      );
-      throw new ConflictException({
-        code: 'CHANNEL_READY_NOT_READY',
-        message: readyNotReadyMessage(stations, partner),
-        details: { stations },
-      });
-    }
-    // (b) Entrega com motoboy da loja: quem avisa o parceiro e a saida
-    // (Despachar), nunca o pronto. `null` conta como entrega propria.
-    if (
-      order.channel === OrderChannel.DELIVERY &&
-      !isPartnerDelivery(order.channelLink.deliveredBy)
-    ) {
-      throw new ConflictException({
-        code: 'CHANNEL_READY_OWN_FLEET',
-        message: 'Entrega própria: o aviso sai quando a corrida sai.',
-      });
-    }
 
-    const scope = { tenantId: user.tenantId, branchId };
-    const outcome = await this.prisma.$transaction(async (tx) => {
-      // Os fatos na transacao: o cancelamento aberto e a ultima linha do
-      // diario sao lidos na mesma leitura que decide escrever.
-      const facts = await loadReadySignalFacts(tx, scope, order.id);
-      if (!facts) {
-        throw new NotFoundException(
-          'Este pedido nao veio de um canal externo.',
-        );
-      }
-      const step = planManualReadySignal(facts);
-      // (c) Cancelamento aberto: responder antes de avisar.
-      if (step.kind === 'REFUSE') {
-        throw new ConflictException({
-          code: step.code,
-          message: 'Há pedido de cancelamento: responda antes de avisar.',
-        });
-      }
-      // (d) Ja na fila, ja valeu, ou o parceiro ja passou do pronto: nada.
-      // A resposta so diz "enfileirado" com aviso na fila (H4a-4, 16/11/2026):
-      // a ultima linha ainda PENDING ou IN_FLIGHT. Ja valeu, ou o parceiro ja
-      // passou do pronto: nada foi enfileirado, e o 202 nao finge que foi.
-      if (step.kind === 'NOTHING') {
-        const latest = facts.readyCommands[0]?.status;
-        return {
-          written: false,
-          resent: false,
-          queued:
-            latest === ProviderCommandStatus.PENDING ||
-            latest === ProviderCommandStatus.IN_FLIGHT,
-        };
-      }
-      // DOIS APARELHOS AO MESMO TEMPO (H1-2 e H1-3, 16/11/2026): os dois leem
-      // o mesmo diario e calculam a mesma chave; so um grava a linha, e o
-      // outro nao tem o que fazer. "Reenvio" e trilha sao de quem gravou.
-      const written = await this.enqueueProviderCommand(
+    await this.prisma.$transaction(async (tx) => {
+      await this.enqueueProviderCommand(
         tx,
         order,
         ProviderCommandType.READY_TO_PICKUP,
-        undefined,
-        undefined,
-        step.attemptEpoch,
       );
-      return {
-        written,
-        resent: written && step.attemptEpoch > 0,
-        queued: true,
-      };
     });
-    if (outcome.written) {
-      await this.audit.create({
-        tenantId: user.tenantId,
-        branchId,
-        userId: user.sub,
-        action: 'channel_order.ready_to_pickup',
-        entity: 'Order',
-        entityId: order.id,
-        after: { externalId: order.channelLink.externalId },
-        ...(outcome.resent ? { metadata: { resent: true } } : {}),
-      });
-    }
-    return { enqueued: outcome.queued, resent: outcome.resent };
-  }
-
-  /**
-   * Os nomes das pracas com comanda ainda na cozinha (ABERTA ou EM PREPARO),
-   * sem repetir, na ordem em que as comandas nasceram. E o que o 409 do
-   * aviso de pronto diz que falta.
-   */
-  private async liveStationNames(
-    scope: { tenantId: string; branchId: string },
-    orderId: string,
-  ): Promise<string[]> {
-    const tickets = await this.prisma.kitchenTicket.findMany({
-      where: {
-        tenantId: scope.tenantId,
-        branchId: scope.branchId,
-        orderId,
-        status: {
-          in: [KitchenTicketStatus.OPEN, KitchenTicketStatus.IN_PREPARATION],
-        },
-      },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      select: { kitchenStation: { select: { name: true } } },
+    await this.audit.create({
+      tenantId: user.tenantId,
+      branchId,
+      userId: user.sub,
+      action: 'channel_order.ready_to_pickup',
+      entity: 'Order',
+      entityId: order.id,
+      after: { externalId: order.channelLink.externalId },
     });
-    const names: string[] = [];
-    for (const ticket of tickets) {
-      const name = ticket.kitchenStation.name.trim();
-      if (name && !names.includes(name)) names.push(name);
-    }
-    return names;
+    return { enqueued: true };
   }
 
   /**
@@ -2681,7 +2543,7 @@ export class ChannelOrderReviewService {
     // Entrega do PARCEIRO: quem despacha e ele. `null` conta como entrega
     // propria — a mesma regra do aceite e do reporte reverso, porque o payload
     // nem sempre traz o campo.
-    if (isPartnerDelivery(order.channelLink.deliveredBy)) {
+    if (order.channelLink.deliveredBy === 'IFOOD') {
       throw new ConflictException({
         code: 'CHANNEL_DISPATCH_PARTNER_LOGISTICS',
         message: 'A entrega e do parceiro: quem despacha e ele, nao a loja.',
@@ -2694,27 +2556,6 @@ export class ChannelOrderReviewService {
     }
     if (order.status === OrderStatus.CANCELLED) {
       throw new ConflictException('Este pedido foi cancelado.');
-    }
-    // SO SAI O QUE ESTA PRONTO (14/11/2026). O pedido 6124 do iFood foi
-    // despachado no parceiro ainda EM PREPARO: o vinculo virou DISPATCHED, a
-    // comanda sumiu do passe e a Central recusou a saida por "nao esta
-    // pronto". Avisar o parceiro que saiu comida que a cozinha nao terminou e
-    // mentira para o cliente; a ordem e pronto, depois despacho. A regra e
-    // `channelDispatchReady` — a MESMA que a tela le em `logistics`.
-    if (
-      !(await this.channelDispatchReady(
-        { tenantId: user.tenantId, branchId },
-        order.id,
-        order.status,
-        order.channelLink.connectionId,
-      ))
-    ) {
-      throw new ConflictException({
-        code: 'CHANNEL_DISPATCH_NOT_READY',
-        message:
-          'Marque o pedido como pronto na cozinha antes de avisar que saiu ' +
-          'para entrega.',
-      });
     }
     // DELIVERED AQUI NAO E RECUSA — e isso e de proposito. Os pedidos 6374,
     // 6230 e 7936 da homologacao (11/09/2026) viraram DELIVERED pelo "Entregue
@@ -2745,21 +2586,6 @@ export class ChannelOrderReviewService {
     }
 
     await this.prisma.$transaction(async (tx) => {
-      // TRAVA 3 NO DESPACHO (16/11/2026, H2-5): com o pedido de cancelamento
-      // do cliente aberto, ou o nosso ainda sem desfecho, a saida nao avisa o
-      // parceiro. Na 99Food a saida e o proprio /order/ready. A mesma regra
-      // do "Avisar" (`readySignalHeld`), lida na transacao que escreveria.
-      const facts = await loadReadySignalFacts(
-        tx,
-        { tenantId: user.tenantId, branchId },
-        order.id,
-      );
-      if (facts && readySignalHeld(facts)) {
-        throw new ConflictException({
-          code: 'CHANNEL_DISPATCH_CANCEL_PENDING',
-          message: 'Há pedido de cancelamento: responda antes de despachar.',
-        });
-      }
       await this.enqueueProviderCommand(
         tx,
         order,
@@ -2823,14 +2649,13 @@ export class ChannelOrderReviewService {
       throw new NotFoundException('Este pedido nao veio de um canal externo.');
     }
     const link = order.channelLink;
-    const decisions = await loadConsumerCancellationCommands(
-      this.prisma,
-      { tenantId: user.tenantId, branchId },
-      link,
-    );
     const pending = resolveConsumerCancellation({
-      timeline: storedLogisticsTimeline(link.logisticsEvents),
-      commands: decisions,
+      timeline: this.timelineOf(link.logisticsEvents),
+      commands: await loadConsumerCancellationCommands(
+        this.prisma,
+        { tenantId: user.tenantId, branchId },
+        link,
+      ),
       externalStatus: link.externalStatus,
     });
     if (!pending) {
@@ -2860,29 +2685,15 @@ export class ChannelOrderReviewService {
       decision === 'ACCEPT'
         ? ACCEPT_CONSUMER_CANCELLATION_COMMAND
         : DENY_CONSUMER_CANCELLATION_COMMAND;
-    // Um pedido NOVO do cliente (H2-1, 16/11/2026) ja pode ter resposta do
-    // mesmo tipo no diario, de um pedido anterior: a chave e por tipo e
-    // pedido, e com epoch 0 o upsert achava a linha velha e nao gravava nada
-    // (202 sem chamar o parceiro, e o aviso de pronto segurado para sempre).
-    // O epoch e a contagem das linhas do tipo: dois operadores decidindo o
-    // MESMO pedido calculam a mesma chave e o diario guarda uma linha so.
-    const attemptEpoch = decisions.filter((row) => row.type === type).length;
     await this.prisma.$transaction(async (tx) => {
-      await this.enqueueProviderCommand(
-        tx,
-        order,
-        type,
-        {
-          decision,
-          requestedBy: user.sub,
-          requestedAt: new Date().toISOString(),
-          consumerRequestedAt: pending.requestedAt,
-          consumerReason: pending.reason,
-          consumerCode: pending.code,
-        },
-        undefined,
-        attemptEpoch,
-      );
+      await this.enqueueProviderCommand(tx, order, type, {
+        decision,
+        requestedBy: user.sub,
+        requestedAt: new Date().toISOString(),
+        consumerRequestedAt: pending.requestedAt,
+        consumerReason: pending.reason,
+        consumerCode: pending.code,
+      });
     });
     await this.audit.create({
       tenantId: user.tenantId,
@@ -2920,7 +2731,7 @@ export class ChannelOrderReviewService {
   async logistics(user: JwtPayload, orderId: string) {
     const branchId = this.requireBranch(user);
     const link = await this.loadChannelLink(user.tenantId, branchId, orderId);
-    const storedTimeline = storedLogisticsTimeline(link.logisticsEvents);
+    const storedTimeline = this.timelineOf(link.logisticsEvents);
     // O cancelamento pedido DAQUI e o seu desfecho no diario: e o que separa
     // "cancelamento solicitado ao iFood" de "cancelado pelo iFood" na tela, e
     // o que entra na linha do tempo como evento sintetico quando o parceiro
@@ -2982,36 +2793,7 @@ export class ChannelOrderReviewService {
       ),
       externalStatus: link.externalStatus,
     });
-    // "Saiu para entrega" so com o pedido pronto (ou sem nada a fazer na
-    // cozinha daqui): a tela le a MESMA resposta que `notifyDispatched` usa
-    // para recusar (`channelDispatchReady`).
-    const orderState = await this.prisma.order.findFirst({
-      where: { id: orderId, tenantId: user.tenantId, branchId },
-      select: { status: true, channel: true },
-    });
-    // O "Avisar o iFood" manual (S7, 15/11/2026) recusa pela MESMA regra:
-    // `readySignalReady` e a regra (a) de `notifyReady`, para o botao nunca
-    // aparecer onde o servidor responderia 409. Uma leitura so serve as duas
-    // respostas; so os canais com aviso de pronto no parceiro a pagam.
-    const partnerReadyChannels: OrderChannel[] = [
-      OrderChannel.DELIVERY,
-      OrderChannel.TAKEAWAY,
-      OrderChannel.DINE_IN,
-    ];
-    const kitchenDone =
-      orderState && partnerReadyChannels.includes(orderState.channel)
-        ? await this.channelDispatchReady(
-            { tenantId: user.tenantId, branchId },
-            orderId,
-            orderState.status,
-            link.connectionId,
-          )
-        : false;
-    const dispatchReady =
-      orderState?.channel === OrderChannel.DELIVERY ? kitchenDone : false;
     return {
-      dispatchReady,
-      readySignalReady: kitchenDone,
       pickupCode: link.pickupCode,
       customerPhoneLocalizer: link.customerPhoneLocalizer,
       deliveredBy: link.deliveredBy,
@@ -3194,7 +2976,7 @@ export class ChannelOrderReviewService {
       orderStatus: order.status,
       externalStatus: link.externalStatus,
       command,
-      timeline: storedLogisticsTimeline(link.logisticsEvents),
+      timeline: this.timelineOf(link.logisticsEvents),
     });
     if (resolved?.state === 'CANCELLED_BY_PARTNER') {
       throw new ConflictException({
@@ -3414,7 +3196,7 @@ export class ChannelOrderReviewService {
       informed.length > 0 &&
       informed === link.pickupCode.trim();
 
-    const remoteRequested = storedLogisticsTimeline(link.logisticsEvents).some(
+    const remoteRequested = this.timelineOf(link.logisticsEvents).some(
       (event) =>
         event.fullCode === 'DELIVERY_PICKUP_CODE_REQUESTED' &&
         event.metadata?.HANDSHAKE_VALIDATION_TYPE === 'CODE',
@@ -3454,9 +3236,9 @@ export class ChannelOrderReviewService {
     // quem conclui e o parceiro, e confirmar daqui concluiria a entrega de
     // uma operacao que nao e nossa. `deliveredBy` ausente conta como entrega
     // propria — mesma regra do aceite (resolveDeliveryRoute).
-    if (isPartnerDelivery(link.deliveredBy)) {
+    if (link.deliveredBy === 'IFOOD') {
       throw new BadRequestException(
-        `A entrega deste pedido e do ${partnerDeliveryLabel(link.deliveredBy)}; a conclusao e do parceiro.`,
+        'A entrega deste pedido e do iFood; a conclusao e do parceiro.',
       );
     }
     const partner = await this.partnerAdapter(
@@ -3509,7 +3291,7 @@ export class ChannelOrderReviewService {
         reason: 'NOT_IFOOD_LOGISTICS',
       } satisfies TrackingUnavailable;
     }
-    const timeline = storedLogisticsTimeline(link.logisticsEvents);
+    const timeline = this.timelineOf(link.logisticsEvents);
     if (!timeline.some((event) => event.fullCode === 'ASSIGN_DRIVER')) {
       return {
         unavailable: true,
@@ -3616,6 +3398,33 @@ export class ChannelOrderReviewService {
       throw new NotFoundException('Este pedido nao veio de um canal externo.');
     }
     return link;
+  }
+
+  /** Linha do tempo persistida no vinculo, tolerante a Json de outra epoca. */
+  private timelineOf(stored: unknown): ChannelLogisticsEvent[] {
+    if (!Array.isArray(stored)) return [];
+    return stored.flatMap((entry) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        return [];
+      }
+      const event = entry as Record<string, unknown>;
+      if (typeof event.fullCode !== 'string' || typeof event.at !== 'string') {
+        return [];
+      }
+      const metadata =
+        event.metadata &&
+        typeof event.metadata === 'object' &&
+        !Array.isArray(event.metadata)
+          ? (event.metadata as Record<string, string>)
+          : undefined;
+      return [
+        {
+          fullCode: event.fullCode,
+          at: event.at,
+          ...(metadata ? { metadata } : {}),
+        },
+      ];
+    });
   }
 
   /** Adapter + contexto da conexao do vinculo, ou null quando indisponivel. */
@@ -3955,7 +3764,7 @@ export class ChannelOrderReviewService {
     // nenhuma concorrente roteia entregador alheio. `deliveredBy` ausente
     // conta como entrega propria — pular por falta de campo perderia a rota em
     // silencio, que e o caso ruim; uma rota a mais o operador ve e ignora.
-    if (isPartnerDelivery(delivery.deliveredBy)) {
+    if (delivery.deliveredBy === 'IFOOD') {
       return { kind: 'SKIP', reason: 'PARTNER_LOGISTICS' };
     }
     if (!delivery.addressLine) {
@@ -4136,13 +3945,6 @@ export class ChannelOrderReviewService {
     }
   }
 
-  /**
-   * A escrita no diario mora em `enqueueProviderCommandWithin`
-   * (`provider-command-enqueue.ts`, 15/11/2026): o confirmar do pronto, na
-   * cozinha, precisa da MESMA escrita sem importar este servico. Esta porta
-   * so adapta a assinatura de sempre. Devolve se ESTA chamada gravou a linha
-   * (a mesma chave ja gravada por outra transacao devolve `false`, sem erro).
-   */
   private async enqueueProviderCommand(
     tx: Prisma.TransactionClient,
     order: {
@@ -4163,15 +3965,76 @@ export class ChannelOrderReviewService {
     /**
      * RECOMECO deliberado (ver `deriveCommandIdempotencyKey`): o pedido
      * reaberto depois de o parceiro recusar o cancelamento precisa poder
-     * pedir de novo, e com epoch 0 a escrita encontraria a linha antiga
+     * pedir de novo, e com epoch 0 o upsert encontraria a linha antiga
      * (ABANDONED) e nao enfileiraria nada.
      */
     attemptEpoch?: number,
-  ): Promise<boolean> {
-    return enqueueProviderCommandWithin(tx, order.channelLink, type, {
-      payload,
-      disposition,
-      attemptEpoch,
+  ) {
+    const link = order.channelLink;
+    // Pedido de canal sem vinculo nao tem para quem mandar comando. Acontece
+    // com pedido reclassificado a mao; seguir sem enfileirar e correto.
+    if (!link) return;
+
+    const scope = await tx.integrationConnection.findUniqueOrThrow({
+      where: { id: link.connectionId },
+      select: {
+        tenantId: true,
+        branchId: true,
+        executionRevision: true,
+        provider: true,
+      },
+    });
+    const source =
+      scope.provider === 'ifood'
+        ? await tx.integrationExternalRecord.findFirst({
+            where: {
+              tenantId: scope.tenantId,
+              branchId: scope.branchId,
+              connectionId: link.connectionId,
+              entityType: 'ORDER',
+              externalId: link.externalId,
+              executionRevision: scope.executionRevision,
+              committedAt: { not: null },
+            },
+            orderBy: { ingestedAt: 'desc' },
+            select: { executionRevision: true },
+          })
+        : null;
+    const idempotencyKey = deriveCommandIdempotencyKey({
+      connectionId: link.connectionId,
+      merchantRef: link.merchantRef,
+      externalId: link.externalId,
+      type,
+      ...(attemptEpoch ? { attemptEpoch } : {}),
+    });
+    await tx.providerCommandJournal.upsert({
+      where: {
+        connectionId_idempotencyKey: {
+          connectionId: link.connectionId,
+          idempotencyKey,
+        },
+      },
+      create: {
+        tenantId: scope.tenantId,
+        branchId: scope.branchId,
+        connectionId: link.connectionId,
+        merchantRef: link.merchantRef,
+        externalId: link.externalId,
+        type,
+        idempotencyKey,
+        payload: payload as Prisma.InputJsonValue,
+        requestedBy: 'revisao-de-canal',
+        executionRevision: source?.executionRevision,
+        ...(disposition
+          ? {
+              status: ProviderCommandStatus.ABANDONED,
+              abandonReason: disposition.abandonReason,
+            }
+          : {}),
+      },
+      // Ja existe: nao reabre. Reenfileirar confirmaria de novo um pedido que o
+      // parceiro ja aceitou.
+      update: {},
     });
   }
 
@@ -4198,104 +4061,6 @@ export class ChannelOrderReviewService {
     const policy =
       order.channelLink?.connection?.authorityPolicies?.[0] ?? null;
     return resolveAuthority(policy).mayApplyStockEffects;
-  }
-
-  /**
-   * O PEDIDO PODE SAIR PARA ENTREGA? (14/11/2026) — a UNICA regra do
-   * "Saiu para entrega" do canal: `notifyDispatched` recusa com ela e
-   * `logistics` a entrega pronta para a tela (`dispatchReady`), entao o botao
-   * e o servidor nunca discordam.
-   *
-   * A pergunta e "a cozinha ainda tem algo a fazer neste pedido?":
-   *
-   * - READY ou DELIVERED (`isOrderReadyToLeave`, a mesma da Central): sai.
-   *   DRAFT ou CANCELLED: nunca.
-   * - Conexao que NAO abre comanda aqui (cozinha no PDV externo) e nenhuma
-   *   comanda: sai. A producao nao passa por este sistema, o pedido nunca
-   *   vira READY e sem isto perderia o unico caminho para avisar o parceiro.
-   * - Fora isso, sai SO se nenhuma comanda do pedido esta ABERTA ou EM
-   *   PREPARO e nenhum item ativo que passa pela cozinha esta por fazer
-   *   (fora de READY e DELIVERED). Passa pela cozinha o item com praca e o
-   *   item sem praca cujo produto nao e SERVICE: o mesmo criterio de
-   *   `strandedOrderFilter` (`channel-item-station.ts`).
-   *
-   * O SERVICO SEM PRACA NAO SEGURA O PEDIDO: nunca ganha comanda nem pronto
-   * (o item de canal nasce SENT e fica SENT ate o CON do parceiro), e o
-   * recalculo da cozinha (`KitchenService.recalculateOrderStatus`) tambem
-   * deixou de esperar por ele. Antes de 15/11/2026 o pedido com um item
-   * desses e uma pizza com praca ficava PARTIALLY_READY para sempre e o
-   * botao sumia.
-   *
-   * O ITEM SEM PRACA QUE NAO E SERVICE SEGURA. Ele so fica sem praca quando
-   * a filial esta sem nenhuma praca ativa (UNROUTED): o aceite abre a
-   * pendencia CHANNEL_ORDER_WITHOUT_STATION e a varredura de agendados
-   * (`openStrandedPreparations`) abre a comanda assim que uma praca volta.
-   * Despachado antes disso, o vinculo vira DSP, a varredura desiste e a
-   * cozinha nunca recebe o pedido — o cliente avisado de uma comida que
-   * ninguem fez, como no 6124. Esse pedido espera a praca voltar e a cozinha
-   * marcar pronto.
-   *
-   * Pedido com comanda em preparo nunca sai: foi o caso do 6124.
-   */
-  private async channelDispatchReady(
-    scope: { tenantId: string; branchId: string },
-    orderId: string,
-    status: OrderStatus,
-    connectionId: string,
-  ): Promise<boolean> {
-    if (isOrderReadyToLeave(status)) return true;
-    if (status === OrderStatus.DRAFT || status === OrderStatus.CANCELLED) {
-      return false;
-    }
-    const ticketsInKitchen = await this.prisma.kitchenTicket.count({
-      where: {
-        tenantId: scope.tenantId,
-        branchId: scope.branchId,
-        orderId,
-        status: {
-          in: [KitchenTicketStatus.OPEN, KitchenTicketStatus.IN_PREPARATION],
-        },
-      },
-    });
-    if (ticketsInKitchen > 0) return false;
-    const kitchenItemsToDo = await this.prisma.orderItem.count({
-      where: {
-        tenantId: scope.tenantId,
-        branchId: scope.branchId,
-        orderId,
-        status: {
-          notIn: [
-            OrderItemStatus.CANCELLED,
-            OrderItemStatus.READY,
-            OrderItemStatus.DELIVERED,
-          ],
-        },
-        OR: [
-          { kitchenStationId: { not: null } },
-          { product: { type: { not: ProductType.SERVICE } } },
-        ],
-      },
-    });
-    if (kitchenItemsToDo === 0) return true;
-    // Ha item por fazer. So a cozinha do PDV externo solta este pedido, e so
-    // sem comanda nenhuma aqui (comanda de qualquer status diz que a
-    // producao passou por este sistema).
-    const tickets = await this.prisma.kitchenTicket.count({
-      where: { tenantId: scope.tenantId, branchId: scope.branchId, orderId },
-    });
-    if (tickets > 0) return false;
-    // A mesma leitura da matriz que a varredura de agendados faz para decidir
-    // se esta cozinha abre comanda (`channel-scheduled-orders.service.ts`).
-    const policy = await this.prisma.integrationAuthorityPolicy.findUnique({
-      where: {
-        connectionId_entityType: {
-          connectionId,
-          entityType: IntegrationEntityType.ORDER,
-        },
-        tenantId: scope.tenantId,
-      },
-    });
-    return !resolveAuthority(policy).mayCreateKitchenTickets;
   }
 
   /**
@@ -4391,25 +4156,6 @@ export class ChannelOrderReviewService {
     }
     return user.branchId;
   }
-}
-
-/** O teto da frase do 409 do aviso de pronto: duas linhas a 360 px. */
-export const READY_NOT_READY_MESSAGE_MAX = 80;
-
-/**
- * A frase do 409 `CHANNEL_READY_NOT_READY` (S7): "Falta Cozinha marcar pronto
- * antes de avisar o iFood.", com as pracas juntadas por " e " e o artigo do
- * parceiro ("a 99Food"). Sem praca conhecida (item sem praca, comanda que
- * ainda nao nasceu) ou acima do teto, a frase generica, que cabe sempre.
- */
-export function readyNotReadyMessage(
-  stations: readonly string[],
-  partner: string,
-): string {
-  const generic = `Falta uma praça marcar pronto antes de avisar ${partner}.`;
-  if (stations.length === 0) return generic;
-  const named = `Falta ${stations.join(' e ')} marcar pronto antes de avisar ${partner}.`;
-  return named.length > READY_NOT_READY_MESSAGE_MAX ? generic : named;
 }
 
 /**

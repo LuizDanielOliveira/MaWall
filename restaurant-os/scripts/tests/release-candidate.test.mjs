@@ -1663,10 +1663,7 @@ test("migration exceptions are exact path, rule and statement digests", () => {
   // legado, agendamento desligado e contatos da identidade persistente),
   // aprovadas pelo dono em 09/10/2026 e presas ao arquivo inteiro e a prova
   // PG16 local (migration-loja-v5-local-2026-10-09.json).
-  // 54 -> 56 (15/11/2026): os dois blocos DO do pronto pelo tempo (filial e
-  // comanda), cada um so repetindo um ALTER aditivo ate pegar a trava, presos
-  // ao arquivo inteiro e ao ensaio K9 em PG16 local.
-  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 56);
+  assert.equal(REVIEWED_BETA_MIGRATION_EXCEPTIONS.length, 54);
   assert.equal(
     new Set(
       REVIEWED_BETA_MIGRATION_EXCEPTIONS.map(

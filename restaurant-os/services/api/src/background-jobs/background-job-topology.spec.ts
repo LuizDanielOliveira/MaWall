@@ -63,12 +63,6 @@ describe('background job topology', () => {
     expect(byName.get(BackgroundJobName.SinapsePatternRefresh)).toBe(
       BACKGROUND_LANE_QUEUE_NAMES.analytics,
     );
-    // O vigia do pronto vencido mora na lane critica: e a unica que todo
-    // ambiente com fila tem, e um `auto` numa lane opcional a tornaria
-    // obrigatoria por acidente.
-    expect(byName.get(BackgroundJobName.ReadyOverdueScan)).toBe(
-      BACKGROUND_LANE_QUEUE_NAMES.critical,
-    );
     expect(
       queueNameForDefinition(BACKGROUND_JOB_DEFINITIONS[0], 'legacy'),
     ).toBe(BACKGROUND_QUEUE_NAME);

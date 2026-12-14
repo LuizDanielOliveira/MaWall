@@ -530,10 +530,7 @@ test("gate mede a regra das duas linhas a 360 e 390 px, nos percursos e nos esta
     'id: "mesa-nao-achada"',
     'id: "boas-vindas"',
     'id: "sacola-no-topo"',
-    // Loja 2.0 (17/11/2026): o pop-up de boas-vindas virou a faixa "Presente da
-    // casa"; a medida passa a ser a faixa na regra das duas linhas.
-    "ready: \".shop-gift\"",
-    "\".shop-gift__text\",",
+    "panelMaxPx: 460",
     "duas linhas: ${violation}",
     "--only-message-states",
     // As lacunas que a revisao de UX da R3 achou (M3): o aviso contra a

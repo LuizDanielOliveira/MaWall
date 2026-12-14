@@ -81,8 +81,6 @@ import {
   PUBLIC_TABLE_COUPON_REFUSED,
   PUBLIC_TABLE_SESSION_CHANGED,
 } from './public-store-error-copy';
-import { withPromotesAt } from './ticket-promotion';
-import { loadTicketOnlinePaid } from '../orders/order-link-payment';
 
 /**
  * Quem consta como revisor quando ninguem clicou.
@@ -284,8 +282,7 @@ export class PublicOrderInboxService
     ) => string | null,
   ) {
     const branchId = this.requireBranch(user);
-    const { instante: promocao, preparoMinutos } =
-      await this.instanteDePromocao(user.tenantId, branchId);
+    const promocao = await this.instanteDePromocao(user.tenantId, branchId);
     const tickets = await this.prisma.publicOrderTicket.findMany({
       where: {
         tenantId: user.tenantId,
@@ -361,10 +358,6 @@ export class PublicOrderInboxService
         cashTenderedCents: true,
         cashChangeCents: true,
         paymentIntentNote: true,
-        // O pedido que nasceu do ticket (so o ja aceito tem): sai daqui para
-        // achar a conta para onde o aceite migrou o pago online, em
-        // `comPagamentoOnline`, e NUNCA chega na resposta.
-        orderId: true,
         createdAt: true,
         expiresAt: true,
         // Sem isto a aba de agendados mostraria pedidos sem dizer PARA QUANDO,
@@ -378,63 +371,11 @@ export class PublicOrderInboxService
         await this.comMesa(
           user.tenantId,
           branchId,
-          await this.comMarca(
-            user.tenantId,
-            branchId,
-            await this.comPagamentoOnline(
-              user.tenantId,
-              branchId,
-              // O instante em que o agendado volta para a fila de agora, com
-              // o MESMO preparo que acabou de separar as duas filas (D5).
-              withPromotesAt(tickets, preparoMinutos),
-            ),
-          ),
+          await this.comMarca(user.tenantId, branchId, tickets),
         ),
       ),
       linkDoCliente,
     );
-  }
-
-  /**
-   * A COBRANCA ONLINE FOI PAGA? (Onda 2, PR S2.)
-   *
-   * A fila ja dizia a INTENCAO (`paymentIntent`), e a intencao online nao
-   * prova dinheiro: a filial que desligou `publicOrderPaymentFirst` recebe na
-   * fila o ticket de Pix ainda pendente (o aceite o permite de proposito,
-   * porque o QR continua pagavel). Cada ticket ganha `onlinePaid`:
-   *
-   *   - `true`/`false` na intencao online (Pix ou cartao no link), pela MESMA
-   *     regra do pedido aceito (`order-link-payment.ts`): cobranca do trilho
-   *     da intencao em PAID/SETTLED, sem devolucao pedida, cobrindo o total;
-   *   - `null` nas formas da porta.
-   *
-   * Com `publicOrderPaymentFirst` ligado (o padrao) o ticket online so entra
-   * na fila depois de pago, entao ali ele sempre chega `true`.
-   *
-   * No maximo duas leituras por PAGINA, com `tenantId` e `branchId` literais;
-   * nenhuma sem ticket online. O `orderId` lido para isso sai do objeto aqui.
-   */
-  private async comPagamentoOnline<
-    T extends {
-      id: string;
-      orderId: string | null;
-      paymentIntent: PublicOrderPaymentIntent;
-      totalCents: number;
-    },
-  >(
-    tenantId: string,
-    branchId: string,
-    tickets: readonly T[],
-  ): Promise<Array<Omit<T, 'orderId'> & { onlinePaid: boolean | null }>> {
-    const pagos = await loadTicketOnlinePaid(
-      this.prisma,
-      { tenantId, branchId },
-      tickets,
-    );
-    return tickets.map(({ orderId: _orderId, ...ticket }) => {
-      void _orderId;
-      return { ...ticket, onlinePaid: pagos.get(ticket.id) ?? null };
-    });
   }
 
   /**
@@ -629,12 +570,9 @@ export class PublicOrderInboxService
   private async instanteDePromocao(
     tenantId: string,
     branchId: string,
-  ): Promise<{ instante: Date; preparoMinutos: number }> {
+  ): Promise<Date> {
     const preparo = await this.minutosDePreparo(tenantId, branchId);
-    return {
-      instante: new Date(Date.now() + preparo * 60_000),
-      preparoMinutos: preparo,
-    };
+    return new Date(Date.now() + preparo * 60_000);
   }
 
   /**
@@ -976,7 +914,6 @@ export class PublicOrderInboxService
       select: {
         publicOrderAutoAccept: true,
         publicOrderAutoAcceptHourlyCap: true,
-        publicOrderAutoAcceptDelivery: true,
       },
     });
     if (!settings?.publicOrderAutoAccept) return false;
@@ -992,19 +929,9 @@ export class PublicOrderInboxService
      */
     const alvo = await this.prisma.publicOrderTicket.findFirst({
       where: { tenantId, branchId, id: ticketId },
-      select: {
-        id: true,
-        channel: true,
-        orderId: true,
-        paymentIntent: true,
-        totalCents: true,
-      },
+      select: { channel: true },
     });
-    // Sem ticket nao ha o que aceitar. Antes isto seguia ate `aceitarTicket`,
-    // que recusava; com a regra da entrega logo abaixo, "nao sei o canal" nao
-    // pode passar por nenhuma das duas guardas.
-    if (!alvo) return false;
-    if (alvo.channel === OrderChannel.DINE_IN) {
+    if (alvo?.channel === OrderChannel.DINE_IN) {
       this.logger.log(
         JSON.stringify({
           event: 'public_order_auto_accept_table_skipped',
@@ -1013,57 +940,6 @@ export class PublicOrderInboxService
         }),
       );
       return false;
-    }
-
-    /*
-     * A ENTREGA SO E ACEITA SOZINHA NO NIVEL QUE A LOJA ESCOLHEU (22/11/2026).
-     *
-     * Ate aqui a entrega nunca chegava a este metodo com o automatico ligado:
-     * o painel recusava as duas chaves juntas, porque entrega automatica e a
-     * unica combinacao em que um pedido falso manda comida E entregador para
-     * a rua sem ninguem olhar. O dono pediu a escolha, e ela tem tres niveis
-     * (`BranchSettings.publicOrderAutoAcceptDelivery`):
-     *
-     *  - OFF (padrao): entrega sempre espera alguem. Loja que ja tinha o
-     *    automatico na retirada e liga a entrega continua conferindo entrega.
-     *  - PAID_ONLINE: so a entrega com DINHEIRO PROVADO. Nao basta a intencao
-     *    ser Pix ou cartao online: a prova e a cobranca paga no valor do
-     *    pedido (`loadTicketOnlinePaid`, a mesma leitura da fila). Hoje o
-     *    pedido online so chega aqui depois da liquidacao, mas este metodo
-     *    tambem e chamado pela varredura de reparo, e "so chega pago" e uma
-     *    regra de OUTRO arquivo: aqui o dinheiro e conferido de novo.
-     *  - ALL: toda entrega, inclusive dinheiro e cartao na porta.
-     *
-     * Valor fora da lista (coluna lida por um servidor mais velho que a
-     * migracao, por exemplo) cai em OFF: na duvida, alguem olha.
-     *
-     * Decidido AQUI pela mesma razao da mesa: a liberacao pos-pagamento e a
-     * varredura chamam este metodo sem passar por `PublicOrderService.create`.
-     * Teto por hora e remetente reincidente, logo abaixo, valem nos tres
-     * niveis.
-     */
-    if (alvo.channel === OrderChannel.DELIVERY) {
-      const nivel = settings.publicOrderAutoAcceptDelivery;
-      let liberada = nivel === 'ALL';
-      if (nivel === 'PAID_ONLINE') {
-        const pagos = await loadTicketOnlinePaid(
-          this.prisma,
-          { tenantId, branchId },
-          [alvo],
-        );
-        liberada = pagos.get(alvo.id) === true;
-      }
-      if (!liberada) {
-        this.logger.log(
-          JSON.stringify({
-            event: 'public_order_auto_accept_delivery_skipped',
-            ticketRef: ticketId,
-            nivel: nivel === 'PAID_ONLINE' ? nivel : 'OFF',
-            consequencia: 'entrega aguarda aceite humano, por escolha da loja',
-          }),
-        );
-        return false;
-      }
     }
 
     /*
@@ -1763,11 +1639,6 @@ export class PublicOrderInboxService
         // origem, o relatorio conta a venda do link como venda da casa e a
         // comparacao entre canais perde o sentido.
         origin: OrderOrigin.PUBLIC_LINK,
-        // PRONTO PELO TEMPO: no agendado, `scheduledFor` ja e a hora da comida
-        // pronta (a fila promove o ticket em `scheduledFor - preparo`, e a
-        // promessa da corrida soma a rota DEPOIS dela). O relogio da comanda
-        // conta do aceite ate ela. Nulo = pedido para agora.
-        scheduledDeadlineAt: ticket.scheduledFor ?? null,
         customerName: ticket.customerName,
         customerPhone: ticket.customerPhone,
         // Endereco E anotacao do cliente seguem juntos para a comanda. O `??`

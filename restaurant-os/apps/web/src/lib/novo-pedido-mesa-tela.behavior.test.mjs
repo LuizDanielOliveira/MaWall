@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { act, click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, clearHeld, DESENHO_NOVO, key, settle, setupNovoPedido, tile, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, clearHeld, key, settle, setupNovoPedido, tile, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
 import { occupied, openMesa, salao, tableTile } from "./test-support/salao-fake.mjs";
 
 /*
@@ -123,13 +123,6 @@ test("Esc no filtro com texto so limpa o filtro (pagina 1, modal aberto); com o 
   assert.equal(np.outcomes.length, 0, "o Esc no filtro com texto fechou o pedido");
   assert.ok($(".np-modal"), "o modal fechou com o Esc no filtro");
   await key($("#np-tfilter"), { key: "Escape" });
-  if (DESENHO_NOVO) {
-    // Comanda viva: com o filtro vazio o Esc segue para as camadas do modal,
-    // e a primeira e a folha "Qual mesa?" (volta aos itens); o seguinte fecha.
-    await waitFor(() => !$("#np-tfilter") && tile("Batata Trufada"), "o Esc com o filtro vazio nao fechou a folha");
-    assert.equal(np.outcomes.length, 0, "o Esc da folha fechou o pedido");
-    await key(document.activeElement ?? document.body, { key: "Escape" });
-  }
   await waitFor(() => np.outcomes.length === 1, "o Esc com o filtro vazio nao seguiu para as camadas do modal");
   await view.unmount();
 });

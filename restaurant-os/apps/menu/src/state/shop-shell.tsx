@@ -34,8 +34,6 @@ export type ShopShell = {
   openProduct: (item: MenuItem) => void;
   /** Resets discovery before revealing a real catalog category. */
   openCategory: (categoryId: string) => void;
-  /** O presente de boas-vindas vale para esta pessoa e ainda nao foi pego: acende o selo de "Cupons". */
-  giftWaiting?: boolean;
   editLine: (index: number) => void;
   removeLine: (index: number) => void;
   /** O codigo que a PESSOA escolheu (02/10/2026): sobrevive a login, modalidade e recotacao; so sai por "Remover". */

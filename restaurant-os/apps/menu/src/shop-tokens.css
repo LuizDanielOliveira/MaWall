@@ -98,24 +98,21 @@
    * o PAPEL (display, title, item, body, support), e css-cascade.test.mjs
    * reprova `font-size` literal fora deste arquivo.
    *
-   * Em 390px (o celular de referência do gate): 30 / 20 / 17 / 16 / 14 — a
-   * escala do protótipo v6 aprovado (18/11/2026). O corpo fica em 16 (o
-   * protótipo usa 15) porque campo de formulário abaixo de 16px faz o iOS dar
-   * zoom; o suporte desce até o piso de 14 (o protótipo chega a 13).
+   * Em 390px (o celular de referência do gate): 32 / 24 / 18 / 16 / 15.
    * `clamp` nos dois maiores: display vai de 28px (320px) a 40px no desktop,
    * title de 22 a 28 — sem media query. Os três menores são fixos em rem, então
    * quem aumenta a fonte do sistema é atendido em todos os degraus.
    */
-  --store-text-display: clamp(1.75rem, 0.9rem + 4vw, 2.5rem);
+  --store-text-display: clamp(1.75rem, 1rem + 4vw, 2.5rem);
   /* Coupon canvas: display x3 / x1.5; watermark x7. Expanded for scale checks. */
   --store-text-offer: clamp(5.25rem, 3rem + 12vw, 7.5rem);
   --store-text-offer-compact: clamp(2.625rem, 1.5rem + 6vw, 3.75rem);
   --store-glyph-offer: clamp(12.25rem, 7rem + 28vw, 17.5rem);
-  --store-text-title: clamp(1.25rem, 1.05rem + 0.8vw, 1.75rem);
-  --store-text-item: 1.0625rem;
+  --store-text-title: clamp(1.375rem, 1.1rem + 1.6vw, 1.75rem);
+  --store-text-item: 1.125rem;
   --store-text-checkout-title: 1.0625rem;
   --store-text-body: 1rem;
-  --store-text-support: 0.875rem;
+  --store-text-support: 0.9375rem;
   /*
    * PAPÉIS derivados — nomes que as folhas já consomem, apontando para o
    * degrau certo. Nenhum deles introduz um sexto tamanho.

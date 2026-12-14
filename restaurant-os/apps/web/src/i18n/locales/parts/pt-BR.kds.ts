@@ -346,16 +346,6 @@ const kds = {
       awaitDispatch: "Pronto · aguardando despacho",
       awaitCourier: "Pronto · o entregador do iFood coleta",
       awaitPartner: "Pronto · o iFood conclui",
-      /*
-       * As duas faixas acima num pedido da 99Food, com o artigo dela
-       * (16/11/2026). O tradutor de parceiro só trocava o nome e saía "o
-       * 99Food conclui". O passe, o foco e o cartão escolhem pela fonte do
-       * pedido; o iFood segue com as frases acima.
-       */
-      ninetyNineFood: {
-        awaitCourier: "Pronto · o entregador da 99Food coleta",
-        awaitPartner: "Pronto · a 99Food conclui",
-      },
       undoReady: "Desfazer ({{seconds}}s)",
       undoDeliver: "Desfazer entrega ({{seconds}}s)",
       // Faixa do pendente: diz O QUE foi aceito e quando vai ao servidor.
@@ -364,10 +354,6 @@ const kds = {
       priority: "Pedido prioritário",
       priorityShort: "Prioridade",
       changed: "Item alterado após envio",
-      // Pronto pelo tempo (15/11/2026), só no modo "Não tenho tela na
-      // cozinha": a comanda passou do "deve estar pronto" e a Tela de Tudo
-      // confirma. A faixa só pede; nada sai da fila sem toque.
-      readyDue: "Já deu o tempo · confirme se saiu",
       cancelledItem: "Cancelado",
       stationsProgress: "{{done}} de {{total}} praças",
       deadlineAt: "Prazo: {{time}}",
@@ -391,7 +377,6 @@ const kds = {
       source: {
         publicLink: "Link da loja",
         ifood: "iFood",
-        ninetyNineFood: "99Food",
       },
       sourceTitle: "Origem do pedido",
     },
@@ -405,16 +390,6 @@ const kds = {
       channelReady: "Avisar o iFood",
       channelReadySending: "Avisando…",
       channelReadyDone: "iFood avisado",
-      /*
-       * O aviso à 99Food no passe, com o artigo dela (15/11/2026). O tradutor
-       * de parceiro só trocava o nome e errava o artigo. O passe e o foco
-       * escolhem pela fonte do pedido; o iFood segue com as frases acima.
-       * "Avisando…" não diz o parceiro e serve aos dois.
-       */
-      ninetyNineFood: {
-        channelReady: "Avisar a 99Food",
-        channelReadyDone: "99Food avisada",
-      },
     },
     calm: {
       body: "Nenhum pedido aguardando preparo.",

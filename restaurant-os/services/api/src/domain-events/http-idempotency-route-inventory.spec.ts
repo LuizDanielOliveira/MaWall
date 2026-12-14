@@ -11,8 +11,6 @@ import {
  * familia migrada reduz legacy e atualiza este checkpoint na mesma revisao.
  */
 const EXPECTED_UNSAFE_INVENTORY = {
-  // +1 em `total` e `explicitSkip`: `POST /webhooks/providers/99food`, o
-  // webhook assinado da 99Food (SIGNED_CALLBACK, como os do iFood).
   // +3 em `total`, +2 em `required`: editar e cancelar o pedido ja feito
   // (`POST /orders/:id/amend` e `/void`, 06/11/2026) e a previa da edicao,
   // `READ_ONLY_POST` explicito.
@@ -551,55 +549,7 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // uma marca (`POST /v1/storefront/brands/:id/pause`) e pausar todas as lojas
   // (`POST /v1/storefront/stores/pause`), `execution: 'domain'` justificadas em
   // `CRITICAL_COMMAND_ROUTES`. Medido: 435 + 2 = 437, 343 + 2 = 345; sha repinado.
-  // +2 em `total` (10/11/2026, ajustes do pedido): `PATCH /bills/:id/service`
-  // REQUIRED `execution: 'http'` atras de `@RequireTransactionalMutations` da
-  // conta, e `POST /auth/step-up/approve` em `explicitSkip` como
-  // `ONE_TIME_SECRET` (a resposta e o comprovante de uso unico do gerente; um
-  // recibo o guardaria em claro). Medido: 440 + 2 = 442, 347 + 1 = 348,
-  // 93 + 1 = 94; sha repinado.
-  // +1 em `total` e `required` (07/11/2026): "Criar produto e vincular" o item
-  // retido do iFood, `POST /integrations/connections/:publicId/product-links/
-  // create-from-held`, `execution: 'http'` herdado do
-  // `@RequireTransactionalMutations('integration-product-links')` da classe: o
-  // produto (pelo `ProductsService.create`) e o vinculo (pelo `save`) caem na
-  // MESMA transacao, e o duplo clique nao cria dois produtos. Medido:
-  // 440 + 1 = 441, 347 + 1 = 348; sha repinado.
-  // Juncao de 11/11/2026 (main com o "Criar produto e vincular"): 442 + 1 =
-  // 443 em `total`, 348 + 1 = 349 em `required`, 94 em `explicitSkip`; sha
-  // repinado na juncao.
-  // Juncao de 13/11/2026 (main com o webhook da 99Food): 443 + 1 = 444 em
-  // `total`, 349 em `required`, 94 + 1 = 95 em `explicitSkip`; sha repinado
-  // na juncao.
-  // Juncao de 14/11/2026 (main com os pedidos do cliente da 99Food): 444 + 1 =
-  // 445 em `total`, 349 + 1 = 350 em `required`, 95 em `explicitSkip`; sha
-  // repinado na juncao.
-  // Juncao de 14/11/2026 (main com o envio do cardapio da 99Food): 445 + 1 =
-  // 446 em `total`, 350 + 1 = 351 em `required`, 95 em `explicitSkip`; sha
-  // repinado na juncao.
-  // +3 em `total` e `required` (15/11/2026, pronto pelo tempo): as acoes do
-  // pronto na Tela de Tudo, `OrderReadyController`, todas `execution: 'http'`
-  // (o recibo, o pronto, a trilha e o comando ao parceiro commitam juntos):
-  // `PATCH /kitchen/orders/:orderId/ready` (`order-ready.confirm`, lista de
-  // comandas sem ordem), `PATCH /kitchen/orders/:orderId/snooze`
-  // (`order-ready.snooze`) e `PATCH /kitchen/orders/:orderId/snooze/undo`
-  // (`order-ready.undo-snooze`, do `@RequireTransactionalMutations` da
-  // classe). 447 + 3 = 450, 352 + 3 = 355; sha repinado na fronteira da onda,
-  // com o codigo congelado. Medido: tirando so as 3 linhas do
-  // `OrderReadyController` da lista, o sha volta ao anterior (269f5b3b...),
-  // entao a mudanca e exatamente essas 3 rotas.
-  // 19/11/2026: convite do meio a meio a dois (loja publica 2.0, prototipo v7)
-  // +2 em `total` e `explicitSkip`, 0 em `required`:
-  // `POST /public/v1/s/:storeSlug/half-invites` como `ONE_TIME_SECRET` (a
-  // resposta e o codigo do convite, credencial dele; um recibo o gravaria em
-  // claro, e repetir so cria outro codigo de 30 min preso ao teto por IP) e
-  // `PUT /public/v1/s/:storeSlug/half-invites/:code` como
-  // `IDEMPOTENCY_PROTOCOL` (estado absoluto por `SET XX KEEPTTL` no Redis:
-  // repetir o corpo da o mesmo estado e nao estica o prazo). REQUIRED nao
-  // cabia: `execution: 'http'` exige `request.user` e responderia 401 numa
-  // rota anonima, e `domain` gravaria `IdempotencyKey` no Postgres para um
-  // rascunho que de proposito nao toca o banco. 451 + 2 = 453, 95 + 2 = 97;
-  // sha repinado.
-  total: 453,
+  total: 440,
   // +9 em `total` e `required` (29/09/2026, Loja App v5 — onda 1b/B1): os
   // editores da vitrine e o helper do frete gratis, todos `execution: 'http'`
   // atras de `@RequireTransactionalMutations` — `POST /v1/storefront/banners`,
@@ -660,19 +610,11 @@ const EXPECTED_UNSAFE_INVENTORY = {
   // PagBank Connect (31/10/2026): +3 required (desvincular, dados do titular,
   // escolha por metodo) e +2 skips (link READ_ONLY_POST, webhook
   // SIGNED_CALLBACK); 424 + 5 = 429 em `total`; sha repinado.
-  // 99Food (14/11/2026): +1 required (pedidos do cliente na loja,
-  // PUT merchant/customer-requests); 443 + 1 = 444 em `total`; sha repinado.
-  // 99Food (14/11/2026): +1 required (envio do cardapio, POST
-  // merchant/menu-upload); 444 + 1 = 445 em `total`; sha repinado.
-  // 99Food (14/11/2026): +1 required (POST integrations/ninetynine-food/
-  // connections, conexao gerenciada); 446 + 1 = 447 em `total`; sha repinado.
-  // Pronto pelo tempo (15/11/2026): +3 required (confirmar, +5 e desfazer o
-  // +5 da Tela de Tudo); 352 + 3 = 355; sha repinado.
-  required: 356,
-  explicitSkip: 97,
+  required: 347,
+  explicitSkip: 93,
   legacy: 0,
   // Review live adds a domain receipt before the partner HTTP request.
-  sha256: '73ead1bd37065f9485a2f5d11ef68341c5d3f09a5d7b141790d6269fe101f938',
+  sha256: '5da0596ea6ce12a2e0c0d3c6c04531f1db3e28c91b32937bac810efa240fab2c',
 } as const;
 
 const APPROVED_EXPLICIT_SKIPS = {
@@ -688,7 +630,6 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /auth/mfa/step-up': 'AUTH_PROTOCOL',
   'POST /auth/password-reset/request': 'AUTH_PROTOCOL',
   'POST /auth/refresh': 'AUTH_PROTOCOL',
-  'POST /auth/step-up/approve': 'ONE_TIME_SECRET',
   'POST /auth/support/stop': 'AUTH_PROTOCOL',
   'POST /delivery/:id/route-options': 'READ_ONLY_POST',
   'POST /delivery/address/search': 'READ_ONLY_POST',
@@ -815,11 +756,6 @@ const APPROVED_EXPLICIT_SKIPS = {
   // Nao ha transicao de entrega ou dinheiro; throttle limita a 30/min.
   'POST /public/v1/run/:token/position': 'BOUNDED_TELEMETRY',
   'POST /public/v1/s/:storeSlug/beacon': 'READ_ONLY_POST',
-  // Meio a meio a dois (19/11/2026): a criacao devolve o codigo do convite
-  // (credencial de leitura e escrita dele) e a resposta grava estado absoluto
-  // por SET XX KEEPTTL no Redis. Nenhuma das duas toca banco ou dinheiro.
-  'POST /public/v1/s/:storeSlug/half-invites': 'ONE_TIME_SECRET',
-  'PUT /public/v1/s/:storeSlug/half-invites/:code': 'IDEMPOTENCY_PROTOCOL',
   // O segredo de acompanhamento identifica o ticket na loja/tenant/filial;
   // CAS preserva a primeira atribuicao. Nao altera dinheiro nem status do pedido.
   'POST /public/v1/s/:storeSlug/marketing-attribution': 'BOUNDED_TELEMETRY',
@@ -863,9 +799,6 @@ const APPROVED_EXPLICIT_SKIPS = {
   'POST /v1/storefront/accounts/:id/reset-access': 'ONE_TIME_SECRET',
   'POST /webhook-endpoints': 'ONE_TIME_SECRET',
   'POST /webhook-endpoints/:id/signing-secret/rotate': 'ONE_TIME_SECRET',
-  // Webhook da 99Food: mesma classe do iFood — corpo cru autenticado por
-  // assinatura do parceiro e dedupe pelo recibo de ingestao.
-  'POST /webhooks/providers/99food': 'SIGNED_CALLBACK',
   'POST /webhooks/providers/ifood': 'SIGNED_CALLBACK',
   'POST /webhooks/providers/ifood/:publicId': 'SIGNED_CALLBACK',
 } as const;
@@ -1054,10 +987,6 @@ const CRITICAL_COMMAND_ROUTES = {
   'POST /channel-shipping/requests': 'channel-shipping.request',
   'POST /integrations/connections/:publicId/merchant/interruptions':
     'channel-merchant.create-interruption',
-  'POST /integrations/connections/:publicId/merchant/menu-upload':
-    'channel-merchant.menu-upload',
-  'PUT /integrations/connections/:publicId/merchant/customer-requests':
-    'channel-merchant.customer-requests',
   'PUT /integrations/connections/:publicId/merchant/opening-hours':
     'channel-merchant.save-opening-hours',
   // Fechar e reabrir o iFood de uma marca (05/11/2026): a mesma pausa de cima,
@@ -1079,8 +1008,6 @@ const MANDATED_OPERATIONAL_CONTROLLERS = new Set([
   'CashRegistersController',
   'HandoffController',
   'KitchenController',
-  // Pronto pelo tempo (15/11/2026): o confirmar e o +5 da Tela de Tudo.
-  'OrderReadyController',
   'PublicOrderInboxController',
   'PurchaseOrdersController',
   'ShiftsController',
@@ -1248,41 +1175,10 @@ describe('HTTP idempotency route inventory', () => {
         'unlink',
         'integration-product-links.unlink',
       ],
-      [
-        'POST /integrations/connections/:publicId/product-links/create-from-held',
-        'createFromHeld',
-        'integration-product-links.create-from-held',
-      ],
     ] as const) {
       const route = unsafe.find((entry) => entry.route === path);
       expect(route).toMatchObject({
         controller: 'IntegrationProductLinksController',
-        handler,
-        required: { scope, receiptVersion: 1, execution: 'http' },
-      });
-      expect(route?.skip).toBeNull();
-    }
-  });
-
-  it('wraps the ready actions of the Tudo screen in one HTTP receipt each', () => {
-    // Pronto pelo tempo (15/11/2026): o pronto, a trilha e o readyToPickup do
-    // iFood commitam com o recibo; o duplo toque devolve o mesmo resultado.
-    for (const [path, handler, scope] of [
-      [
-        'PATCH /kitchen/orders/:orderId/ready',
-        'confirm',
-        'order-ready.confirm',
-      ],
-      ['PATCH /kitchen/orders/:orderId/snooze', 'snooze', 'order-ready.snooze'],
-      [
-        'PATCH /kitchen/orders/:orderId/snooze/undo',
-        'undoSnooze',
-        'order-ready.undo-snooze',
-      ],
-    ] as const) {
-      const route = unsafe.find((entry) => entry.route === path);
-      expect(route).toMatchObject({
-        controller: 'OrderReadyController',
         handler,
         required: { scope, receiptVersion: 1, execution: 'http' },
       });

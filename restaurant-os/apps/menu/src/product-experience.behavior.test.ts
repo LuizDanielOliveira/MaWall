@@ -812,8 +812,6 @@ function menuProps(slug: string) {
       locale: "pt-BR",
       minOrderCents: 0,
       fulfillment: ["PICKUP"],
-      // A barra da sacola mostra "Retire em X–Y min" (prototipo v7): o prazo faz parte de toda loja real.
-      prepMinutes: { min: 20, max: 30 },
     },
     categories: [
       { id: "pratos", name: "Pratos", items: [item("p1"), item("p2")] },
@@ -864,8 +862,7 @@ test("removing favorites preserves keyboard position for the next product and th
 
 test("a remote favorite update does not steal focus from the menu search", async () => {
   seed("menu-remote", ["p1", "p2"]);
-  // 18/11/2026: no celular o campo de busca so aparece pela lupa da capa (prototipo v6).
-  const app = await mount(MenuScreen, { ...menuProps("menu-remote"), searchOpen: true });
+  const app = await mount(MenuScreen, menuProps("menu-remote"));
   try {
     await click(required(app.element, "[data-discovery-favorites]"));
     const search = required<HTMLInputElement>(app.element, "input");
@@ -877,7 +874,7 @@ test("a remote favorite update does not steal focus from the menu search", async
       ),
     );
     assert.equal(app.element.querySelectorAll(".shop-card").length, 1);
-    assert.ok(document.activeElement === search, "o foco continua na busca");
+    assert.equal(document.activeElement, search);
   } finally {
     await app.unmount();
   }
@@ -942,9 +939,7 @@ test("catalog badges follow the real basket through repeated adds, configured li
     assert.equal(basket.count, quantity);
     assert.equal(basket.subtotalCents, quantity * product.priceCents);
     const copies = app.element.querySelectorAll('[data-product-id="p1"]').length;
-    // v7 (19/11/2026): "Mais pedidos" virou o trilho numerado (atalho, sem selo de sacola);
-    // o cartao da categoria e o unico cartao do produto e carrega a quantidade real.
-    assert.equal(copies, 1, "the category card carries the basket badge; the ranking rail is a shortcut");
+    assert.equal(copies, 2, "the featured and category cards must both be present");
     assert.deepEqual(badges(), quantity ? Array(copies).fill(`${quantity} na sacola`) : []);
   };
   try {

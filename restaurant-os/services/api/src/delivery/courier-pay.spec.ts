@@ -239,59 +239,6 @@ describe('pagamento do entregador', () => {
       ).toMatchObject({ calculado: true, cents: 1234 });
     });
 
-    /*
-     * DECISAO DO DONO (11/11/2026): "o motoboy ganha a taxa inteira, sai de
-     * graca so para o restaurante". Taxa trocada no painel: o % e sobre a
-     * COTADA; a cortesia e custo da casa.
-     */
-    const metade = config({
-      payModel: CourierPayModel.PERCENT_OF_FEE,
-      payPercentBps: 5_000,
-    });
-    it('taxa Gratis: o entregador recebe sobre a cotada, nao zero', () => {
-      expect(
-        courierPayForDelivery(
-          metade,
-          entrega({ deliveryFeeCents: 0, quotedFeeCents: 800 }),
-        ),
-      ).toMatchObject({
-        calculado: true,
-        cents: 400,
-        base: '5000 pontos-base de 800 centavos',
-      });
-    });
-
-    it('taxa pela Metade: o entregador recebe sobre a cotada inteira', () => {
-      expect(
-        courierPayForDelivery(
-          metade,
-          entrega({ deliveryFeeCents: 400, quotedFeeCents: 800 }),
-        ),
-      ).toMatchObject({ calculado: true, cents: 400 });
-    });
-
-    it('sem cotada guardada (pedido antigo, canal): vale a cobrada', () => {
-      expect(
-        courierPayForDelivery(
-          metade,
-          entrega({ deliveryFeeCents: 600, quotedFeeCents: null }),
-        ),
-      ).toMatchObject({ calculado: true, cents: 300 });
-    });
-
-    it('fixo, por km e por faixa nao mudam com a taxa trocada', () => {
-      const fixo = config({
-        payModel: CourierPayModel.FIXED_PER_DELIVERY,
-        payFixedCents: 700,
-      });
-      expect(
-        courierPayForDelivery(
-          fixo,
-          entrega({ deliveryFeeCents: 0, quotedFeeCents: 800 }),
-        ),
-      ).toMatchObject({ calculado: true, cents: 700 });
-    });
-
     it('apresenta a base na moeda e no locale explícitos da filial', () => {
       const resultado = courierPayForDelivery(
         config({

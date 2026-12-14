@@ -95,7 +95,7 @@ test("os fontes reais: o programa renomeado compila, e so os objetos com chave-d
  */
 test("os dicionarios da casca, catalogo e perfil renomeiam suas frases reais", () => {
   const { report } = plan();
-  for (const name of ["tp", "tu", "to", "tx", "tco", "th", "tt", "tcap", "tsr", "tf", "tv", "tz", "tq"]) {
+  for (const name of ["tp", "tu", "to", "tx", "tco", "th", "tt", "tcap", "tsr", "tf"]) {
     const entry = report.find((item) => item.path === name);
     assert.ok(entry, `${name} nao esta no plano — registre em DICTIONARIES`);
     assert.equal(entry.kept, undefined, `${name}: frases nao podem viajar como objeto-dado`);
@@ -108,7 +108,7 @@ test("os dicionarios da casca, catalogo e perfil renomeiam suas frases reais", (
   const renamedDictionaries = report
     .filter((entry) => entry.renamed > 0)
     .map((entry) => entry.path.split(".")[0]);
-  assert.deepEqual([...new Set(renamedDictionaries)].sort(), ["ct", "t", "ta", "tcap", "tco", "tf", "th", "to", "tp", "tq", "tsr", "tt", "tu", "tv", "tx", "tz"]);
+  assert.deepEqual([...new Set(renamedDictionaries)].sort(), ["ct", "t", "ta", "tcap", "tco", "tf", "th", "to", "tp", "tsr", "tt", "tu", "tx"]);
 });
 
 test("um renomeio incompleto e recusado: a referencia que ficou com o nome velho e erro de tipo", () => {

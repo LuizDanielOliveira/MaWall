@@ -24,12 +24,6 @@ import { useToast } from "../../ui/components";
 import { emberPointerDown } from "../../ui/press-ember";
 import { readRecentPressOrigin } from "../../ui/press-origin";
 import { BillDetailPanel } from "./BillDetailPanel";
-import type { BillDiscountInput, BillDiscountResult } from "./BillDiscountForm";
-import {
-  approveOnThisDevice,
-  approversFor,
-  fetchDiscountRules,
-} from "../manager-approval/approval-api";
 import { BillingHero } from "./BillingHero";
 import { BillingToolbar } from "./BillingToolbar";
 import { BillsList } from "./BillsList";
@@ -323,45 +317,6 @@ export function BillingCenter({
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
   });
-
-  /*
-   * As regras do desconto que o servidor aplica (teto em R$ do caixa, limite
-   * da filial, desconto ligado, o gerente no aparelho do caixa), lidas do
-   * topo de `GET /orders/intake-context` so para quem da desconto.
-   */
-  const canApplyDiscount = permissions.includes("bill.discount.apply");
-  const discountRulesQuery = useQuery({
-    queryKey: ["orders", "intake-context", "discount-rules"],
-    queryFn: () => fetchDiscountRules(token as string),
-    enabled: Boolean(token && canView && canApplyDiscount),
-    staleTime: 60_000,
-    refetchIntervalInBackground: false,
-  });
-
-  /*
-   * O DESCONTO SEM TOAST: a resposta volta para a propria folha, que diz no
-   * lugar (aplicado, "precisa do gerente" abrindo a caixa dele, a recusa pelo
-   * mapa de codigos). O gerente logado ainda passa pelo proprio step-up, que
-   * o `apiFetch` pede e repete.
-   */
-  async function applyDiscount(
-    input: BillDiscountInput,
-    idempotencyKey: string,
-  ): Promise<BillDiscountResult> {
-    if (!billingAuthorityKnown || !token || !selectedBillId) {
-      return { error: null };
-    }
-    setBusyAction("apply-discount");
-    try {
-      await api.applyBillDiscount(token, selectedBillId, input, idempotencyKey);
-      await refresh();
-      return true;
-    } catch (error) {
-      return { error };
-    } finally {
-      setBusyAction(null);
-    }
-  }
 
   const currentCashQuery = useQuery({
     queryKey: ["cash-register-current"],
@@ -826,25 +781,18 @@ export function BillingCenter({
                   t("billing.center.splitSuccess"),
                 )
               }
-              onApplyDiscount={applyDiscount}
-              discount={{
-                canHigh:
-                  billingAuthorityKnown &&
-                  permissions.includes("bill.discount.high"),
-                rules: discountRulesQuery.data,
-                approvalCalls: token
-                  ? {
-                      loadApprovers: (action) => approversFor(token, action),
-                      approve: (approval) =>
-                        approveOnThisDevice(token, {
-                          approverUserId: approval.approverId,
-                          code: approval.code,
-                          action: approval.action,
-                          amountCents: approval.amountCents,
-                        }),
-                    }
-                  : undefined,
-              }}
+              onApplyDiscount={(input) =>
+                runAction(
+                  "apply-discount",
+                  () =>
+                    api.applyBillDiscount(
+                      token as string,
+                      selectedBillId as string,
+                      input,
+                    ),
+                  t("billing.center.discountSuccess"),
+                )
+              }
               onReversePayment={(paymentId, input) =>
                 runAction(
                   "reverse-payment",

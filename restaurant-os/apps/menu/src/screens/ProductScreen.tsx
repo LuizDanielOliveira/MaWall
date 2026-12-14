@@ -1,8 +1,7 @@
-import '../shop-product-v6.css';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { MAX_PUBLIC_ORDER_CENTS } from '@restaurant-os/money-core';
-import type { MenuItem, ModifierGroup } from '../api';
-import { StepBody, StepRail, type ConfiguratorDraft } from '../components/ProductConfigurator';
+import { useId, useState } from 'react';
+import { MAX_PUBLIC_ORDER_CENTS, checkedMultiplyCents } from '@restaurant-os/money-core';
+import type { MenuItem } from '../api';
+import type { ConfiguratorDraft } from '../components/ProductConfigurator';
 import { Icon } from '../components/Icon';
 import { PriceTicker } from '../components/PriceTicker';
 import { ProductMedia } from '../components/ProductMedia';
@@ -12,19 +11,14 @@ import { money } from '../format';
 import { availableDraftSelection, catalogItem } from '../state/catalog-draft';
 import { flyToCart } from '../state/fly-to-cart';
 import { allSatisfied, configuredUnitCents, groupStates, toChoices, toggleOption, type GroupState, type Selection } from '../state/modifiers';
-import { preferredScrollBehavior, prefersReducedMotion } from '../state/motion';
 import { productCoverImage } from '../state/product-media';
 import { productNameParts } from '../state/product-name';
-import {
-  autoAdvanceTarget, buildSteps, groupKind, initialSelection, initialStepIndex, lineTotalCents, pickOption, priceOffer,
-  productDisplayDescription, productDisplayName, ps, stepCta,
-} from '../state/product-steps';
 import { useCatalogFooter } from '../state/catalog-footer';
 import { useShopShell } from '../state/shop-shell';
 import { tp } from '../strings-catalog';
 import { t } from '../strings';
 import { OptionArt } from '../components/BuilderHalves';
-import { GROUP_ANCHOR, advanceTo, nextPendingAfter } from '../components/GroupSteps';
+import { GROUP_ANCHOR, GroupSteps, PendingJump, advanceTo, nextPendingAfter } from '../components/GroupSteps';
 
 export type ProductScreenProps = {
   itemId?: string; initial?: ConfiguratorDraft; editingIndex?: number; onClose?: () => void;
@@ -39,37 +33,18 @@ export function ProductScreen({ itemId, initial, editingIndex, onClose }: Produc
   return <ConfiguredProduct key={`${item.id}:${editingIndex ?? 'new'}`} item={item} initial={initial} editingIndex={editingIndex} onClose={close} />;
 }
 
-/** Quanto a etapa cheia espera antes de seguir: dá tempo de ver a escolha. */
-const ADVANCE_MS = 650;
-
-/*
- * O PRODUTO POR ETAPAS (Loja pública 2.0). Todo produto com grupos de opção
- * (combo, promoção, lanche) é configurado por etapas: trilho no topo, uma
- * etapa por vez, avanço sozinho quando a etapa enche e o CTA dizendo o que
- * vem ("Próximo: Refrigerante"). A pizza montável segue no montador.
- *
- * O ITEM DA SACOLA É O DE SEMPRE: `addConfigured(item, { quantity, note:
- * note.trim(), modifiers: toChoices(selection) })` — o mesmo `Selection` que a
- * tela antiga montava; `state/product-steps.test.ts` prova a igualdade.
- */
 function ConfiguredProduct({ item, initial, editingIndex, onClose }: ProductScreenProps & { item: MenuItem; onClose: () => void }) {
   const shell = useShopShell();
-  const [selection, setSelection] = useState<Selection>(() => initialSelection(item, availableDraftSelection(item, initial?.modifiers ?? [])));
+  const id = useId();
+  const [selection, setSelection] = useState<Selection>(() => availableDraftSelection(item, initial?.modifiers ?? []));
   const [note, setNote] = useState(initial?.note ?? '');
   const [quantity, setQuantity] = useState(initial?.quantity ?? 1);
-  const steps = useMemo(() => buildSteps(item), [item]);
   const states = groupStates(item, selection);
-  const [current, setCurrent] = useState(() => initialStepIndex(steps, states));
-  const currentRef = useRef(current);
-  currentRef.current = current;
-  const railRef = useRef<HTMLElement | null>(null);
-  const advanceTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(advanceTimer.current), []);
   const ready = allSatisfied(states);
   const unitCents = configuredUnitCents(item, selection);
   const maxQuantity = unitCents > 0 ? Math.min(20, Math.floor(MAX_PUBLIC_ORDER_CENTS / unitCents)) : 20;
   const actualQuantity = Math.max(1, Math.min(quantity, maxQuantity));
-  const totalCents = lineTotalCents(item, selection, actualQuantity);
+  const totalCents = checkedMultiplyCents(unitCents, actualQuantity, { minCents: 0, maxCents: MAX_PUBLIC_ORDER_CENTS });
   const format = (value: number) => money(value, { currency: shell.store!.currency, locale: shell.store!.locale });
   // Produto montado por sabor (preco base zero): antes da escolha, "R$ 0,00"
   // parecia preco de verdade. Mostra "A partir de" o sabor mais barato.
@@ -77,84 +52,37 @@ function ConfiguredProduct({ item, initial, editingIndex, onClose }: ProductScre
   const fromLabel = !ready && unitCents === 0 && fromCents > 0 ? `${tp.product.from}${format(fromCents)}` : null;
   const sheet = shell.wideViewport || shell.store?.variants?.product !== 'PAGE';
   const { footerRef, footerInFlow } = useCatalogFooter(!sheet);
-  const editing = editingIndex !== undefined;
-  const cta = stepCta(steps, states, current, editing);
-  const blocked = shell.paymentOpen || cta.kind === 'wait' || (cta.kind === 'add' && (!ready || !item.available || !shell.canOrder));
-
-  /** Troca de etapa e traz o trilho de volta à vista (a lista de sabores é longa). */
-  const goStep = (index: number) => {
-    window.clearTimeout(advanceTimer.current);
-    setCurrent(index);
-    requestAnimationFrame(() => railRef.current?.scrollIntoView({ block: 'start', behavior: preferredScrollBehavior() }));
-  };
-  const pick = (group: ModifierGroup, optionId: string) => {
-    const next = pickOption(selection, group, optionId, groupKind(group) === 'halves');
-    if (next === selection) return;
-    const from = currentRef.current;
-    const target = autoAdvanceTarget(steps, states, groupStates(item, next), from);
-    setSelection(next);
-    window.clearTimeout(advanceTimer.current);
-    if (target < 0) return;
-    // Só avança se o cliente ainda está na mesma etapa quando o tempo acaba.
-    advanceTimer.current = window.setTimeout(() => { if (currentRef.current === from) goStep(target); }, prefersReducedMotion() ? 0 : ADVANCE_MS);
-  };
-
-  const step = steps[current];
-  const hint = steps.length > 1 && ready ? ps.allSet
-    : step?.kind === 'halves' && step.main.options.every((option) => option.priceCents === 0) ? ps.halvesFree : '';
-  const footer = <div className={steps.length ? "shop-conf__foot shop-product__footer shop-pv6__foot is-wide" : "shop-conf__foot shop-product__footer shop-pv6__foot"}>
-    {/* Produto com etapas (combo, promocao): um botao so, largo, com o preco — como no prototipo.
-        A quantidade muda na sacola. O produto simples continua com o contador. */}
-    {steps.length ? null : <Stepper value={actualQuantity} name={item.name} disabled={shell.paymentOpen} onStep={(delta) => setQuantity((current) => Math.max(1, Math.min(maxQuantity, current + delta)))} />}
-    <button type="button" className={`shop-btn shop-btn--primary shop-conf__cta${cta.kind === 'add' && ready ? ' is-ready' : ''}`} disabled={blocked}
+  const blocked = !ready || !item.available || shell.paymentOpen || !shell.canOrder;
+  const footer = <div className="shop-conf__foot shop-product__footer">
+    <Stepper value={actualQuantity} name={item.name} disabled={shell.paymentOpen} onStep={(delta) => setQuantity((current) => Math.max(1, Math.min(maxQuantity, current + delta)))} />
+    <button type="button" className="shop-btn shop-btn--primary shop-conf__cta" disabled={blocked} aria-describedby={!ready ? `${id}-pending` : undefined}
       onClick={(event) => {
-        if (cta.kind === 'next') { goStep(cta.target); return; }
-        if (cta.kind !== 'add') return;
         const from = event.currentTarget.getBoundingClientRect();
         if (!shell.addConfigured(item, { quantity: actualQuantity, note: note.trim(), modifiers: toChoices(selection) }, editingIndex)) return;
-        if (!editing) flyToCart({ from, imageUrl: productCoverImage(item) });
+        if (editingIndex === undefined) flyToCart({ from, imageUrl: productCoverImage(item) });
         onClose();
-      }}>{/* Ao lado do contador nao cabe "Adicionar a sacola" + preco a 360 px: a tela mostra "Adicionar" e o leitor de tela ouve a frase inteira (18/11/2026). */}<span className={cta.kind === 'wait' ? "shop-pv6__ctalabel is-wait" : "shop-pv6__ctalabel"}>{!steps.length && cta.kind === 'add' && cta.label.startsWith(tp.product.add) ? <>{tp.product.add}<span className="shop-sr">{cta.label.slice(tp.product.add.length)}</span></> : cta.label}</span>{/* Esperando escolha: so o pedido, inteiro (o preco ja esta no topo). Regra do dono: texto nunca cortado. */}{cta.kind === 'wait' && !steps.length ? null : <strong className="shop-price"><PriceTicker value={fromLabel ?? format(totalCents)} /></strong>}</button>
-    <p className="shop-pv6__hint" aria-live="polite">{hint}</p>
+      }}><span>{editingIndex === undefined ? tp.product.add : tp.product.update}</span><strong className="shop-price"><PriceTicker value={fromLabel ?? format(totalCents)} /></strong></button>
+    {!ready ? <PendingJump id={`${id}-pending`} states={states} /> : null}
   </div>;
-  // O nome com o detalhe numa linha menor, como no cartao (state/product-name.ts),
-  // sem o preco colado no fim ("... por R$69,90"): o preco ja esta logo abaixo.
-  const displayName = productDisplayName(item.name);
-  const nameParts = productNameParts(displayName);
+  // O nome com o detalhe numa linha menor, como no cartao (state/product-name.ts).
+  const nameParts = productNameParts(item.name);
   const title = <>{nameParts.main}{nameParts.detail ? <>{' '}<span className="shop-product__name-detail">{nameParts.detail}</span></> : null}</>;
   // O tempo do prato so aparece quando CABE na promessa da loja: um "65 min"
   // abaixo do "20-40 min" do topo desmente a loja e assusta quem esta pedindo.
   const showPrep = typeof item.prepMinutes === 'number' && item.prepMinutes > 0 && item.prepMinutes <= (shell.store?.prepMinutes?.max ?? 0);
-  // Preco de antes: `compareAtCents` do cadastro; sem ele, o "De R$ X" da descricao.
-  const offer = priceOffer(item as MenuItem & { compareAtCents?: number | null });
-  const description = productDisplayDescription(item.description);
-  const tag = item.tags?.[0] && !(offer && /%/.test(item.tags[0])) ? item.tags[0] : null;
   const content = <>
     <ProductMedia item={item} />
-    <div className="shop-product__content shop-pv6">
-      {offer || tag ? <div className="shop-pv6__badges">
-        {offer ? <span className="shop-pv6__off">{ps.off(offer.percent)}</span> : null}
-        {tag ? <span className="shop-product__tag">{tag}</span> : null}
-      </div> : null}
+    <div className="shop-product__content">
+      {item.tags?.[0] ? <span className="shop-product__tag">{item.tags[0]}</span> : null}
       {sheet ? <h2 className="shop-product__name">{title}</h2> : <h1 className="shop-product__name" data-step-title tabIndex={-1}>{title}</h1>}
-      {description ? <p className="shop-product__description">{description}</p> : null}
-      <div className="shop-product__price shop-pv6__price">
-        <strong className="shop-price">{offer ? format(item.priceCents) : fromLabel ?? format(unitCents)}</strong>
-        {offer ? <>
-          <s className="shop-pv6__was"><span className="shop-sr">{ps.wasSr}</span>{format(offer.wasCents)}</s>
-          <b className="shop-pv6__save">{ps.save(format(offer.saveCents))}</b>
-        </> : null}
-        {showPrep ? <span><Icon name="clock" />{tp.product.minutes(item.prepMinutes!)}</span> : null}
-      </div>
-      <StepRail steps={steps} states={states} selection={selection} current={current} onStep={goStep} railRef={railRef} />
-      {step ? <div className="shop-pv6__body" key={current}>
-        <StepBody step={step} pizzaSteps={steps.filter((candidate) => candidate.kind === 'halves').length} selection={selection} states={states}
-          disabled={shell.paymentOpen} zeroBase={item.priceCents === 0} format={format} onPick={pick} />
-      </div> : null}
+      {item.description ? <p className="shop-product__description">{item.description}</p> : null}
+      <div className="shop-product__price"><strong className="shop-price">{fromLabel ?? format(unitCents)}</strong>{showPrep ? <span><Icon name="clock" />{tp.product.minutes(item.prepMinutes!)}</span> : null}</div>
+      <GroupSteps states={states} />
+      <ProductModifierGroups states={states} selection={selection} onChange={setSelection} disabled={shell.paymentOpen} format={format} />
       <label className="shop-product__note"><strong>{t.item.noteLabel}</strong><textarea value={note} maxLength={280} placeholder={tp.product.noteHint} disabled={shell.paymentOpen} onChange={(event) => setNote(event.target.value)} /><span>{tp.product.noteLength(note.length)}</span></label>
     </div>
   </>;
-  if (sheet) return <div className="shop-product shop-product--sheet"><Sheet title={displayName} onClose={onClose} wide footer={footer}>{content}</Sheet></div>;
+  if (sheet) return <div className="shop-product shop-product--sheet"><Sheet title={item.name} onClose={onClose} wide footer={footer}>{content}</Sheet></div>;
   return <main id="conteudo-principal" className="shop-product shop-product--page" data-footer-flow={footerInFlow ? 'true' : undefined}><button type="button" className="shop-product__back" onClick={onClose} aria-label={tp.product.back}><Icon name="chevron-left" /></button>{content}<footer ref={footerRef} className="shop-product__pagefooter">{footer}</footer></main>;
 }
 

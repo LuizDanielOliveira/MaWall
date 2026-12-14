@@ -24,8 +24,6 @@ import {
 } from './integration-authority';
 import { IntegrationConnectionsService } from './integration-connections.service';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
-import { NINETYNINE_FOOD_PROVIDER } from './adapters/ninetynine-food.protocol';
-import { ninetyNineFoodProductionOpenFor } from './ninetynine-food-production';
 
 /**
  * A matriz de autoridade so governa o PEDIDO.
@@ -256,17 +254,6 @@ export class IntegrationAuthorityPolicyService {
       };
 
       assertAuthorityCoherent(next);
-      assertProviderMaySellOrders(connection.provider, next, {
-        production:
-          (this.config?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
-          'production',
-        ninetyNineFoodSaleEnabled:
-          (this.config?.get<string>('NINETYNINE_FOOD_ORDER_SALE_ENABLED') ??
-            process.env.NINETYNINE_FOOD_ORDER_SALE_ENABLED) === 'true',
-        ninetyNineFoodProductionEnabled:
-          (this.config?.get<string>('NINETYNINE_FOOD_PRODUCTION_ENABLED') ??
-            process.env.NINETYNINE_FOOD_PRODUCTION_ENABLED) === 'true',
-      });
 
       const decidedAt = new Date();
       const saved = current
@@ -334,22 +321,14 @@ export class IntegrationAuthorityPolicyService {
     );
     // The scoped iFood release opens this shared route, never another
     // provider's authority matrix. Broad integration writes remain separate.
-    //
-    // A 99Food entra pela chave de producao PROPRIA (H-3, 16/11/2026): sem ela
-    // a conexao da 99Food nunca chegava a "A venda e nossa" em producao e so
-    // espelhava o cardapio. A chave abre a ROTA; a venda continua pedindo
-    // `NINETYNINE_FOOD_ORDER_SALE_ENABLED` e a nota continua recusada, as duas
-    // em `assertProviderMaySellOrders`.
-    const env = (key: string) =>
-      this.config?.get<string>(key) ?? process.env[key];
     const release = resolveReleaseCapabilitiesFrom(
       (key) => this.config?.get(key) ?? process.env[key],
     );
     if (
-      env('NODE_ENV') === 'production' &&
+      (this.config?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
+        'production' &&
       !release.INTEGRATION_WRITES_ENABLED &&
-      connection.provider !== 'ifood' &&
-      !ninetyNineFoodProductionOpenFor(connection.provider, env)
+      connection.provider !== 'ifood'
     ) {
       throw new NotFoundException('Recurso indisponivel');
     }
@@ -519,54 +498,4 @@ function auditSnapshot(
     reason: row.reason,
     decidedBy: row.decidedBy,
   };
-}
-
-/**
- * A venda do pedido da 99Food nasce DESLIGADA e nunca emite nota.
- *
- * `RESTAURANT_OS_SOR` manda o kernel materializar o pedido do canal — comanda,
- * estoque, conta. Para a 99Food isso so e aceito quando o ambiente liga
- * `NINETYNINE_FOOD_ORDER_SALE_ENABLED` e NAO e producao (ou a producao foi aberta para ela com
- * `NINETYNINE_FOOD_PRODUCTION_ENABLED`, depois de provada na homologacao): o caminho foi escrito
- * contra a documentacao e precisa ser provado no sandbox antes de receber
- * pedido de cliente de verdade. Sem a chave a conexao 99Food fica em espelho
- * (`CONTROL_PLANE_READ`) ou em comando sem efeito local (`ASSISTED_WRITE`).
- *
- * `ownsFiscal` e recusado SEMPRE para a 99Food: o fiscal de marketplace e
- * intermediado pelo CNPJ do parceiro e so o do iFood esta implementado.
- *
- * A recusa mora aqui, na UNICA escrita da matriz, em vez de virar um pedido
- * torto na cozinha. So olha o provider da 99Food: para qualquer outro (iFood
- * incluido) esta funcao retorna sem fazer nada.
- */
-export function assertProviderMaySellOrders(
-  provider: string,
-  next: AuthorityPolicyInput,
-  environment: {
-    production: boolean;
-    ninetyNineFoodSaleEnabled: boolean;
-    /** `NINETYNINE_FOOD_PRODUCTION_ENABLED`: a producao aberta para ela. */
-    ninetyNineFoodProductionEnabled?: boolean;
-  },
-) {
-  if (provider !== NINETYNINE_FOOD_PROVIDER) return;
-  if (next.ownsFiscal) {
-    throw new ConflictException({
-      code: 'NINETYNINE_FOOD_FISCAL_UNAVAILABLE',
-      message:
-        'A nota fiscal do pedido da 99Food ainda nao e emitida pelo MaWall. Deixe "Fiscal" desligado nesta conexao.',
-    });
-  }
-  if (next.authorityMode !== IntegrationAuthorityMode.RESTAURANT_OS_SOR) return;
-  if (
-    environment.ninetyNineFoodSaleEnabled &&
-    (!environment.production ||
-      environment.ninetyNineFoodProductionEnabled === true)
-  )
-    return;
-  throw new ConflictException({
-    code: 'NINETYNINE_FOOD_ORDER_SALE_UNAVAILABLE',
-    message:
-      'O pedido da 99Food ainda nao vira venda neste ambiente. A conexao aceita espelho ou comando assistido.',
-  });
 }

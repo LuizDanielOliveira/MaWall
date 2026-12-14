@@ -282,48 +282,6 @@ describe('HttpIdempotencyInterceptor', () => {
     expect(next.handle).toHaveBeenCalledTimes(1);
   });
 
-  it('deixa os comprovantes do gerente fora da impressao digital (ajustes do pedido)', async () => {
-    const idempotencyService = {
-      runTransactional: jest.fn(
-        ({ handler }: { handler: () => Promise<unknown> }) => handler(),
-      ),
-    };
-    const interceptor = new HttpIdempotencyInterceptor(
-      idempotencyService as never,
-      reflector({
-        [REQUIRE_IDEMPOTENCY]: {
-          scope: 'bill.discount.apply',
-          receiptVersion: 1,
-          execution: 'http',
-        },
-      }) as never,
-    );
-    const next = { handle: jest.fn().mockReturnValue(of({ ok: true })) };
-    await firstValueFrom(
-      interceptor.intercept(
-        createContext({
-          body: {
-            discountCents: 6_000,
-            reason: 'CORTESIA',
-            approvalToken: 'comprovante-1',
-            deliveryFeeApprovalToken: 'comprovante-2',
-          },
-        }),
-        next as never,
-      ),
-    );
-    // Refazer com OUTRO comprovante e o mesmo pedido: o token e credencial.
-    expect(idempotencyService.runTransactional).toHaveBeenCalledWith(
-      expect.objectContaining({
-        request: {
-          params: { id: 'order-1' },
-          query: {},
-          body: { discountCents: 6_000, reason: 'CORTESIA' },
-        },
-      }),
-    );
-  });
-
   it('attributes an impersonated HTTP command to the real support actor', async () => {
     const idempotencyService = {
       runTransactional: jest.fn(

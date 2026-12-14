@@ -12,7 +12,6 @@ import {
   paymentMethodLabel as recordedPaymentLabel,
 } from "./documents.utils";
 import { CourierSlipBlock } from "./CourierSlipBlock";
-import { isPartnerDelivery } from "../../lib/channel-origin.js";
 
 /**
  * Comanda da cozinha ou do bar, NA MESMA ORDEM DA TERMICA (06/11/2026):
@@ -62,13 +61,6 @@ export function TicketDocument({
             d.orderCode
           )}
         </p>
-        {channel?.partnerOrderId && (
-          <p className="doc-ticket-partner-order">
-            {t("documents.ticket.channel.partnerOrderId", {
-              id: channel.partnerOrderId,
-            })}
-          </p>
-        )}
       </section>
 
       {d.customerName && !channel && (
@@ -138,8 +130,6 @@ export function TicketDocument({
               origin: t(
                 d.origin === "IFOOD"
                   ? "documents.ticket.originIfood"
-                  : d.origin === "NINETYNINE_FOOD"
-                    ? "documents.ticket.originNinetyNineFood"
                   : d.origin === "PUBLIC_LINK"
                     ? "documents.ticket.originPublicLink"
                     : "documents.ticket.originInternal",
@@ -464,7 +454,7 @@ function TicketChannelBlock({
           <div>
             <dt>{t("documents.ticket.channel.deliveredBy")}</dt>
             <dd>
-              {isPartnerDelivery(channel.deliveredBy)
+              {channel.deliveredBy === "IFOOD"
                 ? t("documents.ticket.channel.deliveredByPartner")
                 : t("documents.ticket.channel.deliveredByMerchant")}
             </dd>

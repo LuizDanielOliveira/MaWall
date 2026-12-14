@@ -289,6 +289,62 @@ const ptBR = {
     catalog: "Catálogo",
     openModule: "Abrir módulo",
   },
+  sell: {
+    searchPlaceholder: "Buscar produto",
+    loading: "Carregando produtos…",
+    noProducts: "Nenhum produto disponível no cardápio.",
+    cartAria: "Itens da venda",
+    customerOptional: "Cliente (opcional)",
+    customerPlaceholder: "Nome de quem está comprando",
+    itemCount_one: "{{count}} item",
+    itemCount_other: "{{count}} itens",
+    register: "Registrar venda",
+    registering: "Registrando…",
+    registered: "Venda {{code}} registrada",
+    failed: "Não foi possível registrar a venda.",
+    increase: "Adicionar mais um de {{name}}",
+    decrease: "Remover um de {{name}}",
+    remove: "Remover {{name}}",
+    unavailableCart:
+      "{{name}} está indisponível. Remova o item ou escolha outro produto.",
+    needsChoice: "Escolher",
+    cart: "Sacola",
+    cartEmpty: "Toque num produto para começar a venda.",
+    allCategories: "Todos",
+    uncategorized: "Sem categoria",
+    categoriesAria: "Categorias",
+    clearCart: "Limpar sacola",
+    noProductsInCategory: "Nenhum produto nesta categoria.",
+    total: "Total",
+    each: "{{price}} cada",
+    finish: {
+      loadingFiscal: "Preparando os documentos da venda…",
+      closedHint:
+        "Conta fechada. Entregue os comprovantes ao cliente antes da próxima venda.",
+      beforeNextSale:
+        "Finalize a venda anterior acima para registrar esta nova sacola.",
+    },
+    receive: {
+      aria: "Receber a venda",
+      title: "Venda {{code}}",
+      remaining: "Falta receber {{amount}}",
+      settled: "Recebida",
+      doneHint: "Pagamento registrado. Confira o CPF na nota e finalize a venda abaixo.",
+      noPermission:
+        "A venda foi registrada e a conta está aberta. Receber exige a permissão de registrar pagamento — o dinheiro pode ser recebido na Conta ou no Caixa.",
+      owedChip: "Venda {{code}} · falta {{amount}}",
+      noBill: "Esta venda não trouxe a conta; receba pela Conta ou pelo Caixa.",
+      failed: "Não foi possível registrar o recebimento.",
+      wallet: {
+        title: "Não há caixa aberto",
+        body: "Diga por que está recebendo assim mesmo: o valor fica na carteira da filial até a gerência conciliar.",
+        reasonLabel: "Motivo",
+        reasonPlaceholder: "Ex.: caixa ainda não aberto no turno",
+        cancel: "Cancelar",
+        confirm: "Guardar na carteira",
+      },
+    },
+  },
   waiter: {
     common: {
       table: "Mesa {{code}}",
@@ -1387,6 +1443,7 @@ const ptBR = {
       clearFilters: "Limpar filtros",
       removeFilter: "Remover filtro: {{label}}",
       activeFilters: "Filtros ativos",
+      pauseOptions: "Pausar recebimento",
     },
     origin: {
       internal: "Balcao/salao",
@@ -1394,8 +1451,6 @@ const ptBR = {
       /** Nome do selo na linha e no KDS — as duas telas falam igual. */
       storefront: "Loja online",
       ifood: "iFood",
-      ninetyNineFood: "99Food",
-      apps: "Apps",
       // Selo da linha: as duas telas falam a mesma lingua (iFood, Loja online,
       // Casa). "Casa" e mesa, balcao e retirada interna — o pedido que nasceu
       // aqui dentro.
@@ -1433,12 +1488,14 @@ const ptBR = {
         "Estes pedidos já estão pagos e entram sozinhos na fila de preparo na hora certa. Recusar ainda dá tempo de avisar o cliente.",
       scheduledLocked:
         "Ainda não dá para aceitar: entra sozinho na fila quando faltar o tempo de preparo.",
+      scheduledFor: "Agendado para {{when}}",
       // `deliveryCreated: false` — o aviso que os dois chamadores jogavam fora.
       noRunTitle: "Pedido aceito SEM corrida de entrega",
       noRunBody:
         "O pedido de {{name}} foi para a cozinha, mas nenhuma corrida foi criada. Abra a Central de Rotas e crie a corrida antes de a comida ficar pronta.",
       noRunDismiss: "Entendi",
       // Pausa de emergência, onde o turno acontece.
+      pauseGroup: "Loja online",
       pauseAction: "Pausar loja",
       pauseTitle:
         "Para de aceitar pedidos novos pelo link. Os que já chegaram continuam na fila.",
@@ -1446,7 +1503,7 @@ const ptBR = {
       pauseReason: "Pausa de emergência pela tela de pedidos",
       paused: "Loja pausada até {{time}}",
       pausedReason: "Motivo: {{reason}}",
-      receiving: "Recebendo pedidos",
+      pauseWhy: "Motivo",
       resume: "Voltar a receber",
       pauseFailed: "Não foi possível mudar a pausa da loja.",
       pauseBusy: "Aplicando…",
@@ -1476,11 +1533,9 @@ const ptBR = {
       rejectHint: "Para recusar, abra os pedidos — o motivo é obrigatório.",
     },
     review: {
-      title: "Pedido aguardando sua decisão",
+      title: "Pedido aguardando sua decisao",
       subtitleIfood:
         "Chegou do iFood. Aceitar confirma no aplicativo e abre a comanda.",
-      subtitleNinetyNineFood:
-        "Chegou da 99Food. Aceitar confirma no aplicativo e abre a comanda. A 99Food cancela sozinha em 5 minutos sem aceite.",
       subtitleLink:
         "Chegou pelo link publico. Aceitar abre a comanda na cozinha.",
       accept: "Aceitar pedido",
@@ -1544,10 +1599,12 @@ const ptBR = {
     common: {
       table: "Mesa {{code}}",
       tableFallback: "Mesa",
+      orderNumber: "Pedido #{{id}}",
       /** Em pt, 0 cai na categoria "one": sem esta chave, "0 item". */
       items_zero: "{{count}} itens",
       items_one: "{{count}} item",
       items_other: "{{count}} itens",
+      createdAtTime: "Criado às {{time}}",
       /**
        * Total que a tela NÃO tem como calcular (pedido de mesa cujo payload
        * veio sem os itens). Nunca "R$ 0,00": zero é um valor de dinheiro real.
@@ -1579,6 +1636,8 @@ const ptBR = {
     center: {
       restricted: "Acesso restrito",
       restrictedBody: "Seu perfil não pode visualizar a Central de Pedidos.",
+      kicker: "Supervisão operacional",
+      title: "Central de Pedidos",
       newOrder: "Novo pedido",
       noBranch: "Sem filial ativa. Saia e entre de novo escolhendo a filial.",
       resumeHeld: "Retomar ({{count}})",
@@ -1617,6 +1676,7 @@ const ptBR = {
       },
     },
     toolbar: {
+      allOrigins: "Todas as origens",
       filterOrigin: "Filtrar por origem",
       searchPlaceholder: "Buscar mesa, produto ou código",
       filterStatus: "Filtrar por status",
@@ -1637,6 +1697,7 @@ const ptBR = {
       refresh: "Atualizar pedidos",
       /** Status, periodo e ordenacao saem da barra e moram no popover. */
       filters: "Filtros",
+      filtersHint: "status, período e ordenação",
       originAll: "Todos",
     },
     card: {
@@ -1648,18 +1709,13 @@ const ptBR = {
       emptyTitle: "Nenhum pedido encontrado",
       emptyBody: "Ajuste os filtros ou aguarde um novo pedido.",
     },
-    tabs: {
-      label: "Quais pedidos",
-      concluidos: "Concluídos",
-    },
-    queue: {
-      agora: "Nenhum pedido aguardando",
-      agoraBody: "Os que chegarem aparecem aqui e a comanda sai ao lado.",
-      agendados: "Nenhum pedido agendado",
-      agendadosBody:
-        "Os pedidos marcados para outro horário aparecem aqui até entrarem na fila de preparo.",
-      concluidos: "Nada concluído ainda",
-      concluidosBody: "Os pedidos entregues hoje ficam guardados aqui.",
+    metrics: {
+      active: "Ativos",
+      preparing: "Em preparo",
+      ready: "Prontos",
+      delivered: "Entregues",
+      cancelled: "Cancelados",
+      late: "Atrasados",
     },
     /**
      * O PROXIMO PASSO da linha. Os rotulos saem de `orders-next-action.ts`, que
@@ -1697,9 +1753,9 @@ const ptBR = {
       cancelled: "Cancelado",
     },
     groups: {
-      decidir: "Precisa de você",
+      decidir: "Decidir agora",
       prontos: "Pronto para sair",
-      producao: "Na cozinha",
+      producao: "Em produção",
       rota: "Em rota",
       agendados: "Agendados",
       concluidos: "Concluídos hoje",
@@ -1721,6 +1777,8 @@ const ptBR = {
       /** A partir de 60 min o tempo vira horas ("há 2h08"), nunca "há 128 min". */
       sinceElapsed: "há {{elapsed}}",
       dispatchedSinceElapsed: "saiu há {{elapsed}}",
+      /** O "pago" gravado pelo servidor vira chip neutro: fato, não alerta. */
+      prepaidChip: "Pago no app",
       opensAt: "Abre a cozinha às {{time}}",
       overdue: "Vencido",
       isNew: "NOVO",
@@ -1739,7 +1797,7 @@ const ptBR = {
        */
       backToList: "Voltar à lista",
       createdAt: "Criado às {{time}}",
-      partnerOrderId: "Pedido nº {{id}}",
+      sentAt: "Enviado às {{time}}",
       channel: "Canal",
       channelOrders: "Pedidos",
       channelAvgTicket: "Ticket medio",
@@ -1778,41 +1836,6 @@ const ptBR = {
       confirmCancel: "Confirmar cancelamento",
       /** Rótulo de acessibilidade da faixa de atalhos (mesa, cozinha, conta). */
       linksAria: "Atalhos do pedido",
-      /** As duas colunas do pedido: a comanda (o papel) e a ação. */
-      comandaAria: "Comanda do pedido",
-      actionAria: "O que fazer com o pedido",
-      moreItems_one: "+{{count}} item",
-      moreItems_other: "+{{count}} itens",
-      lessItems: "Mostrar menos itens",
-      reasonsCount_one: "· {{count}} motivo",
-      reasonsCount_other: "· {{count}} motivos",
-      /** O rótulo pequeno em cima do número grande da coluna de ação. */
-      lead: {
-        acceptIn: "Aceite em",
-        readySince: "Pronto há",
-        inKitchenSince: "Na cozinha há",
-        dispatchedSince: "Saiu há",
-        opensAt: "Abre a cozinha às",
-        cancelledAt: "Cancelado às",
-        minutes_one: "{{count}} min",
-        minutes_other: "{{count}} min",
-      },
-      /** O caminho do pedido na coluna de ação (passos com a hora registrada). */
-      path: {
-        aria: "Caminho do pedido",
-        draft: "Rascunho",
-        received: "Recebido",
-        accepted: "Aceito",
-        sent: "Enviado",
-        ready: "Pronto",
-        dispatched: "Saiu para entrega",
-        delivered: "Entregue",
-        pickedUp: "Retirado",
-        served: "Servido",
-        cancelled: "Cancelado",
-        cancelRequested: "Cancelamento pedido",
-        cancelRefused: "Cancelamento negado",
-      },
     },
     /**
      * Os dois cartões do pedido de canal no detalhe: ENTREGA (quem vem, quais
@@ -1885,8 +1908,6 @@ const ptBR = {
         deliveryCancellationRequested: "Entrega do iFood pediu o cancelamento",
         consumerCancellationAccepted: "Cancelamento do cliente aceito",
         consumerCancellationDenied: "Cancelamento do cliente negado",
-        orderPartiallyCancelled:
-          "Parte do pedido foi cancelada no app. Confira os itens no aplicativo.",
         cancelled: "Pedido cancelado no iFood",
       },
       checkPickup: "Conferir código da coleta",
@@ -1941,8 +1962,6 @@ const ptBR = {
           "O cliente contestou parte do pedido após a entrega.",
         preparationTime: "O iFood pediu revisão do tempo de preparo.",
         delay: "O pedido está atrasado e o cliente quer uma resposta.",
-        refund:
-          "O cliente pediu reembolso. Sem resposta, o aplicativo reembolsa sozinho.",
         unknown: "O iFood abriu uma negociação para este pedido.",
       },
       deadline: "Responda em {{time}}",
@@ -3059,11 +3078,6 @@ const ptBR = {
         optionPaused: "Complemento pausado aqui e nos canais publicados.",
         optionResumed:
           "Complemento voltou a ser oferecido aqui e nos canais publicados.",
-        everywherePaused_one: "{{name}} esgotou em {{count}} lugar.",
-        everywherePaused_other: "{{name}} esgotou em {{count}} lugares.",
-        everywhereResumed_one: "{{name}} voltou a vender em {{count}} lugar.",
-        everywhereResumed_other: "{{name}} voltou a vender em {{count}} lugares.",
-        everywhereUnchanged: "{{name}} já estava assim em todo lugar.",
       },
       searchPlaceholder: "Buscar grupo ou opção",
       statusAll: "Todos os status",
@@ -3093,15 +3107,7 @@ const ptBR = {
       pauseOption: "Pausar {{name}} aqui e nos canais",
       syncAvailability: "Sincronizar a disponibilidade atual de {{name}} nos canais",
       resumeOption: "Voltar a oferecer {{name}} aqui e nos canais",
-      pauseEverywhere: "Esgotar em todo lugar: {{name}} ({{count}} grupos)",
-      resumeEverywhere: "Voltar a vender em todo lugar: {{name}} ({{count}} grupos)",
       noSurcharge: "Sem acréscimo",
-      summary_one: "{{count}} opção",
-      summary_other: "{{count}} opções",
-      pausedCount_one: "{{count}} pausada",
-      pausedCount_other: "{{count}} pausadas",
-      expandAll: "Abrir todos os grupos",
-      collapseAll: "Fechar todos os grupos",
       choicesExact_one: "{{count}} escolha",
       choicesExact_other: "{{count}} escolhas",
       choicesBetween: "{{min}} a {{max}} escolhas",
@@ -3532,6 +3538,134 @@ const ptBR = {
       },
     },
   },
+  /**
+   * DIREITOS DO TITULAR DE QUEM TRABALHA AQUI — funcionário e entregador.
+   *
+   * Fica no NÚCLEO, e não numa parte, porque as três telas que consomem estas
+   * chaves atravessam três fronteiras lazy diferentes: o menu da conta (o
+   * shell), a aba de usuários (Configurações) e a ficha do entregador
+   * (Entregas). Uma parte só é garantida junto de UMA seção; qualquer escolha
+   * deixaria duas das três imprimindo chave crua.
+   */
+  privacy: {
+    common: {
+      close: "Fechar",
+      cancel: "Cancelar",
+      export: "Exportar meus dados",
+      exporting: "Exportando…",
+      exportDone:
+        "Arquivo gerado. Ele saiu do sistema: entregue só ao titular.",
+      retry: "Tentar novamente",
+      saving: "Salvando…",
+      processing: "Processando…",
+      anonymizeConfirm: "Anonimizar definitivamente",
+      confirmLabel: "Confirmação",
+      confirmHint: 'Digite exatamente "{{name}}" para liberar o botão.',
+      reasonLabel: "Motivo do pedido",
+      reasonHint:
+        "Mínimo de 10 caracteres. Fica na trilha de auditoria e é a única resposta possível a “por que essa pessoa sumiu da lista?” meses depois.",
+      none: "Nenhum",
+      never: "Nunca",
+      yes: "Sim",
+      no: "Não",
+    },
+    me: {
+      title: "Meus dados",
+      subtitle:
+        "O que este sistema guarda sobre você, e o que você pode corrigir sozinho.",
+      loadError: "Não foi possível ler seus dados agora.",
+      identityTitle: "Identificação",
+      name: "Nome",
+      email: "E-mail",
+      roles: "Cargos",
+      since: "Cadastrado em",
+      lastLogin: "Último acesso",
+      permissions: "Permissões",
+      accessTitle: "Acesso",
+      activeSessions: "Sessões ativas",
+      mfa: "Segundo fator",
+      devices: "Aparelhos com aviso",
+      workTitle: "Trabalho registrado",
+      ordersCreated: "Pedidos lançados",
+      registersOpened: "Caixas abertos",
+      auditRows: "Atos na trilha",
+      correctTitle: "Corrigir meu nome",
+      correctBody:
+        "Só o nome. O e-mail é o identificador de login: trocá-lo derruba a sessão e revoga links da conta, então ele passa pelo administrador, com segundo fator.",
+      nameLabel: "Nome",
+      nameHint: "Entre 2 e 100 caracteres.",
+      saveName: "Corrigir nome",
+      nameSaved:
+        "Nome corrigido para “{{name}}”. O cabeçalho passa a exibi-lo no próximo acesso.",
+      nameUnconfirmed:
+        "O servidor respondeu, mas não confirmou o nome enviado. Confira o valor antes de tentar de novo.",
+      exported: "Arquivo gerado com os seus dados.",
+    },
+    user: {
+      export: "Exportar dados",
+      anonymize: "Anonimizar",
+      anonymizeTitle: "Anonimizar funcionário",
+      anonymizeSubtitle: "Eliminação dos dados pessoais de {{name}}.",
+      reasonWhy:
+        "A anonimização é irreversível e tira a pessoa do ar. O motivo escrito fica na trilha junto de quem executou.",
+      consequenceIdentity:
+        "Nome e e-mail são substituídos por marcadores; a linha do usuário permanece, sem ninguém atrás dela.",
+      consequenceSessions:
+        "Sessões, aparelhos e segundo fator são apagados, e os links de conta pendentes são revogados.",
+      consequenceAudit:
+        "A trilha de auditoria fica: ela é a autoria de todo movimento de dinheiro registrado por esta pessoa.",
+      consequenceIrreversible: "Não há como desfazer.",
+    },
+    courier: {
+      export: "Exportar dados",
+      anonymize: "Anonimizar",
+      anonymizeTitle: "Anonimizar entregador",
+      anonymizeSubtitle: "Eliminação dos dados pessoais de {{name}}.",
+      reasonWhy:
+        "O entregador não tem login neste sistema: quem executa é o restaurante, por um pedido que chegou por fora. O motivo escrito é o único registro de COMO o pedido chegou — “pediu por telefone hoje”, “pediu na saída do turno”.",
+      consequenceIdentity:
+        "Nome, telefone, documento, placa e anotações da equipe são substituídos por marcadores.",
+      consequenceRuns: "Os links de corrida abertos são apagados.",
+      consequenceDeliveries:
+        "As entregas feitas ficam: são evidência de serviço prestado e de valor a receber.",
+      consequenceIrreversible: "Não há como desfazer.",
+    },
+    /**
+     * CADA RECUSA COM A SUA RAZÃO. Todas são resolvíveis — feche o caixa,
+     * encerre a comanda, espere o entregador voltar —, e um "não foi possível"
+     * genérico transformaria cada uma numa parede sem porta.
+     */
+    refusal: {
+      confirmationMismatch:
+        "A confirmação precisa repetir exatamente o nome do titular.",
+      self: "Ninguém anonimiza a própria identidade: o registro do ato ficaria atribuído a quem o ato acabou de apagar. Peça a outro administrador.",
+      legalHold:
+        "Existe uma retenção legal ativa nesta conta. A anonimização só pode ocorrer depois que ela for liberada — e a recusa ficou registrada na trilha.",
+      openCashRegister:
+        "Esta pessoa tem {{total}} caixa(s) em aberto. Feche o caixa antes: a conferência de fechamento precisa do autor da abertura.",
+      openOrders:
+        "Esta pessoa tem {{total}} pedido(s) em aberto lançados por ela. Encerre ou transfira o atendimento antes.",
+      deliveryInFlight:
+        "Este entregador tem {{total}} entrega(s) em rota. Quem está com o pedido do cliente precisa continuar tendo nome até ele chegar.",
+      awaitingReturn:
+        "Este entregador entregou {{total}} pedido(s) e ainda não confirmou retorno. Feche o acerto do turno antes.",
+      lostRace:
+        "O cadastro mudou durante a anonimização e nada foi escrito. Tente novamente.",
+      unconfirmed:
+        "O servidor respondeu sem confirmar a anonimização. Recarregue e confira antes de repetir.",
+      unknown: "Não foi possível concluir o pedido do titular.",
+    },
+    report: {
+      title: "Anonimização concluída",
+      subtitle: "Executada em {{at}}.",
+      redacted:
+        "{{resource}}: {{total}} registro(s) com o dado pessoal apagado.",
+      deleted: "{{resource}}: {{total}} registro(s) excluído(s).",
+      revoked: "{{resource}}: {{total}} registro(s) revogado(s).",
+      remaindersTitle: "O que ficou, e por quê",
+      remainder: "{{resource}}: {{total}} registro(s)",
+    },
+  },
   commercial: {
     /**
      * AS TRES ACOES DA PROPRIA ASSINATURA.
@@ -3889,7 +4023,6 @@ const ptBR = {
       originInternal: "Equipe da loja",
       originPublicLink: "Cardápio digital",
       originIfood: "iFood",
-      originNinetyNineFood: "99Food",
       service: "Atendimento",
       serviceDelivery: "Entrega",
       serviceTakeaway: "Retirada",
@@ -3951,7 +4084,6 @@ const ptBR = {
       itemCount: "Total de itens: {{count}}",
       channel: {
         provider: "{{provider}}",
-        partnerOrderId: "Pedido nº {{id}}",
         title: "Entrega",
         customer: "Cliente",
         phone: "Telefone",

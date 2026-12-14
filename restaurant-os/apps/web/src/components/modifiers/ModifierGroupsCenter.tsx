@@ -8,12 +8,9 @@ import {
   Play,
   Search,
   Settings2,
-  ChevronDown,
-  ChevronsDownUp,
-  ChevronsUpDown,
+  SlidersHorizontal,
   Check,
   RefreshCw,
-  Layers,
 } from "lucide-react";
 import {
   useDeferredValue,
@@ -44,10 +41,6 @@ import { BulkBar, type BulkAction, type BulkOutcome } from "../menu/BulkBar";
 import { runCatalogBulk } from "../menu/catalog-bulk";
 import { Modal } from "../../ui/components";
 import "./modifier-dialog.css";
-import { foldOptionName } from "../../lib/option-name-fold";
-
-/** Ate quantas opcoes no total os grupos comecam abertos. */
-const AUTO_OPEN_OPTIONS = 80;
 
 export type ModifierGroupsCenterActions = { openCreate: () => void };
 
@@ -82,8 +75,6 @@ export function ModifierGroupsCenter({
   // nao volta — e para que os outros continuem clicaveis.
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
-  // Esgotar em todo lugar: uma virada por vez, para a tela inteira.
-  const [everywhereId, setEverywhereId] = useState<string | null>(null);
   const syncing = useRef(false);
   const [message, setMessage] = useState<string | null>(null);
   const modifierFormId = useId();
@@ -102,10 +93,6 @@ export function ModifierGroupsCenter({
     [canManage, saving],
   );
   const deferredSearch = useDeferredValue(search.trim());
-  // 87 grupos e 1.800 opcoes abertos de uma vez viravam uma parede de botoes.
-  // Cardapio pequeno abre tudo; grande comeca fechado. A busca abre o que
-  // achou. `null` = ainda no automatico, ate o operador abrir ou fechar algo.
-  const [expanded, setExpanded] = useState<Set<string> | null>(null);
 
   const groupsQuery = useQuery({
     queryKey: ["modifier-groups", deferredSearch, activeFilter],
@@ -121,18 +108,6 @@ export function ModifierGroupsCenter({
   // O `?? []` fora do memo criava uma lista nova a cada render enquanto a
   // consulta nao tinha dado, e o `metrics` abaixo recalculava sempre.
   const groups = useMemo(() => groupsQuery.data ?? [], [groupsQuery.data]);
-  const autoOpen =
-    groups.reduce((total, group) => total + group.modifiers.length, 0) <=
-    AUTO_OPEN_OPTIONS;
-  const openIds =
-    expanded ?? new Set(autoOpen ? groups.map((group) => group.id) : []);
-  const toggleExpanded = (id: string) => {
-    const next = new Set(openIds);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setExpanded(next);
-  };
-
   const metrics = useMemo(
     () => ({
       groups: groups.length,
@@ -149,21 +124,6 @@ export function ModifierGroupsCenter({
     }),
     [groups],
   );
-
-  // Em quantos grupos carregados cada nome de opcao aparece (sem acento e sem
-  // caixa, a mesma comparacao do servidor). So com 2 ou mais o botao de
-  // esgotar em todo lugar aparece: com 1, ele seria o mesmo que pausar.
-  const groupsByOptionName = useMemo(() => {
-    const counts = new Map<string, Set<string>>();
-    for (const group of groups)
-      for (const modifier of group.modifiers) {
-        const key = foldOptionName(modifier.name);
-        const bucket = counts.get(key) ?? new Set<string>();
-        bucket.add(group.id);
-        counts.set(key, bucket);
-      }
-    return counts;
-  }, [groups]);
 
   const selectedOptions = groups.flatMap((group) =>
     group.modifiers
@@ -321,48 +281,6 @@ export function ModifierGroupsCenter({
     }
   }
 
-  /**
-   * Esgotar (ou voltar a vender) em todo lugar: toda opcao com este nome nos
-   * grupos do mesmo cardapio. A mensagem diz quantos lugares mudaram, que e o
-   * que o servidor contou, e nao o que a tela imagina.
-   */
-  async function toggleEverywhere(group: ModifierGroup, modifier: Modifier) {
-    const signal = formRequests.current.signal;
-    if (
-      !canManage ||
-      bulkRunning ||
-      everywhereId !== null ||
-      signal.aborted ||
-      authenticationTransitionPending()
-    )
-      return;
-    setEverywhereId(modifier.id);
-    setMessage(null);
-    try {
-      const result = await api.setOptionAvailabilityByName(
-        token,
-        { name: modifier.name, isActive: !modifier.isActive, groupId: group.id },
-        { signal },
-      );
-      if (signal.aborted) return;
-      setMessage(
-        result.changed === 0
-          ? t("modifiers.center.toasts.everywhereUnchanged", { name: result.name })
-          : t(
-              result.isActive
-                ? "modifiers.center.toasts.everywhereResumed"
-                : "modifiers.center.toasts.everywherePaused",
-              { name: result.name, count: result.changed },
-            ),
-      );
-      await refresh();
-    } catch (error) {
-      if (!signal.aborted) setMessage(getMenuErrorMessage(error));
-    } finally {
-      if (!signal.aborted) setEverywhereId(null);
-    }
-  }
-
   async function syncAvailability(group: ModifierGroup, modifier: Modifier) {
     const signal = formRequests.current.signal;
     if (
@@ -444,34 +362,7 @@ export function ModifierGroupsCenter({
           onClick={() => void groupsQuery.refetch()}
           title={t("modifiers.center.refresh")}
         >
-          <RefreshCw size={16} />
-        </button>
-
-        <button
-          type="button"
-          className="modifier-refresh-button"
-          disabled={Boolean(deferredSearch) || groups.length === 0}
-          onClick={() =>
-            setExpanded(
-              openIds.size > 0 ? new Set() : new Set(groups.map((g) => g.id)),
-            )
-          }
-          title={
-            openIds.size > 0
-              ? t("modifiers.center.collapseAll")
-              : t("modifiers.center.expandAll")
-          }
-          aria-label={
-            openIds.size > 0
-              ? t("modifiers.center.collapseAll")
-              : t("modifiers.center.expandAll")
-          }
-        >
-          {openIds.size > 0 ? (
-            <ChevronsDownUp size={16} />
-          ) : (
-            <ChevronsUpDown size={16} />
-          )}
+          <SlidersHorizontal size={16} />
         </button>
 
         {canManage && (
@@ -527,40 +418,19 @@ export function ModifierGroupsCenter({
             </div>
           )}
 
-          {groups.map((group) => {
-            const open = Boolean(deferredSearch) || openIds.has(group.id);
-            const paused = group.modifiers.filter((m) => !m.isActive).length;
-            const productNames = [
-              ...new Set(
-                (group.products ?? [])
-                  .map((link) => link.product?.name)
-                  .filter(Boolean),
-              ),
-            ];
-            return (
+          {groups.map((group) => (
             <article
               key={group.id}
-              className={[
-                "modifier-group-row",
-                group.isActive ? "" : "is-inactive",
-                open ? "is-open" : "is-collapsed",
-              ]
-                .filter(Boolean)
-                .join(" ")}
+              className={
+                group.isActive
+                  ? "modifier-group-row"
+                  : "modifier-group-row is-inactive"
+              }
             >
               <header>
                 <div>
                   <div className="modifier-group-title">
-                    <button
-                      type="button"
-                      className="modifier-group-toggle"
-                      aria-expanded={open}
-                      disabled={Boolean(deferredSearch)}
-                      onClick={() => toggleExpanded(group.id)}
-                    >
-                      <ChevronDown size={16} aria-hidden="true" />
-                      <strong>{group.name}</strong>
-                    </button>
+                    <strong>{group.name}</strong>
                     <span>
                       {group.isRequired
                         ? t("modifiers.center.required")
@@ -570,15 +440,6 @@ export function ModifierGroupsCenter({
                       <span>{t("modifiers.center.inactive")}</span>
                     )}
                   </div>
-                  <p className="modifier-group-summary">
-                    {t("modifiers.center.summary", {
-                      count: group.modifiers.length,
-                    })}
-                    {paused > 0 &&
-                      ` · ${t("modifiers.center.pausedCount", { count: paused })}`}
-                    {productNames.length > 0 &&
-                      ` · ${productNames.join(", ")}`}
-                  </p>
                   <p>
                     {group.description ||
                       t("modifiers.center.choicesRange", {
@@ -609,7 +470,6 @@ export function ModifierGroupsCenter({
                 )}
               </header>
 
-              {open && (
               <div className="modifier-options-list">
                 {group.modifiers.length === 0 && (
                   <span className="modifier-no-options">
@@ -700,50 +560,6 @@ export function ModifierGroupsCenter({
                         </span>
                       </button>
                     )}
-                    {canManage &&
-                      (groupsByOptionName.get(foldOptionName(modifier.name))
-                        ?.size ?? 0) > 1 && (
-                        <button
-                          type="button"
-                          className="modifier-option-pause"
-                          aria-pressed={!modifier.isActive}
-                          disabled={
-                            bulkRunning ||
-                            everywhereId !== null ||
-                            togglingId === modifier.id ||
-                            syncingId === modifier.id
-                          }
-                          title={t(
-                            modifier.isActive
-                              ? "modifiers.center.pauseEverywhere"
-                              : "modifiers.center.resumeEverywhere",
-                            {
-                              name: modifier.name,
-                              count:
-                                groupsByOptionName.get(
-                                  foldOptionName(modifier.name),
-                                )?.size ?? 0,
-                            },
-                          )}
-                          onClick={() => void toggleEverywhere(group, modifier)}
-                        >
-                          <Layers size={14} aria-hidden="true" />
-                          <span className="ros-sr-only">
-                            {t(
-                              modifier.isActive
-                                ? "modifiers.center.pauseEverywhere"
-                                : "modifiers.center.resumeEverywhere",
-                              {
-                                name: modifier.name,
-                                count:
-                                  groupsByOptionName.get(
-                                    foldOptionName(modifier.name),
-                                  )?.size ?? 0,
-                              },
-                            )}
-                          </span>
-                        </button>
-                      )}
                     {canManage && (
                       <button
                         type="button"
@@ -770,9 +586,6 @@ export function ModifierGroupsCenter({
                 ))}
               </div>
 
-              )}
-
-              {open && (
               <footer>
                 <span>
                   {group.minSelected === group.maxSelected
@@ -791,10 +604,8 @@ export function ModifierGroupsCenter({
                   })}
                 </span>
               </footer>
-              )}
             </article>
-            );
-          })}
+          ))}
         </section>
 
         {editingGroup !== undefined && (

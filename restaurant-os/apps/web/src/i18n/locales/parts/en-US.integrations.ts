@@ -133,8 +133,6 @@ const enUSIntegrations: IntegrationsResource = {
         fiscalBody:
           "Review the tax integration and features available to your store.",
         csvBody: "Import data from your system using a file.",
-        ninetyNineFoodBody:
-          "Receive, accept and dispatch 99Food orders in MaWall. The connection uses the MaWall app: the store only authorizes it.",
         configure: "Set up iFood",
         open: "Open integration",
         paymentAction: "Set up payments",
@@ -525,30 +523,6 @@ const enUSIntegrations: IntegrationsResource = {
             "This product no longer has an iFood link. Reload the list.",
           INTEGRATION_CONNECTION_TERMINAL:
             "This connection is closed and does not accept links.",
-          INTEGRATION_PRODUCT_LINK_CATEGORY_INVALID:
-            "That category is not on this brand's menu. Pick another one.",
-          INTEGRATION_PRODUCT_LINK_ISSUE_NOT_FOUND:
-            "This item is no longer held. Reload the list.",
-          INTEGRATION_PRODUCT_LINK_PRICE_INVALID:
-            "Enter a valid price for the product.",
-        },
-        create: {
-          open: "Create product and link",
-          aria: "Create the product “{{name}}” and link it",
-          lead: "“{{name}}” joins this brand's menu under this name and is linked right away.",
-          category: "Category",
-          categoryPlaceholder: "Choose the category",
-          price: "Price",
-          submit: "Create and link",
-          submitting: "Creating…",
-          cancel: "Cancel",
-          done: "“{{name}}” created and linked. The order enters the queue on the next iFood read.",
-          noCategories:
-            "To create the product here, add a category for this brand to the menu.",
-          nameTaken:
-            "A product with this name already exists. Pick it in “Product here” and link.",
-          forbidden: "Your access does not allow creating products.",
-          generic: "Could not create the product. Try again.",
         },
       },
       hub: {
@@ -1269,43 +1243,7 @@ const enUSIntegrations: IntegrationsResource = {
           saturday: "Saturday",
           sunday: "Sunday",
         },
-        storeAuthorization: {
-          title: "Authorize the store on 99Food",
-          appShopId:
-            "This store's code in MaWall (AppShopID): {{id}}. If the link does not bind the store, bind it on the 99Food portal with this code.",
-          hint: "For 99Food to send a real store's orders here, the store's 99Food admin must authorize MaWall. Generate the link, open it with the store admin login and pick the right store (picking the wrong one links the wrong store's orders).",
-          generate: "Generate authorization link",
-          generating: "Generating…",
-          open: "Open link",
-          copy: "Copy link",
-          copied: "Link copied.",
-        },
-        menuUpload: {
-          title: "Menu on 99Food",
-          hint: "Sends this branch's whole menu. Each item carries this product's code, so orders match products by themselves. Photos are not sent (99Food only accepts images uploaded through it).",
-          preview: "{{items}} items in {{categories}} categories will be sent.",
-          skipped: "{{count}} products are left out:",
-          send: "Send menu to 99Food",
-          sending: "Sending…",
-          sent: "Menu sent. 99Food is processing it.",
-          status0: "Queued at 99Food…",
-          status1: "Menu published on 99Food.",
-          status2: "99Food rejected the menu: {{message}}",
-          status3: "99Food will retry…",
-          status4: "99Food is processing…",
-        },
-        customerRequests: {
-          title: "Customer requests from the app",
-          hint: "Off (99Food's default), their support decides alone. On, customer cancellation and refund requests arrive in Orders for the store to accept or deny. Without an answer, the cancellation is denied in 5 minutes and the refund is accepted.",
-          cancel: "Receive cancellation requests",
-          refund: "Receive refund requests",
-          save: "Save on 99Food",
-          saving: "Saving…",
-          saved: "Preference saved on 99Food.",
-        },
         pause: {
-          untilReopened:
-            "On 99Food the store stays closed until you reopen it here (it does not reopen by itself).",
           notReopenable:
             "Pause applied by iFood — only the partner portal can reopen it.",
           activeNow: "Store paused right now, until {{end}}.",
@@ -1431,9 +1369,6 @@ const enUSIntegrations: IntegrationsResource = {
         title: "No connection configured",
         body: "Start with the fixture to validate the flow without committing productive capacity.",
         cta: "Set up the first connection",
-        ninetyNineFoodBody:
-          "Connect 99Food in one click. Then, in the Store tab, generate the link for the store admin to authorize.",
-        ninetyNineFoodCta: "Connect 99Food",
       },
       detail: {
         shadowReadOnly: "shadow, read only",
@@ -1505,16 +1440,6 @@ const enUSIntegrations: IntegrationsResource = {
         sourceRefLabel: "Server-managed sourceRef",
         sourceRefHint:
           "There is no browser upload. Without CSV_SOURCE_LOADER on the backend, the test will fail closed.",
-        ninetyNineFood: {
-          managed:
-            "The 99Food app is already set up in MaWall: nothing to type. After connecting, generate on the Store tab the link for the store admin to authorize.",
-          store:
-            "Store being connected: {{name}}. Each brand has its own 99Food store — for another brand, switch the brand at the top before connecting.",
-          appShopId: "AppShopID",
-          appShopIdHint: "The store ID you registered in the 99Food portal.",
-          appId: "APP ID",
-          appSecret: "App secret",
-        },
         sandboxSecret: "Sandbox credential",
         secretHint:
           "The credential is stored securely on the server and will not be displayed again.",
@@ -1580,14 +1505,6 @@ const enUSIntegrations: IntegrationsResource = {
             "Mirror of marketplace orders through the Merchant API. It does not accept, dispatch or cancel orders on iFood.",
           readiness:
             "Use the credentials of the application authorized for this store. Saving prepares the connection; operation depends on the readiness checks below.",
-        },
-        ninetyNineFood: {
-          title: "99Food",
-          badge: "Orders",
-          description:
-            "99Food orders in MaWall: accept, dispatch, cancel and close the store from the panel.",
-          readiness:
-            "Uses the MaWall app. After connecting, the store admin authorizes it through the link in the Store tab.",
         },
       },
       health: {
@@ -2026,8 +1943,7 @@ const enUSIntegrations: IntegrationsResource = {
           help: "A product without a station falls into the default station of the branch. Pick one for all new products now — you can change it product by product later, in the menu.",
           noneTitle: "This branch has no production station registered",
           noneBody:
-            "The products will be created without production routing, and the iFood order will not show up in the kitchen. Register the stations in Menu › Production.",
-          openProduction: "Open Menu › Production",
+            "The products will be created without production routing, and the iFood order will not show up in the kitchen. Register the stations in Settings and set each product's station in the menu.",
         },
         permissionTitle: "You do not have permission to change the menu",
         permissionBody:

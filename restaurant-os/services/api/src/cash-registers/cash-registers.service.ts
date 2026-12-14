@@ -161,13 +161,7 @@ export class CashRegistersService {
             table: { select: { id: true, code: true } },
           },
         },
-        order: {
-          select: {
-            code: true,
-            channel: true,
-            delivery: { select: { status: true } },
-          },
-        },
+        order: { select: { code: true, channel: true } },
       },
     });
 
@@ -192,10 +186,6 @@ export class CashRegistersService {
         // na lista — que é exatamente o caso mais difícil de achar.
         orderCode: bill.order?.code ?? null,
         channel: bill.order?.channel ?? null,
-        // Entrega cancelada com a conta ainda aberta: pagamento comum e
-        // recusado, entao o caixa precisa das duas saidas explicitas
-        // ("receber mesmo assim" ou "fechar sem receber").
-        deliveryCancelled: bill.order?.delivery?.status === 'CANCELLED',
       })),
     };
   }

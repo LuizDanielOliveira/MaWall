@@ -97,28 +97,6 @@ export const EXTRA_SUBJECT_CLEANUP: ReadonlyArray<{
   model: string;
   reason: string;
 }> = [
-  // Ajustes do pedido (11/11/2026): o NOME de quem aprovou e copiado na linha
-  // (comanda, conta, relatorio). Troca-se pelo marcador, por id; a linha fica.
-  {
-    model: 'ApprovalGrant',
-    reason:
-      'approverName: o nome copiado do gerente no comprovante da aprovacao. A linha e evidencia de quem autorizou dinheiro e fica; o nome sai.',
-  },
-  {
-    model: 'Bill',
-    reason:
-      'discountApprovedByName e serviceApprovedByName: o nome copiado de quem aprovou o desconto ou o servico da conta. A conta e documento financeiro e fica.',
-  },
-  {
-    model: 'Order',
-    reason:
-      'discountApprovedByName: o nome copiado de quem aprovou o desconto na criacao do pedido. O pedido e base da nota e fica.',
-  },
-  {
-    model: 'DeliveryOrder',
-    reason:
-      'feeApprovedByName: o nome copiado de quem aprovou a taxa de entrega trocada. A entrega e evidencia do repasse e fica.',
-  },
   {
     model: 'RefreshToken',
     reason:
@@ -726,35 +704,6 @@ export class UserDataSubjectService {
           message: 'O usuario mudou durante a anonimizacao. Tente novamente.',
         });
       }
-
-      /*
-       * OS NOMES COPIADOS DELE (ajustes do pedido, 11/11/2026): a comanda e o
-       * relatorio leem o nome de quem aprovou gravado na linha. A pessoa
-       * anonimizada nao pode continuar nomeada ali. Os ids ficam, como
-       * `AuditLog.userId`: a linha User ja nao identifica ninguem.
-       */
-      const tenantId = actor.tenantId;
-      const erased = ERASED_SUBJECT_NAME;
-      await tx.approvalGrant.updateMany({
-        where: { tenantId, approverUserId: target.id },
-        data: { approverName: erased },
-      });
-      await tx.bill.updateMany({
-        where: { tenantId, discountApprovedById: target.id },
-        data: { discountApprovedByName: erased },
-      });
-      await tx.bill.updateMany({
-        where: { tenantId, serviceApprovedById: target.id },
-        data: { serviceApprovedByName: erased },
-      });
-      await tx.order.updateMany({
-        where: { tenantId, discountApprovedById: target.id },
-        data: { discountApprovedByName: erased },
-      });
-      await tx.deliveryOrder.updateMany({
-        where: { tenantId, feeApprovedById: target.id },
-        data: { feeApprovedByName: erased },
-      });
 
       const sessions = await tx.refreshToken.deleteMany({
         where: { userId: target.id },

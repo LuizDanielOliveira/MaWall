@@ -78,9 +78,6 @@ export const EXCECOES_PX = Object.freeze([
       "milimetros de A4. `px` no CSS de impressao vale 1/96 de polegada e nao " +
       "depende da preferencia de tela; `rem` dependeria e mudaria a paginacao.",
   }),
-  // O cardapio e a montagem do Quadro (`novo-pedido-cardapio.css` e
-  // `novo-pedido-quadro.css`) sairam da lista com a Comanda viva (13/11/2026):
-  // os cartoes e a folha da montagem nao medem texto, as folhas sao todas em rem.
 ]);
 
 function folhas(diretorio, encontradas = []) {
@@ -158,11 +155,6 @@ function tamanhosEmPx(fonte) {
 
 function excecaoCobre(excecao, achado) {
   if (excecao.dentroDeMediaPrint && achado.emImpressao) return true;
-  if (excecao.exato) {
-    // Todo seletor do bloco tem de estar na lista (nada de liberar por pedaco).
-    const doBloco = achado.seletor.split(",").map((parte) => parte.trim()).filter(Boolean);
-    return doBloco.length > 0 && doBloco.every((seletor) => (excecao.seletores ?? []).includes(seletor));
-  }
   return (excecao.seletores ?? []).some((seletor) =>
     achado.seletor.includes(seletor),
   );

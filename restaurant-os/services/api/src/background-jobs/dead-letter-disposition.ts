@@ -105,12 +105,6 @@ export const DEAD_LETTER_DISPOSITIONS = {
   // responde a nota que existe). O envelope perdido nao perde nota nenhuma, e
   // nenhum dinheiro se move aqui.
   [BackgroundJobName.FiscalIssue]: DeadLetterDisposition.SelfSuperseding,
-
-  // Pronto pelo tempo: o vigia do pronto vencido rele, a cada tique, as
-  // comandas vivas e os avisos abertos de agora. O envelope nao carrega
-  // pedido nenhum, e o efeito e so o aviso da Central (nunca status nem
-  // dinheiro): o tique seguinte refaz tudo.
-  [BackgroundJobName.ReadyOverdueScan]: DeadLetterDisposition.SelfSuperseding,
 } as const satisfies Record<BackgroundJobName, DeadLetterDisposition>;
 
 /**

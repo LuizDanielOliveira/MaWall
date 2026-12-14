@@ -1,6 +1,5 @@
 export const tsr = {
   label: "Stories da loja",
-  categories: "Categorias do cardápio",
   open: (label: string) => `Ver story: ${label}`,
   position: (index: number, count: number) => `Story ${index} de ${count}`,
   previous: "Story anterior",

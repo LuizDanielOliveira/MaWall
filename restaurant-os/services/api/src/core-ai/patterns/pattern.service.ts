@@ -454,12 +454,6 @@ export class PatternService {
             branchId,
             createdAt: { gte: since },
             readyAt: { not: null },
-            // Pronto pelo tempo (15/11/2026): o perfil de preparo e tempo de
-            // cozinha medido, entao so o pronto da cozinha (`KITCHEN`) e o de
-            // antes da coluna (NULL). O confirmado pelo tempo e o marcado
-            // antes ficam fora. Com `OR` e nao `{ not: ... }`, que no SQL
-            // deixaria o NULL de fora.
-            OR: [{ readyHow: null }, { readyHow: 'KITCHEN' }],
           },
           orderBy: { createdAt: 'desc' },
           take: HISTORY_ROW_CAP,

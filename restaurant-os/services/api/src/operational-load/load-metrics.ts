@@ -119,20 +119,10 @@ export function extractPrepDurations(events: SimEvent[]): number[] {
       const ids = Array.isArray(e.payload.orderItemIds)
         ? (e.payload.orderItemIds as string[])
         : [];
-      // Pronto pelo tempo (15/11/2026): o evento leva `readyHow`. So o
-      // pronto da cozinha (`KITCHEN`) e o de antes do campo (ausente) sao
-      // tempo de preparo medido; o confirmado pelo tempo e o marcado antes
-      // dizem quando alguem confirmou. Esses fecham o item (o `sentAt` sai,
-      // para um evento repetido nao virar duracao) sem gerar duracao.
-      const readyHow = e.payload.readyHow;
-      const kitchenTimed =
-        readyHow === undefined || readyHow === null || readyHow === 'KITCHEN';
       for (const id of ids) {
         const sent = sentAt.get(id);
         if (sent) {
-          if (kitchenTimed) {
-            durations.push((e.occurredAt.getTime() - sent.getTime()) / 60000);
-          }
+          durations.push((e.occurredAt.getTime() - sent.getTime()) / 60000);
           sentAt.delete(id);
         }
       }

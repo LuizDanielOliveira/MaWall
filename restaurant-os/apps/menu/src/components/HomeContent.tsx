@@ -3,19 +3,11 @@ import { ta } from "../strings-app";
 import { t } from "../strings";
 import { BannerCarousel } from "./BannerCarousel";
 import { StoriesRail } from "./StoriesRail";
-import { Suspense } from "react";
-import { GiftStrip } from "../state/lazy-screens";
 import { Icon } from "./Icon";
 import { homeNotice } from "../state/home-view";
 import { nextOpenView } from "../state/next-open";
 import { StoreStatusChips } from "./StoreIdentity";
-/**
- * `gift`: o App ja conferiu que o presente de boas-vindas vale para esta
- * pessoa (a mesma decisao que abria o pop-up) — a faixa "Presente da casa"
- * aparece entre as historias e os banners (prototipo v6). `onGiftTaken`: o
- * App marca o presente como usado neste aparelho, como o pop-up fazia.
- */
-export function HomeContent({ beforeMode = false, gift = false, onGiftTaken }: { beforeMode?: boolean; gift?: boolean; onGiftTaken?: () => void }) {
+export function HomeContent({ beforeMode = false }: { beforeMode?: boolean }) {
   const shell = useShopShell(); const store = shell.store;
   if (!store) return null;
   const promo = store.variants?.home === "PROMO";
@@ -43,6 +35,6 @@ export function HomeContent({ beforeMode = false, gift = false, onGiftTaken }: {
         <p className="shop-home-aviso__heading"><Icon name={closed && !off ? "clock" : "info"} /><strong>{off ? t.menu.orderingUnavailableBanner : !closed ? t.menu.statusUnknownBanner : opening ? t.menu.closedOpens(opening.kind, opening.weekday, opening.time) : paused ? t.menu.pausedBanner : t.menu.closedBanner}</strong></p>
         <p>{off ? t.menu.orderingUnavailableHint : !closed ? t.menu.statusUnknownHint : paused ? t.menu.pausedHint : t.menu.closedBannerHint}</p>
       </div> : notice ? <div className="shop-home-aviso" role="status"><Icon name="info" /><p>{notice}</p></div> : null}
-    <StoriesRail />{gift && shell.availability.state !== "closed" ? <Suspense fallback={null}><GiftStrip visible onTake={onGiftTaken} /></Suspense> : null}{!promo ? <BannerCarousel /> : null}
+    <StoriesRail />{!promo ? <BannerCarousel /> : null}
   </>;
 }

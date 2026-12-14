@@ -1967,10 +1967,9 @@ const MESSAGE_STATES = [
         firstOrderOnly: true,
       },
     },
-    // Loja 2.0 (17/11/2026): o pop-up virou a faixa "Presente da casa" no
-    // inicio. A regra das duas linhas mede o texto da faixa (`.shop-gift__text`
-    // na lista de mensagens); o teto de altura do painel deixou de existir.
-    ready: ".shop-gift",
+    ready: ".shop-welcome",
+    // m30: o painel inteiro cabe em 460 px a 390x844 (lei: ~440).
+    panelMaxPx: 460,
   },
   {
     id: "sacola-no-topo",
@@ -2038,7 +2037,9 @@ const MESSAGE_STATES = [
         firstOrderOnly: true,
       },
     },
-    ready: ".shop-gift",
+    ready: ".shop-welcome",
+    panelMaxPx: 460,
+    panelMaxAtWidth: 390,
   },
   {
     // A pagina unica com a conta exigida e o cartao escolhido (m36): a linha
@@ -2168,7 +2169,7 @@ const MESSAGE_STATES = [
     expectIn: "[data-screen='tracking'] .shop-order__ending",
     expect: /^Cartão recusado ?Nada foi cobrado\. Peça de novo com Pix ou outro cartão\.$/,
     expectCta: /^Pedir de novo$/,
-    expectHeader: /Pedido #A12/,
+    expectHeader: /Pedido A12/,
     forbid: /prazo de pagamento terminou|A loja não pôde aceitar|R\$ 0,00|Copiar link do pedido|Compartilhar pedido|Guarde este link|Cancelar pedido/,
   },
   {
@@ -4365,11 +4366,8 @@ const JOURNEYS = [
       // (`shop-checkout.css:561`): quem recebe o toque e o `<label>`. Tocar no
       // input "funcionaria" via chamada direta e provaria o contrario do que
       // este gate existe para provar.
-      // Loja 2.0 (17/11/2026): o configurador e por etapas e abre na primeira
-      // etapa que falta, que e o grupo obrigatorio. A opcao continua sendo um
-      // `<label>` (o input segue escondido), so mudou a casca.
       await session.tap(
-        ":is(.shop-pv6__chips, .shop-pv6__cards) > label:first-of-type",
+        ".shop-mod:first-of-type .shop-mod__option:first-of-type",
         { label: "Escolher a opcao do grupo obrigatorio" },
       );
       await session.tap(".shop-conf__cta", { label: "Adicionar ao pedido" });
@@ -6582,7 +6580,6 @@ function messageLinesProbe({
     // codigo com a etiqueta (como o codigo do cupom de boas-vindas).
     ".shop-coupon-refusal__why",
     ".shop-welcome__terms",
-    ".shop-gift__text",
     ".shop-orderbar__hint",
     ".shop-offline",
     ".shop-notification",

@@ -16,16 +16,11 @@ import {
 } from "./tudo-model";
 import { clock, firstName, initialOf, money } from "./tudo-view";
 import { TudoSheetFrame } from "./TudoSheet";
-import { ReadyAwaitNothing, ReadyAwaitSection } from "./TudoReady";
 
 /*
  * AS FOLHAS DE ENTREGA. Cada uma faz o que a tela de Entregas ja faz, na
  * mesma ordem de chamadas; a diferenca e que aqui tudo fica a um toque do
  * pedido, sem trocar de tela.
- *
- * PRONTO PELO TEMPO (15/11/2026): o Despachar ganha "Falta confirmar o pronto
- * (N)", so informativo -- "esta pronto" e "pode sair" nunca viram um gesto
- * so. Tocar numa linha fecha a folha e leva ao cartao em Preparando.
  */
 
 /**
@@ -150,8 +145,6 @@ export function TudoDispatchSheet({
   actions,
   onDone,
   onClose,
-  awaiting = [],
-  onShowAwaiting,
 }: {
   panel: CourierPanel;
   choices: readonly CourierChoice[];
@@ -161,10 +154,6 @@ export function TudoDispatchSheet({
   actions: TudoActions;
   onDone: (courierId: string, text: string, tone?: "ok" | "warn") => void;
   onClose: () => void;
-  /** As entregas da loja que ainda esperam a confirmacao do pronto (`awaitingOwnDelivery`). */
-  awaiting?: readonly TudoCard[];
-  /** Tocar numa delas: a tela fecha a folha e leva ao cartao. */
-  onShowAwaiting?: (card: TudoCard) => void;
 }) {
   const { t } = useTranslation();
   const preferred =
@@ -366,7 +355,7 @@ export function TudoDispatchSheet({
           {t("tudo.sheet.dispatch.what")}
         </h3>
         {panel.pending.length === 0 && queued.length === 0 ? (
-          <ReadyAwaitNothing count={awaiting.length} fallback={t("tudo.sheet.dispatch.nothing")} />
+          <p className="tudo-muted">{t("tudo.sheet.dispatch.nothing")}</p>
         ) : (
           <ul className="tudo-checklist">
             {panel.pending.map((delivery) => {
@@ -405,8 +394,6 @@ export function TudoDispatchSheet({
           <p className="tudo-callout">{t("tudo.sheet.dispatch.alsoInQueue", { count: queuedReady.length })}</p>
         ) : null}
       </section>
-
-      {onShowAwaiting ? <ReadyAwaitSection cards={awaiting} onShow={onShowAwaiting} /> : null}
 
       {choice?.leavesNow ? (
         <ChangeFund
@@ -933,26 +920,16 @@ function tenderOptions(due: number): number[] {
  * (`DeliverySettlementModal`): cobra o que FALTA na conta (nunca o total
  * bruto), dinheiro precisa cobrir o que falta, as outras formas registram o
  * proprio valor que falta e "Ja estava pago" so registra a entrega.
- *
- * O CODIGO DA PORTA NAO TRAVA AQUI (29/11/2026). Entrega que ainda espera o
- * codigo mostra UM aviso, e o mesmo toque de sempre fecha sem o codigo
- * (`actions.settle` com `closeWithoutCode`). O aviso aparece quando a
- * entrega ja chega com `requiresCode` ou quando o servidor recusa a baixa
- * por causa do codigo (retrato velho): ai o proximo toque fecha. Sem
- * `delivery.code.waive` o aviso diz que quem fecha e o gerente.
  */
 export function TudoSettleSheet({
   delivery,
   name,
-  canCloseWithoutCode,
   actions,
   onDone,
   onClose,
 }: {
   delivery: DeliveryDto;
   name: string;
-  /** `delivery.code.waive`: fecha sem o codigo da porta, so com o aviso. */
-  canCloseWithoutCode: boolean;
   actions: TudoActions;
   onDone: (text: string) => void;
   onClose: () => void;
@@ -967,10 +944,6 @@ export function TudoSettleSheet({
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  // O servidor recusou pelo codigo que o retrato ainda nao mostrava.
-  const [codeRefused, setCodeRefused] = useState(false);
-  const codePending = Boolean(delivery.requiresCode) || codeRefused;
-  const closesWithoutCode = codePending && canCloseWithoutCode;
   const otherResult = tendered === "other" ? parseMoneyInput(other, { minCents: 0, maxCents: 100_000_00 }) : null;
   const tenderedCents = tendered === "other" ? (otherResult?.ok ? otherResult.cents : null) : tendered;
   const change = method === "CASH" && tenderedCents !== null ? tenderedCents - due : null;
@@ -987,25 +960,10 @@ export function TudoSettleSheet({
         : method === "CASH"
           ? { paymentMethod: method, tenderedCents: tenderedCents ?? due, proofNote }
           : { paymentMethod: method, tenderedCents: due, proofNote };
-    const failure = await actions.settle(delivery, body, { closeWithoutCode: closesWithoutCode });
+    const failure = await actions.settle(delivery, body);
     setSending(false);
-    if (!failure) {
-      onDone(t("tudo.sheet.settle.done"));
-      return;
-    }
-    if (failure.codeRequired) {
-      const firstWarning = !codePending;
-      setCodeRefused(true);
-      // Quem pode fechar sem o codigo ve o aviso, e o proximo toque fecha.
-      if (canCloseWithoutCode && firstWarning) return;
-      // Quem nao pode: a frase do servidor manda para a Central de Rotas;
-      // aqui o caminho e o gerente.
-      if (!canCloseWithoutCode) {
-        setError(t("tudo.sheet.settle.codeManagerRefused"));
-        return;
-      }
-    }
-    setError(failure.text);
+    if (failure) setError(failure);
+    else onDone(t("tudo.sheet.settle.done"));
   };
 
   return (
@@ -1030,22 +988,12 @@ export function TudoSettleSheet({
               onClick={() => void confirm()}
             >
               <Check size={17} aria-hidden="true" />
-              {sending
-                ? t("tudo.card.working")
-                : closesWithoutCode
-                  ? t("tudo.sheet.settle.goWithoutCode")
-                  : t("tudo.sheet.settle.go")}
+              {sending ? t("tudo.card.working") : t("tudo.sheet.settle.go")}
             </button>
           </div>
         </>
       }
     >
-      {codePending ? (
-        <p className="tudo-callout" data-tone="warn" role="note">
-          <b>{t("tudo.sheet.settle.codeWarnTitle")}</b>{" "}
-          {canCloseWithoutCode ? t("tudo.sheet.settle.codeWarnBody") : t("tudo.sheet.settle.codeManager")}
-        </p>
-      ) : null}
       <div className="tudo-expected">
         <small>{t("tudo.sheet.settle.due")}</small>
         <b>{money(due)}</b>

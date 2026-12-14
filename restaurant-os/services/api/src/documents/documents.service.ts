@@ -35,8 +35,6 @@ import { ReportQueryDto } from '../reports/dto/report-query.dto';
 import { readChannelFulfillmentNote } from './channel-fulfillment-note-reader';
 import { PrintLogDto } from './dto/print-log.dto';
 import { ticketItemLayout } from './ticket-item-layout';
-import { sortModifiersByMenu } from '../orders/modifier-menu-order';
-import { MENU_ORDER_PRODUCT_INCLUDE } from '../orders/order-item-modifiers-menu-order';
 import { buildOrderReceipt } from './order-receipt';
 import { loadCourierSlip } from './courier-slip';
 import { SINGLE_COPIES, type PrintCopies } from '../printing/escpos-documents';
@@ -50,8 +48,6 @@ import type {
   TicketChannelInfo,
   TicketDocumentData,
 } from './documents.types';
-import { adjustmentReasonText, asciiUpper } from '../orders/order-adjustments';
-import { isChannelOrderOrigin } from '../orders/channel-origin';
 
 /** Texto util ou nada — string vazia nao e dado. */
 function textOrNull(value: unknown): string | null {
@@ -159,19 +155,13 @@ export class DocumentsService {
           include: {
             orderItem: {
               include: {
-                // Os passos do produto na ordem do cardapio: e nessa ordem que
-                // as opcoes saem impressas (`modifier-menu-order.ts`). Os
-                // mesmos campos do recibo e da cozinha (data e id do vinculo
-                // inclusive): no empate de passos, todo papel sai igual.
-                product: { include: MENU_ORDER_PRODUCT_INCLUDE },
+                product: true,
                 // O papel do grupo diz quais opcoes sao os SABORES da pizza
                 // do montador (`ticket-item-layout.ts`).
                 modifiers: {
                   include: {
                     modifier: {
                       select: {
-                        modifierGroupId: true,
-                        sortOrder: true,
                         modifierGroup: {
                           select: { builderRole: true, pricingMode: true },
                         },
@@ -233,10 +223,7 @@ export class DocumentsService {
         const orderItem = entry.orderItem;
         const layout = ticketItemLayout(
           orderItem.product,
-          sortModifiersByMenu(
-            orderItem.modifiers,
-            orderItem.product.modifierGroups,
-          ).map((modifier) => ({
+          orderItem.modifiers.map((modifier) => ({
             groupNameSnapshot: modifier.groupNameSnapshot,
             nameSnapshot: modifier.nameSnapshot,
             quantity: modifier.quantity,
@@ -281,13 +268,14 @@ export class DocumentsService {
       billCode: billId ? this.code('B', billId) : null,
       customerName: textOrNull(ticket.order.customerName),
       // O iFood traz o telefone intermediado no bloco ENTREGA.
-      ...(!isChannelOrderOrigin(ticket.order.origin) &&
+      ...(ticket.order.origin !== OrderOrigin.IFOOD &&
       textOrNull(ticket.order.customerPhone)
         ? { customerPhone: textOrNull(ticket.order.customerPhone) }
         : {}),
-      orderNotes: isChannelOrderOrigin(ticket.order.origin)
-        ? null
-        : textOrNull(ticket.order.fulfillmentNote),
+      orderNotes:
+        ticket.order.origin === OrderOrigin.IFOOD
+          ? null
+          : textOrNull(ticket.order.fulfillmentNote),
       sentAt: (ticket.order.sentAt ?? ticket.createdAt).toISOString(),
       // `promisedAt` so existe no agendado; no pedido para agora vale o prazo.
       scheduledFor: promise.promisedAt?.toISOString() ?? null,
@@ -313,7 +301,7 @@ export class DocumentsService {
 
     // Bloco ENTREGA so para pedido de canal: a comanda da casa nao ganha a
     // chave (nem `channel: undefined`); sua origem vem dos campos operacionais.
-    if (isChannelOrderOrigin(ticket.order.origin)) {
+    if (ticket.order.origin === OrderOrigin.IFOOD) {
       data.channel = await this.ticketChannelInfo(user, ticket.order);
     }
     // ALTERACAO DO PEDIDO: o total mudou, e a primeira comanda (com o bloco
@@ -583,11 +571,6 @@ export class DocumentsService {
       // `code` e o displayId do parceiro (o numero que o cliente ve no app);
       // `originRef` e o UUID longo — serve de ultimo recurso, nunca de rotulo.
       displayId: textOrNull(order.code) ?? textOrNull(order.originRef),
-      // So a 99Food leva o numero longo; a chave nem existe na comanda do iFood,
-      // que continua identica a de antes.
-      ...(order.origin === OrderOrigin.NINETYNINE_FOOD
-        ? { partnerOrderId: textOrNull(order.originRef) }
-        : {}),
       customerName:
         textOrNull(order.customerName) ?? textOrNull(payload?.customerName),
       customerPhone:
@@ -687,7 +670,6 @@ export class DocumentsService {
       serviceFeeCents: bill.serviceFeeCents,
       discountCents: bill.discountCents,
       totalCents: bill.totalCents,
-      ...billAdjustmentTexts(bill),
     };
 
     const branch = this.withBrand(
@@ -723,7 +705,6 @@ export class DocumentsService {
       discountCents: bill.discountCents,
       totalCents: bill.totalCents,
       paidCents: bill.paidCents,
-      ...billAdjustmentTexts(bill),
       status: bill.status,
       payments: bill.payments.map((payment) => ({
         method: payment.method,
@@ -1051,43 +1032,4 @@ export class DocumentsService {
 
     return { ok: true };
   }
-}
-
-/**
- * OS AJUSTES DA CONTA NO PAPEL (10/11/2026): o motivo do desconto, o servico
- * trocado e quem aprovou, ja em ASCII maiusculo.
- */
-export function billAdjustmentTexts(bill: {
-  discountReason?: string | null;
-  discountNote?: string | null;
-  discountApprovedByName?: string | null;
-  serviceFeeOverridePercent?: number | null;
-  serviceReason?: string | null;
-  serviceNote?: string | null;
-  serviceApprovedByName?: string | null;
-}) {
-  const serviceReason = adjustmentReasonText(
-    bill.serviceReason,
-    bill.serviceNote,
-  );
-  const override = bill.serviceFeeOverridePercent;
-  return {
-    discountReasonText: adjustmentReasonText(
-      bill.discountReason,
-      bill.discountNote,
-    ),
-    serviceText:
-      override === null || override === undefined
-        ? null
-        : override === 0
-          ? `SEM SERVICO${serviceReason ? ` (${serviceReason})` : ''}`
-          : `SERVICO ${override}%${serviceReason ? ` (${serviceReason})` : ''}`,
-    approvedBy: [
-      ...new Set(
-        [bill.discountApprovedByName, bill.serviceApprovedByName]
-          .filter((name): name is string => Boolean(name?.trim()))
-          .map(asciiUpper),
-      ),
-    ],
-  };
 }

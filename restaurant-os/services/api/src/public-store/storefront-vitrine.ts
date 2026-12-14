@@ -23,16 +23,6 @@ export const HOME_VARIANTS = ['CAPA', 'PROMO'] as const;
 export const PRODUCT_VARIANTS = ['PAGE', 'SHEET'] as const;
 export const CHECKOUT_VARIANTS = ['SINGLE', 'STEPS'] as const;
 export const SCHEDULE_SLOT_MINUTES = [15, 30, 60] as const;
-/**
- * Aceite automatico NA ENTREGA: nunca, so a ja paga pelo link, ou toda.
- * Coluna `BranchSettings.publicOrderAutoAcceptDelivery`; quem decide com ela e
- * `PublicOrderInboxService.aceitarAutomaticamente`.
- */
-export const AUTO_ACCEPT_DELIVERY_MODES = [
-  'OFF',
-  'PAID_ONLINE',
-  'ALL',
-] as const;
 
 /** As nove chaves de gradiente do canvas aprovado (`G`, S:1038). */
 export const VITRINE_GRADIENT_KEYS = [
@@ -70,8 +60,6 @@ export const MAX_UPSELL_PRODUCTS = 6;
 export type HomeVariant = (typeof HOME_VARIANTS)[number];
 export type ProductVariant = (typeof PRODUCT_VARIANTS)[number];
 export type CheckoutVariant = (typeof CHECKOUT_VARIANTS)[number];
-export type AutoAcceptDeliveryMode =
-  (typeof AUTO_ACCEPT_DELIVERY_MODES)[number];
 export type VitrineGradientKey = (typeof VITRINE_GRADIENT_KEYS)[number];
 export type BannerTargetKind = (typeof BANNER_TARGET_KINDS)[number];
 export type StoryTargetKind = (typeof STORY_TARGET_KINDS)[number];

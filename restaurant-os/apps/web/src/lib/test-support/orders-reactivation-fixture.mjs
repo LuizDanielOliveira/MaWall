@@ -15,12 +15,6 @@ const noop = () => null;
 export async function ordersReactivationFixture(t, {
   at = Date.parse("2026-10-04T18:00:00Z"), deadline = false, visitToken,
   strict = false, payloads = false, profileCommits = false,
-  // Status do pedido que a fila recebe com `payloads` (o pronto pede o
-  // relogio de 1 s: "pronto ha mm:ss").
-  payloadStatus = "IN_PREPARATION",
-  // Status que o DETALHE do pedido aberto devolve (o pedido aberto sobrevive
-  // a sair da pagina: a fila pode mostrar outro status, ou nem mostra-lo).
-  detailStatus = null,
 } = {}) {
   let wallTime = at;
   const NativeDate = globalThis.Date;
@@ -61,23 +55,13 @@ export async function ordersReactivationFixture(t, {
   const transport = {
     orders: (_token, parameters) => {
       const data = !payloads || parameters.status === "READY" ? [] : [{
-        // Ativo de proposito: a fila mostra a aba Agora, e um cancelado mora
-        // em Concluidos (Onda 1); o probe le os grupos que a fila recebe.
-        id: `range:${parameters.from}`, status: payloadStatus, channel: "COUNTER", origin: "INTERNAL",
+        id: `range:${parameters.from}`, status: "CANCELLED", channel: "COUNTER", origin: "INTERNAL",
         createdAt: new NativeDate(at).toISOString(), updatedAt: new NativeDate(at).toISOString(),
         items: [], kitchenTickets: [], payments: [], totalCents: 100, customer: null, table: null,
       }];
       return respond("orders", parameters, { data, total: data.length });
     },
     ordersSummary: (_token, parameters) => respond("summary", parameters, emptySummary),
-    order: async (_token, id) => {
-      if (!detailStatus) throw new Error("Unexpected operation in read-only clock fixture: order");
-      return {
-        id, status: detailStatus, channel: "COUNTER", origin: "INTERNAL",
-        createdAt: new NativeDate(at).toISOString(), updatedAt: new NativeDate(at).toISOString(),
-        items: [], kitchenTickets: [], payments: [], totalCents: 100, customer: null, table: null,
-      };
-    },
     channelDisputes: async () => [],
     channelOrdersAwaitingCursor: async () => ({
       items: [], summary: { total: deadline ? 1 : 0, oldestCreatedAt: null },
@@ -94,11 +78,10 @@ export async function ordersReactivationFixture(t, {
   } } });
   const source = process.env.MAWALL_ORDERS_SOURCE ||
     fileURLToPath(new URL("../../components/orders/OrdersCenter.tsx", import.meta.url));
-  function ListProbe({ now, groups, onSelect }) {
+  function ListProbe({ now, groups }) {
     const ids = groups.flatMap(group => group.orders.map(order => order.id));
     React.useLayoutEffect(() => { commits.push({ now, ids }); });
     return React.createElement("div", null,
-      React.createElement("button", { "data-select-first": true, onClick: () => ids[0] && onSelect?.(ids[0]) }, "select"),
       React.createElement("output", { "data-list-now": true }, String(now)),
       React.createElement("output", { "data-payload-ids": true }, JSON.stringify(ids)));
   }
@@ -113,7 +96,7 @@ export async function ordersReactivationFixture(t, {
     "../../app/use-effective-feature-flags": { useEffectiveFeatureFlags: () => ({}) },
     "../../lib/effective-feature-flags": { channelOrdersQueryPolicy: () => "mount" },
     "../../lib/alert-sound": { playAlertSound() {}, primeAlertSound() {} },
-    "../../features/commerce/StoreStatusPill": { StoreStatusPill: noop },
+    "../../features/commerce/StorefrontInbox": { StorefrontInbox: noop },
     "../documents/PrintButton": { PrintButton: noop },
     "../documents/PrintFeedWatchBadge": { PrintFeedWatchBadge: noop },
     // A porta leve do "Novo pedido" (08/11/2026): o modal e sob demanda.
@@ -129,8 +112,7 @@ export async function ordersReactivationFixture(t, {
     "./OrdersDisclosure": { OrdersDisclosure: noop },
     "./OrdersMetrics": { OrdersMetrics: ({ now }) => React.createElement("output", { "data-metrics-now": true }, String(now)) },
     "./OrdersList": { OrdersList: ListProbe },
-    "./OrdersToolbar": { OrdersToolbar: ({ filters, onChange, onRefresh, shortcuts }) => React.createElement("div", null,
-      shortcuts ?? null,
+    "./OrdersToolbar": { OrdersToolbar: ({ filters, onChange, onRefresh }) => React.createElement("div", null,
       React.createElement("output", { "data-current-period": true }, filters.period),
       ...["today", "24h", "7d"].map(period => React.createElement("button", {
         key: period, "data-period": period, onClick: () => onChange({ period }),
@@ -199,8 +181,7 @@ export async function ordersReactivationFixture(t, {
     }
   });
   view = await mount(Host, current);
-  const expectedDelay = deadline || (payloads && payloadStatus === "READY") ? 1_000 : 30_000;
-  await waitFor(() => intervals.size === 1 && [...intervals.values()][0].delay === expectedDelay);
+  await waitFor(() => intervals.size === 1 && [...intervals.values()][0].delay === (deadline ? 1_000 : 30_000));
   await flush();
   return {
     view, client, reads, queryOptions, commits, profiles, intervals, dispose,
@@ -236,6 +217,5 @@ export async function ordersReactivationFixture(t, {
     },
     async period(value) { await click(view.element.querySelector(`[data-period="${value}"]`)); },
     async refresh() { await click(view.element.querySelector("[data-refresh]")); },
-    async selectFirst() { await click(view.element.querySelector("[data-select-first]")); },
   };
 }

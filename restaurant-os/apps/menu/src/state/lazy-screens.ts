@@ -79,15 +79,6 @@ export const BranchSwitcher = recoverableLazy(
 );
 export const ProductScreen = recoverableLazy(() => import("../screens/ProductScreen"), (module) => module.ProductScreen, "ProductScreen");
 export const BuilderScreen = recoverableLazy(() => import("../screens/BuilderScreen"), (module) => module.BuilderScreen, "BuilderScreen");
-export const GiftStrip = recoverableLazy(() => import("../components/GiftStrip"), (module) => module.GiftStrip, "GiftStrip");
-export const PartySuggest = recoverableLazy(() => import("../components/PartySuggest"), (module) => module.PartySuggest, "PartySuggest");
-export const RankRail = recoverableLazy(() => import("../components/RankRail"), (module) => module.RankRail, "RankRail");
-export const MakeYours = recoverableLazy(() => import("../components/HomeExtras"), (module) => module.MakeYours, "MakeYours");
-export const KitchenBrands = recoverableLazy(() => import("../components/HomeExtras"), (module) => module.KitchenBrands, "KitchenBrands");
-export const ReorderCard = recoverableLazy(() => import("../components/ReorderCard"), (module) => module.ReorderCard, "ReorderCard");
-export const SearchScreen = recoverableLazy(() => import("../screens/SearchScreen"), (module) => module.SearchScreen, "SearchScreen");
-export const BrandSheet = recoverableLazy(() => import("../components/BrandSheet"), (module) => module.BrandSheet, "BrandSheet");
-export const FlavorScreen = recoverableLazy(() => import("../screens/FlavorScreen"), (module) => module.FlavorScreen, "FlavorScreen");
 export const CartScreen = recoverableLazy(() => import("../screens/CartScreen"), (module) => module.CartScreen, "CartScreen");
 export const PixScreen = recoverableLazy(() => import("../screens/PixScreen"), (module) => module.PixScreen, "PixScreen");
 export const TrackingScreen = recoverableLazy(() => import("../screens/TrackingScreen"), (module) => module.TrackingScreen, "TrackingScreen");

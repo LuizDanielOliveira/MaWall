@@ -423,12 +423,11 @@ test("CON/CAN do parceiro encerram as conferencias mesmo com READY local", async
   }
 });
 
-test("os formularios de confirmacao nascem no alto da coluna da acao, antes do corpo", () => {
-  // Onda 1 (11/11/2026): o detalhe virou COMANDA | ACAO. A intencao continua
-  // a mesma: o formulario aberto nasce A VISTA, no alto da coluna em que o
-  // operador age, e nunca abaixo do corpo comprido. A ordem no fonte e a
-  // ordem na coluna: estado e linhas de retorno, formularios, corpo, e so
-  // depois os atalhos e a barra de comando quieta no pe.
+test("os formularios de confirmacao nascem logo abaixo do bloco do topo", () => {
+  // A ordem no fonte e a ordem no painel: topo, formularios, corpo. O painel
+  // CARREGANDO tambem tem um bloco do topo, mais acima no arquivo; a ancora e o
+  // painel de verdade (o que leva o ref de rolagem) e o fim do bloco dele, a
+  // barra de comando.
   const painelReal = detailSource.indexOf(
     '<aside className="order-detail-panel" ref={panelRef}>',
   );
@@ -436,23 +435,24 @@ test("os formularios de confirmacao nascem no alto da coluna da acao, antes do c
     'className="order-detail-top"',
     painelReal,
   );
-  const acao = detailSource.indexOf('className="order-action"', painelReal);
-  const linhas = detailSource.indexOf('className="order-action-lines"', acao);
+  const barraDoTopo = detailSource.indexOf(
+    '<footer className="order-detail-actions">',
+    inicioTopo,
+  );
   const cancelarNoParceiro = detailSource.indexOf("{showReject && canCancelOnPartner && (");
   const cancelarPedido = detailSource.indexOf(
     "{showCancel && canCancel && channelCommandAuthorityKnown && (",
   );
   const corpo = detailSource.indexOf('className="order-detail-body"', painelReal);
-  const barra = detailSource.indexOf('<footer className="order-detail-actions">', corpo);
   assert.ok(painelReal > 0, "o painel de verdade sumiu do fonte");
   assert.ok(
-    inicioTopo > painelReal && acao > inicioTopo && linhas > acao && corpo > linhas && barra > corpo,
-    "topo, coluna da acao, linhas, corpo e barra fora de ordem no painel de verdade",
+    inicioTopo > painelReal && barraDoTopo > inicioTopo && corpo > barraDoTopo,
+    "topo, barra de comando e corpo fora de ordem no painel de verdade",
   );
   for (const formulario of [cancelarNoParceiro, cancelarPedido]) {
     assert.ok(
-      formulario > linhas && formulario < corpo,
-      "formulario de confirmacao fora do intervalo entre as linhas de retorno e o corpo",
+      formulario > barraDoTopo && formulario < corpo,
+      "formulario de confirmacao fora do intervalo entre o bloco do topo e o corpo",
     );
   }
   // Abrir leva o painel ao topo, sem rolagem suave.
@@ -485,11 +485,17 @@ function regra(seletor) {
   return ordersSheet.slice(inicio, ordersSheet.indexOf("}", inicio));
 }
 
-/** Corpo da regra cuja lista de seletores contem este seletor. */
-function regraDaLista(seletor) {
-  const inicio = ordersSheet.indexOf(seletor);
-  assert.ok(inicio >= 0, `regra ausente: ${seletor}`);
-  return ordersSheet.slice(ordersSheet.indexOf("{", inicio), ordersSheet.indexOf("}", inicio));
+/** Corpo inteiro de um bloco `@container ...` (chaves balanceadas). */
+function blocoContainer(cabecalho) {
+  const inicio = ordersSheet.indexOf(cabecalho);
+  assert.ok(inicio >= 0, `consulta ausente: ${cabecalho}`);
+  let profundidade = 0;
+  for (let i = ordersSheet.indexOf("{", inicio); i < ordersSheet.length; i += 1) {
+    if (ordersSheet[i] === "{") profundidade += 1;
+    if (ordersSheet[i] === "}") profundidade -= 1;
+    if (profundidade === 0) return ordersSheet.slice(inicio, i + 1);
+  }
+  return ordersSheet.slice(inicio);
 }
 
 /** Algum descendente gravado (por `props.children`) satisfaz o predicado? */
@@ -545,11 +551,7 @@ function logistica5120() {
   });
 }
 
-test("a parte viva da entrega mora na coluna da acao, nunca dentro de um cartao do papel", async () => {
-  // Onda 1 (11/11/2026): os dois cartoes do canal viraram partes da COMANDA
-  // (a conta e o destino no papel) e a faixa viva foi para a ACAO. A
-  // intencao de 12/09 continua: nada vivo estica um cartao, e o que se
-  // confere no balcao (codigos, ultimo evento) fica no cartao ENTREGA.
+test("a parte viva da entrega mora na faixa de largura inteira, nunca dentro de um cartao", async () => {
   const markup = await painel(pedido5120(), logistica5120());
 
   const faixa = findRecorded(temClasse("channel-live-strip"));
@@ -580,24 +582,24 @@ test("a parte viva da entrega mora na coluna da acao, nunca dentro de um cartao 
       );
     }
   }
+  // O que se confere no balcao fica no cartao ENTREGA.
   const entrega = cartoes.find((cartao) =>
     temClasse("channel-fulfillment")(cartao.props),
   );
   assert.ok(contem(entrega, temClasse("channel-code-tile")));
   assert.ok(contem(entrega, temClasse("channel-event-latest")));
 
-  // Os dois cartoes moram no papel; a faixa viva, na coluna da acao.
-  const comanda = findRecorded(temClasse("order-comanda"));
-  const acao = findRecorded(temClasse("order-action"));
-  assert.ok(comanda && acao, "a folha nao se dividiu em comanda e acao");
-  assert.ok(contem(comanda, temClasse("channel-fulfillment")));
-  assert.ok(contem(comanda, temClasse("channel-payment")));
-  assert.ok(!contem(comanda, temClasse("channel-live-strip")));
-  assert.ok(contem(acao, temClasse("channel-live-strip")));
+  // Os tres irmaos da grade: ENTREGA, PAGAMENTO, faixa — nessa ordem.
+  const grade = findRecorded((props) => props.className === "channel-cards");
+  const filhos = [].concat(grade.props.children).flat(2).filter(Boolean);
+  assert.deepEqual(
+    filhos.map((filho) => String(filho.props.className).split(" ").pop()),
+    ["channel-logistics", "channel-payment", "channel-live-strip"],
+  );
   assert.equal(
-    filterRecorded(temClasse("channel-cards")).length,
-    0,
-    "a grade antiga dos cartoes voltou",
+    grade.props["data-collect"],
+    undefined,
+    "pre-pago nao pede o PAGAMENTO primeiro",
   );
 
   // Desconto com o hifen ASCII do resto do dinheiro; CPF intacto.
@@ -642,22 +644,11 @@ test("PAGAMENTO se le em ordem: aviso, meios, conta logo depois, CPF — sem mar
       `${seletor.trim()} distribui o PAGAMENTO pela altura`,
     );
   }
-  // No papel, a conta mora na coluna da direita e o resto na da esquerda:
-  // a soma fica ao lado do carimbo, nunca empurrada para baixo dele. Desde o
-  // passe de acabamento (B9) a esquerda tem duas trilhas (desde 12/11 toda
-  // peca dela ocupa as duas, 1 / 3): a soma e a TERCEIRA, a ultima.
-  const grade = regraDaLista(".orders-center .order-paper > .channel-payment {");
-  const trilhas = /grid-template-columns:\s*([^;]+);/.exec(grade)?.[1] ?? "";
-  const quantas = trilhas.trim().split(/\s+(?![^(]*\))/).length;
-  assert.equal(quantas, 3, `trilhas lidas: ${trilhas}`);
+  // Os pes alinham pela grade, e a sobra fica DEPOIS do conteudo do cartao.
+  assert.match(regra(".orders-center .channel-cards"), /align-items:\s*stretch;/);
   assert.match(
-    regraDaLista(".orders-center .order-paper > .channel-payment > .channel-payment-sum"),
-    new RegExp(`grid-column:\\s*${quantas};`),
-    "a soma saiu da ultima coluna (a da direita)",
-  );
-  assert.match(
-    regraDaLista(".orders-center .order-paper > .channel-payment > .channel-payment-sum"),
-    /grid-row:\s*1 \/ span 8;/,
+    regra(".orders-center .channel-cards > .channel-card"),
+    /align-content:\s*start;/,
   );
 
   // No fonte, entre o fim dos meios e a conta so cabe a linha do troco.
@@ -685,87 +676,23 @@ test("PAGAMENTO se le em ordem: aviso, meios, conta logo depois, CPF — sem mar
   assert.equal(entreMeiosEConta, "", "algo novo entrou entre os meios e a conta");
 });
 
-test("a conta do papel: a esquerda nunca mora numa trilha estreita e a forma quebra em vez de vazar na soma", () => {
-  // 12/11/2026, medido em 1280 px: a dica ("Nao cobrar na entrega") morava so
-  // na trilha 1 (max-content, ~129 px) e a lista das formas ficava com a sobra
-  // da 2 (18 px); "Visa · Credito", sem quebra, vazava 16 px por cima da soma
-  // (e "Mastercard · Credito" vazava 8 px ate em 1366). Toda peca da esquerda
-  // ocupa 1 / 3; a soma e a unica na ultima trilha.
-  const daEsquerda = [...ordersSheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, seletores]) =>
-    seletores
-      .split(",")
-      .some((s) => /\.order-paper > \.channel-payment > /.test(s) && !/channel-payment-sum/.test(s)),
-  );
-  assert.ok(daEsquerda.length >= 4, `leitura vazia: ${daEsquerda.length} regras`);
-  let comColuna = 0;
-  for (const [, seletores, corpo] of daEsquerda) {
-    const coluna = /grid-column:\s*([^;]+);/.exec(corpo)?.[1]?.trim();
-    if (coluna === undefined) continue;
-    comColuna += 1;
-    assert.equal(coluna, "1 / 3", `${seletores.trim()} pos uma peca da esquerda numa trilha so`);
-  }
-  assert.ok(comColuna >= 3, `so ${comColuna} regras com grid-column`);
+test("empilhados, pedido a cobrar abre pelo PAGAMENTO; a faixa viva sempre na largura toda", async () => {
+  // Grade de duas trilhas decidida pelo proprio bloco, nao pela janela.
   assert.match(
-    regra(
-      '.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="success"] > .channel-payment-callout-text > span',
-    ),
-    /grid-column:\s*1 \/ 3;/,
-    "a dica voltou a dividir a linha com a lista das formas",
+    regra(".orders-center .channel-cards"),
+    /container:\s*channel-cards\s*\/\s*inline-size;/,
   );
-
-  // A forma quebra por item e, se uma so for maior que a esquerda, por dentro.
-  const forma = regra(".orders-center .order-paper .channel-payment-methods .channel-payment-method");
-  assert.doesNotMatch(forma, /white-space:\s*nowrap/, "a forma voltou a nao quebrar (vaza na soma)");
-  assert.match(forma, /overflow-wrap:\s*anywhere;/);
-  assert.match(forma, /min-inline-size:\s*0;/);
-
-  // O CANCELADO nao estica na largura da esquerda (a ponta girada subia na regua).
+  assert.match(regra(".orders-center .channel-cards > *"), /grid-column:\s*1\s*\/\s*-1;/);
+  const largo = blocoContainer("@container channel-cards (width >= 40.75rem)");
+  assert.match(largo, /\.channel-card \+ \.channel-card[\s\S]*grid-column:\s*auto;/);
+  assert.doesNotMatch(largo, /channel-live-strip/, "a faixa viva perdeu a largura inteira");
+  const estreito = blocoContainer("@container channel-cards (width < 40.75rem)");
   assert.match(
-    regra(".orders-center .order-paper > .channel-payment > .order-stamp"),
-    /justify-self:\s*start;/,
+    estreito,
+    /\.channel-cards\[data-collect="true"\] > \.channel-payment \{\s*order:\s*-1;/,
   );
 
-  // O giro (-4 graus, eixo a esquerda) levanta a ponta direita em largura x
-  // sen 4 (< 7%): cada carimbo da CONTA do canal reserva, em % da largura da
-  // area, a folga acima dele, para a ponta nunca cruzar a regua tracejada
-  // (medido em 12/11: 3 a 10 px por cima dela).
-  const giro = regraDaLista(".orders-center .order-paper .order-stamp {");
-  assert.match(giro, /transform:\s*rotate\(-4deg\);/, "o giro mudou: refazer a conta da folga");
-  assert.match(giro, /transform-origin:\s*left center;/, "o eixo mudou: refazer a conta da folga");
-  for (const [seletor, respiro] of [
-    ['.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="success"] > .channel-payment-callout-text > strong', "0\\.375rem"],
-    [".orders-center .order-paper > .channel-payment > .order-stamp", "0\\.375rem"],
-    ['.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="warning"] > .channel-payment-callout-text > strong', "0\\.625rem"],
-  ]) {
-    assert.match(
-      regra(seletor),
-      new RegExp(`margin-block-start:\\s*max\\(0px, calc\\(7% - ${respiro}\\)\\);`),
-      `${seletor} perdeu a folga do giro`,
-    );
-  }
-});
-
-test("a folha divide comanda e acao pela grade da bancada; cobrar vira carimbo de perigo", async () => {
-  // Onda 1 (11/11/2026): a grade dos dois cartoes (`.channel-cards`, com o
-  // PAGAMENTO primeiro quando empilhado) saiu. O que ela garantia — o valor
-  // da porta a vista sem rolar — agora e o papel inteiro na coluna da
-  // comanda, com a conta no meio dele; e a acao tem a trilha propria.
-  const bancada = readFileSync(
-    new URL("../components/orders/orders-workbench.css", import.meta.url),
-    "utf8",
-  ).replace(/\/\*[\s\S]*?\*\//g, "");
-  const folha = bancada.slice(
-    bancada.indexOf(".orders-workbench .order-sheet {"),
-    bancada.indexOf("}", bancada.indexOf(".orders-workbench .order-sheet {")),
-  );
-  assert.match(
-    folha,
-    /grid-template-columns:\s*minmax\(0, 1fr\) var\(--orders-col-acao\);/,
-  );
-  assert.doesNotMatch(ordersSheet, /\.channel-cards\b/, "a grade antiga voltou");
-
-  // O pedido a COBRAR: o aviso warning continua sendo o unico aviso, e no
-  // papel ele e o carimbo na tinta de perigo.
+  // A marca sai do mesmo `mustCollect` que acende "Cobrar na entrega".
   await painel(
     pedido({
       id: "ord-7310",
@@ -787,16 +714,29 @@ test("a folha divide comanda e acao pela grade da bancada; cobrar vira carimbo d
       cancellation: null,
     }),
   );
-  const avisos = filterRecorded((props) => props.className === "channel-payment-callout");
-  assert.equal(avisos.length, 1);
-  assert.equal(avisos[0].props["data-tone"], "warning");
-  assert.match(
-    regraDaLista('.orders-center .order-paper .channel-payment-callout[data-tone="warning"]'),
-    /color:\s*var\(--orders-stamp-due\);/,
+  const grade = findRecorded((props) => props.className === "channel-cards");
+  assert.equal(grade.props["data-collect"], "true");
+  assert.equal(
+    findRecorded((props) => props.className === "channel-payment-callout")?.props[
+      "data-tone"
+    ],
+    "warning",
   );
 });
 
-test("logistica atrasada, sem rede ou indisponivel: aviso legivel no cartao do papel", () => {
+test("logistica atrasada, sem rede ou indisponivel: aviso legivel no cartao e cartoes empilhados", () => {
+  // Lado a lado, o aviso da ENTREGA espremia o titulo em 3 a 6 linhas e
+  // esticava o PAGAMENTO numa caixa vazia (medido em 13/09: 227 e 403 px de
+  // aviso, 348 e 632 px de sobra). Com aviso, os cartoes empilham.
+  const largo = blocoContainer("@container channel-cards (width >= 40.75rem)");
+  assert.match(
+    largo,
+    /\.channel-cards:has\(> \.channel-card \.remote-data-state\) > \.channel-card \{\s*grid-column:\s*1\s*\/\s*-1;/,
+  );
+  assert.match(
+    largo,
+    /\.channel-cards\[data-collect="true"\]:has\(> \.channel-card \.remote-data-state\) > \.channel-payment \{\s*order:\s*-1;/,
+  );
   // O texto do aviso ganha a largura do cartao; o botao desce para baixo dele.
   const aviso = regra(".orders-center .channel-card .remote-data-state");
   assert.match(aviso, /display:\s*grid;/);
@@ -805,34 +745,19 @@ test("logistica atrasada, sem rede ou indisponivel: aviso legivel no cartao do p
     regra(".orders-center .channel-card .remote-data-state > button"),
     /grid-column:\s*2;/,
   );
-  // A fronteira da logistica continua dentro do cartao ENTREGA, no papel.
-  const entrega = detailSource.indexOf(
-    'className="order-detail-section channel-card channel-fulfillment channel-logistics"',
-  );
-  const fronteira = detailSource.indexOf("<RemoteDataBoundary", entrega);
-  const fimDaEntrega = detailSource.indexOf("</RemoteDataBoundary>", fronteira);
-  const comanda = detailSource.indexOf('className="order-comanda"');
-  const acao = detailSource.indexOf('className="order-action"');
-  assert.ok(
-    comanda > 0 && entrega > comanda && fronteira > entrega && fimDaEntrega < acao,
-    "a fronteira da logistica saiu do papel",
-  );
 });
 
-test("'Avisar que esta pronto' e 'Saiu para entrega' sao os primarios do corpo da acao: 44 px e o alcance dito", async () => {
+test("'Avisar que esta pronto' e 'Saiu para entrega' sao os primarios do alto do corpo: 44 px e o alcance dito", async () => {
   const painelReal = detailSource.indexOf(
     '<aside className="order-detail-panel" ref={panelRef}>',
   );
-  const acao = detailSource.indexOf('className="order-action"', painelReal);
   const corpo = detailSource.indexOf('className="order-detail-body"', painelReal);
   const pronto = detailSource.indexOf("{canNotifyReady && (", corpo);
   const saiu = detailSource.indexOf("{canDispatchOrder && (", corpo);
-  const faixa = detailSource.indexOf("{logistics && hasLogisticsStrip && (", corpo);
-  const historia = detailSource.indexOf("<OrderTimeline order={order} />", corpo);
+  const cartoes = detailSource.indexOf('className="channel-cards"', corpo);
   assert.ok(
-    painelReal > 0 && acao > painelReal && corpo > acao && pronto > corpo &&
-      saiu > pronto && faixa > saiu && historia > faixa,
-    "os comandos do parceiro sairam do corpo da acao, antes da faixa viva e da historia",
+    painelReal > 0 && corpo > painelReal && pronto > corpo && saiu > pronto && cartoes > saiu,
+    "os comandos do parceiro sairam do alto do corpo",
   );
   assert.match(
     regra(".orders-center .order-detail-body > .channel-ready > .ds-btn"),

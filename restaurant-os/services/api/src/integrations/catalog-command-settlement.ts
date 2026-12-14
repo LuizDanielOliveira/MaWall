@@ -9,7 +9,6 @@ import type {
   AdapterContext,
   CatalogCommandReceipt,
   CatalogPublicationExpectation,
-  CatalogValueExpectation,
   CatalogRemoteReceipt,
   IntegrationAdapter,
 } from './contracts/integration-adapter';
@@ -24,7 +23,6 @@ import {
   resolveKillSwitch,
 } from './integration-kill-switch';
 import { cancelUnsentPublicationChildren } from './catalog-publication-journal-state';
-import { linkLatePublication } from './catalog-late-publication-link';
 
 export const CATALOG_COMMAND_OUTCOME_UNKNOWN =
   'CATALOG_COMMAND_OUTCOME_UNKNOWN';
@@ -46,40 +44,6 @@ function nonemptyStringList(value: unknown): value is string[] {
   );
 }
 
-function isValueExpectation(value: unknown): value is CatalogValueExpectation {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const row = value as Record<string, unknown>;
-  const price =
-    row.priceCents === undefined ||
-    (Number.isSafeInteger(row.priceCents) && (row.priceCents as number) >= 0);
-  const status =
-    row.status === undefined ||
-    row.status === 'AVAILABLE' ||
-    row.status === 'UNAVAILABLE';
-  return (
-    (row.target === 'ITEM' || row.target === 'OPTION') &&
-    price &&
-    status &&
-    (row.priceCents !== undefined || row.status !== undefined)
-  );
-}
-
-/** Janela em que uma escrita aceita sem lote e relida automaticamente. */
-const NO_BATCH_CONFIRMATION_WINDOW_MS = 15 * 60_000;
-
-/** O recibo sem lote carrega o que a leitura do catalogo precisa provar? */
-export function noBatchProofAvailable(receipt: CatalogRemoteReceipt): boolean {
-  return (
-    !receipt.batchId &&
-    ((receipt.wholeBatch === true &&
-      receipt.resourceId === null &&
-      !!receipt.expectedPublication) ||
-      (receipt.wholeBatch !== true &&
-        !!receipt.resourceId &&
-        !!receipt.expectedValue))
-  );
-}
-
 export function catalogRemoteReceipt(payload: unknown): CatalogRemoteReceipt {
   const receipt = objectPayload(objectPayload(payload).catalogReceipt);
   return {
@@ -94,9 +58,6 @@ export function catalogRemoteReceipt(payload: unknown): CatalogRemoteReceipt {
     ...(receipt.wholeBatch === true ? { wholeBatch: true as const } : {}),
     ...(nonemptyStringList(receipt.expectedResourceIds)
       ? { expectedResourceIds: [...receipt.expectedResourceIds] }
-      : {}),
-    ...(isValueExpectation(receipt.expectedValue)
-      ? { expectedValue: receipt.expectedValue }
       : {}),
     ...(receipt.expectedPublication &&
     typeof receipt.expectedPublication === 'object' &&
@@ -214,15 +175,8 @@ export async function writeCatalogOutcome(
           : {}),
         nextAttemptAt:
           uncertain &&
-          ((savedReceipt.batchId &&
-            (savedReceipt.resourceId || savedReceipt.wholeBatch === true)) ||
-            // Sem lote a prova e a leitura do catalogo, e o parceiro reflete
-            // a escrita com atraso (medido em 12/11/2026: a pausa so apareceu
-            // segundos depois do 2xx). Relê sozinho por uma janela curta; fora
-            // dela a duvida fica para a resolucao manual, sem GET eterno.
-            (noBatchProofAvailable(savedReceipt) &&
-              now.getTime() - row.createdAt.getTime() <
-                NO_BATCH_CONFIRMATION_WINDOW_MS))
+          savedReceipt.batchId &&
+          (savedReceipt.resourceId || savedReceipt.wholeBatch === true)
             ? new Date(now.getTime() + READ_RETRY_MS)
             : transition.status === 'PENDING'
               ? transition.nextAttemptAt
@@ -449,22 +403,14 @@ export async function reconcileCatalogCommands(
   const groups = new Map<string, ProviderCommandJournal[]>();
   for (const row of due) {
     const receipt = catalogRemoteReceipt(row.payload);
-    // Publicacao que o parceiro aplicou sem lote: nao ha `batchId` para
-    // agrupar, e o adapter confirma cada uma por leitura nova do catalogo.
-    // Sem este ramo o recibo ficava fora da recuperacao para sempre.
-    // Publicacao ou PATCH aplicado sem lote: a saida e a leitura do catalogo.
-    const syncPublication = noBatchProofAvailable(receipt);
     if (
-      !syncPublication &&
-      (!receipt.batchId || (!receipt.resourceId && receipt.wholeBatch !== true))
+      !receipt.batchId ||
+      (!receipt.resourceId && receipt.wholeBatch !== true)
     )
       continue;
-    const key = syncPublication
-      ? `sync:${row.idempotencyKey}`
-      : (receipt.batchId as string);
-    const group = groups.get(key) ?? [];
+    const group = groups.get(receipt.batchId) ?? [];
     group.push(row);
-    groups.set(key, group);
+    groups.set(receipt.batchId, group);
   }
   for (const rows of groups.values()) {
     // Adapter HTTP authorization rechecks the current grant, credentials,
@@ -514,21 +460,6 @@ export async function reconcileCatalogCommands(
         catalogRemoteReceipt(row.payload),
         { status: 'FAILED', updatedAt: row.updatedAt },
       );
-      if (outcome.kind === 'SUCCESS' && row.type === 'PUBLISH_CATALOG_ITEM') {
-        // A publicacao so foi provada agora: grava o vinculo que a execucao
-        // original nao pode gravar. Falha aqui nunca desfaz a confirmacao —
-        // a proxima publicacao do item regrava o vinculo.
-        const payload = objectPayload(row.payload);
-        const plan = objectPayload(payload.publicationPlan);
-        await linkLatePublication(prisma, {
-          tenantId: context.tenantId,
-          branchId: context.branchId,
-          connectionId: context.connectionId,
-          productId: row.externalId,
-          name: typeof plan.name === 'string' ? plan.name : '',
-          actorId: typeof payload.actorId === 'string' ? payload.actorId : null,
-        }).catch(() => false);
-      }
     }
   }
 }

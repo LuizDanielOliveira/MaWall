@@ -37,7 +37,6 @@ const DRAWINGS = {
   play: ["m9 5 11 7-11 7V5Z"],
   /** Confirmação — toast ok, chip de cupom, chip de etapa concluída. */
   check: ["M5 12.5l5 5L19.5 7"],
-  shield: ["M12 3.5l7 2.6v5.2c0 4.3-2.9 7.9-7 9.2-4.1-1.300-7-4.900-7-9.200V6.100z", "m9 12 2.200 2.200 4-4.200"],
   /** Relógio — loja fechada, contagem do Pix. */
   clock: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 7.5v5l3 2"],
   /** Informação — notas operacionais (motivo da recusa). */

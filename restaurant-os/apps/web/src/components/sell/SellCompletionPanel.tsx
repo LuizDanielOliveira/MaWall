@@ -1,4 +1,3 @@
-import "./sell-locale";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { Check, FileText, Printer } from "lucide-react";
 import { useTranslation } from "react-i18next";

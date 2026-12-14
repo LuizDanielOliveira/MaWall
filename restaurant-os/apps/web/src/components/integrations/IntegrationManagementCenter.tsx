@@ -129,8 +129,6 @@ import "./ifood-onboarding.css";
 import "./integration-workspace.css";
 
 import type { IntegrationCenterProps as Props } from "./IntegrationCenter";
-import { partnerTranslator } from "../../lib/channel-origin.js";
-import { ninetyNineFoodApi } from "../../lib/ninetynine-food-api";
 type ActivityView = "summary" | "receipts" | "commands" | "webhooks";
 type WizardDraft = {
   provider: string;
@@ -198,13 +196,6 @@ const providerPresentationKeys: Record<
     readinessKey: "integrations.center.providers.ifood.readiness",
     icon: Store,
   },
-  "ninetynine-food": {
-    titleKey: "integrations.center.providers.ninetyNineFood.title",
-    badgeKey: "integrations.center.providers.ninetyNineFood.badge",
-    descriptionKey: "integrations.center.providers.ninetyNineFood.description",
-    readinessKey: "integrations.center.providers.ninetyNineFood.readiness",
-    icon: Store,
-  },
 };
 
 export function IntegrationManagementCenter({
@@ -222,21 +213,15 @@ export function IntegrationManagementCenter({
   const queryClient = useQueryClient();
   const lens = useBrandLens();
   const storeOf = (connection: { provider: string; brandId?: string | null }) =>
-    (connection.provider === "ifood" ||
-      connection.provider === "ninetynine-food") &&
-    lens.brands.length > 0
+    connection.provider === "ifood" && lens.brands.length > 0
       ? lens.brands.find(
           (brand) => brand.id === (connection.brandId ?? MAIN_STORE_ID),
         )?.name
       : undefined;
   const hubExperience = experience === "hub-v2";
-  // Modo so-iFood: o iFood e a 99Food (que tem chave de producao propria);
-  // nenhum outro provider. Um filtro escolhido no catalogo continua valendo.
-  const providerVisible = (provider: string) =>
-    (!providerFilter || provider === providerFilter) &&
-    (!ifoodManagementOnly ||
-      provider === "ifood" ||
-      provider === "ninetynine-food");
+  const effectiveProviderFilter = ifoodManagementOnly
+    ? "ifood"
+    : providerFilter;
   const [selectedId, setSelectedId] = useState<string | null>(
     initialIntegrationPublicId,
   );
@@ -287,7 +272,10 @@ export function IntegrationManagementCenter({
   const providers = useQuery({
     queryKey: ["integrations", "providers"],
     queryFn: () => api.integrationProviders(token as string),
-    select: (rows) => rows.filter((row) => providerVisible(row.provider)),
+    select: (rows) =>
+      effectiveProviderFilter
+        ? rows.filter((row) => row.provider === effectiveProviderFilter)
+        : rows,
     enabled: Boolean(token && canManage),
     staleTime: 5 * 60_000,
   });
@@ -297,10 +285,10 @@ export function IntegrationManagementCenter({
     select: (rows) =>
       rows.filter(
         (row) =>
-          providerVisible(row.provider) &&
-          // iFood e 99Food sao por loja (cada marca tem a sua); fiscal e os
-          // demais servem a filial inteira.
-          (!(row.provider === "ifood" || row.provider === "ninetynine-food") ||
+          (!effectiveProviderFilter ||
+            row.provider === effectiveProviderFilter) &&
+          // So o iFood e por loja; fiscal e os demais servem a filial inteira.
+          (row.provider !== "ifood" ||
             !lens.activeBrandId ||
             (row.brandId ?? MAIN_STORE_ID) === lens.activeBrandId),
       ),
@@ -609,29 +597,8 @@ export function IntegrationManagementCenter({
     staleTime: 15_000,
   });
 
-  // Aplicativo da 99Food guardado no servidor: a loja so conecta e autoriza.
-  const ninetyNineFoodOnboarding = useQuery({
-    queryKey: ["integrations", "ninetynine-food", "onboarding"],
-    queryFn: () => ninetyNineFoodApi.onboarding(token as string),
-    enabled: Boolean(token) && wizardOpen,
-    staleTime: 60_000,
-  });
-  const ninetyNineFoodManaged =
-    ninetyNineFoodOnboarding.data?.managedCredentialsAvailable === true;
   const create = useMutation({
     mutationFn: async () => {
-      if (draft.provider === "ninetynine-food" && ninetyNineFoodManaged) {
-        const brandId = realBrandId(lens.activeBrandId);
-        const name = draft.displayName.trim() || "99Food";
-        return ninetyNineFoodApi.createManagedConnection(token as string, {
-          // Cada marca tem a sua loja na 99Food: o nome diz qual.
-          displayName:
-            brandId && lens.activeBrand && name === "99Food"
-              ? `99Food · ${lens.activeBrand.name}`
-              : name,
-          brandId,
-        });
-      }
       try {
         const scopedSecret = integrationRequiresSealedSecret(draft.provider)
           ? await api.registerIntegrationSecret(
@@ -985,15 +952,12 @@ export function IntegrationManagementCenter({
 
       {/* The read-only diagnosis remains useful when the write-gated connection
           list is unavailable. It never offers actions without a selected row. */}
-      {/* A prontidao e do iFood: nao aparece na pagina da 99Food. */}
-      {!selected &&
-        providerFilter !== "ninetynine-food" &&
-        (!lens.activeBrandId || lensConnection) && (
-          <IntegrationReadinessPanel
-            token={token as string}
-            connectionPublicId={lensConnection?.publicId}
-          />
-        )}
+      {!selected && (!lens.activeBrandId || lensConnection) && (
+        <IntegrationReadinessPanel
+          token={token as string}
+          connectionPublicId={lensConnection?.publicId}
+        />
+      )}
 
       <div
         className="integration-head"
@@ -1080,14 +1044,6 @@ export function IntegrationManagementCenter({
           step={wizardStep}
           draft={draft}
           pending={create.isPending}
-          ninetyNineFoodManaged={ninetyNineFoodManaged}
-          ninetyNineFoodStore={
-            lens.brands.length === 0
-              ? null
-              : realBrandId(lens.activeBrandId) && lens.activeBrand
-                ? lens.activeBrand.name
-                : t("integrations.center.wizard.brandNone")
-          }
           onDraft={setDraft}
           onStep={setWizardStep}
           onClose={() => {
@@ -1102,20 +1058,9 @@ export function IntegrationManagementCenter({
         <section className="integration-empty">
           <PlugZap size={32} aria-hidden="true" />
           <h2>{t("integrations.center.empty.title")}</h2>
-          <p>
-            {t(
-              providerFilter === "ninetynine-food"
-                ? "integrations.center.empty.ninetyNineFoodBody"
-                : "integrations.center.empty.body",
-            )}
-          </p>
+          <p>{t("integrations.center.empty.body")}</p>
           <button className="cust-primary" onClick={openWizard}>
-            <Plus size={15} />{" "}
-            {t(
-              providerFilter === "ninetynine-food"
-                ? "integrations.center.empty.ninetyNineFoodCta"
-                : "integrations.center.empty.cta",
-            )}
+            <Plus size={15} /> {t("integrations.center.empty.cta")}
           </button>
         </section>
       ) : (
@@ -2052,8 +1997,6 @@ function ConnectionWizard({
   editing = false,
   configurationOnly = false,
   storedSecret = false,
-  ninetyNineFoodManaged = false,
-  ninetyNineFoodStore = null,
   onDraft,
   onStep,
   onClose,
@@ -2066,10 +2009,6 @@ function ConnectionWizard({
   editing?: boolean;
   configurationOnly?: boolean;
   storedSecret?: boolean;
-  /** A 99Food usa o aplicativo do MaWall: nada a preencher. */
-  ninetyNineFoodManaged?: boolean;
-  /** Com marcas: a loja (marca) que esta conexao vai servir. */
-  ninetyNineFoodStore?: string | null;
   onDraft: (draft: WizardDraft) => void;
   onStep: (step: number) => void;
   onClose: () => void;
@@ -2086,13 +2025,9 @@ function ConnectionWizard({
   const catalogued = providers.find(
     (entry) => entry.provider === draft.provider,
   );
-  const ninetyNineManagedHere =
-    ninetyNineFoodManaged && draft.provider === "ninetynine-food" && !editing;
-  const configReady =
-    ninetyNineManagedHere ||
-    isIntegrationConfigReady(
-      storedSecret && !draft.secret ? { ...draft, secret: "stored" } : draft,
-    );
+  const configReady = isIntegrationConfigReady(
+    storedSecret && !draft.secret ? { ...draft, secret: "stored" } : draft,
+  );
   const secretRequired = integrationRequiresSealedSecret(draft.provider);
   const ready = Boolean(draft.displayName.trim()) && configReady;
   const canContinue =
@@ -2196,21 +2131,18 @@ function ConnectionWizard({
               }
             />
           </label>
-          {/* 99Food pelo app do MaWall: nada a digitar. */}
-          {!ninetyNineManagedHere && (
-            <label>
-              {t("integrations.center.wizard.externalRef")}
-              <input
-                value={draft.externalAccountRef}
-                onChange={(event) =>
-                  onDraft({ ...draft, externalAccountRef: event.target.value })
-                }
-                placeholder={t(
-                  "integrations.center.wizard.externalRefPlaceholder",
-                )}
-              />
-            </label>
-          )}
+          <label>
+            {t("integrations.center.wizard.externalRef")}
+            <input
+              value={draft.externalAccountRef}
+              onChange={(event) =>
+                onDraft({ ...draft, externalAccountRef: event.target.value })
+              }
+              placeholder={t(
+                "integrations.center.wizard.externalRefPlaceholder",
+              )}
+            />
+          </label>
           {draft.provider === "csv-br-pos" && (
             <label>
               {t("integrations.center.wizard.sourceRefLabel")}
@@ -2294,59 +2226,6 @@ function ConnectionWizard({
                     {t("integrations.center.wizard.ifoodCommissionInvalid")}
                   </small>
                 )}
-              </label>
-            </>
-          )}
-          {ninetyNineManagedHere && (
-            <p className="integration-merchant-nopause">
-              {t("integrations.center.wizard.ninetyNineFood.managed")}
-            </p>
-          )}
-          {ninetyNineManagedHere && ninetyNineFoodStore && (
-            <p className="integration-merchant-nopause">
-              {t("integrations.center.wizard.ninetyNineFood.store", {
-                name: ninetyNineFoodStore,
-              })}
-            </p>
-          )}
-          {draft.provider === "ninetynine-food" && !ninetyNineManagedHere && (
-            <>
-              <label>
-                {t("integrations.center.wizard.ninetyNineFood.appShopId")}
-                <input
-                  value={draft.merchantId}
-                  maxLength={255}
-                  onChange={(event) =>
-                    onDraft({ ...draft, merchantId: event.target.value })
-                  }
-                />
-                <small>
-                  {t("integrations.center.wizard.ninetyNineFood.appShopIdHint")}
-                </small>
-              </label>
-              <label>
-                {t("integrations.center.wizard.ninetyNineFood.appId")}
-                <input
-                  inputMode="numeric"
-                  value={draft.clientId}
-                  maxLength={32}
-                  onChange={(event) =>
-                    onDraft({ ...draft, clientId: event.target.value })
-                  }
-                />
-              </label>
-              <label>
-                {t("integrations.center.wizard.ninetyNineFood.appSecret")}
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  value={draft.secret}
-                  maxLength={65_536}
-                  onChange={(event) =>
-                    onDraft({ ...draft, secret: event.target.value })
-                  }
-                />
-                <small>{t("integrations.center.wizard.secretHint")}</small>
               </label>
             </>
           )}
@@ -3036,59 +2915,7 @@ export function ChannelMerchantPanel({
   onNotice: (message: string) => void;
   onError: (value: unknown) => void;
 }) {
-  const { t: plainT } = useTranslation();
-  // 99Food: os textos da loja saem com o nome dela; no iFood `t` e o proprio
-  // `plainT`. A 99Food nao tem pausa com hora para acabar.
-  const ninetyNineFood = connection.provider === "ninetynine-food";
-  const t = partnerTranslator(
-    plainT,
-    ninetyNineFood ? "NINETYNINE_FOOD" : null,
-  );
-  const [customerRequests, setCustomerRequests] = useState({
-    cancel: false,
-    refund: false,
-  });
-  const saveCustomerRequests = useMutation({
-    mutationFn: () =>
-      ninetyNineFoodApi.setCustomerRequests(
-        token,
-        connection.publicId,
-        customerRequests,
-      ),
-    onSuccess: () =>
-      onNotice(t("integrations.center.merchant.customerRequests.saved")),
-    onError,
-  });
-  const [menuTaskId, setMenuTaskId] = useState<string | null>(null);
-  const authorizationLink = useMutation({
-    mutationFn: () => ninetyNineFoodApi.authorizationUrl(token, connection.publicId),
-    onError,
-  });
-  const menuPreview = useQuery({
-    queryKey: ["integrations", connection.publicId, "99food-menu-preview"],
-    queryFn: () => ninetyNineFoodApi.menuPreview(token, connection.publicId),
-    enabled: ninetyNineFood,
-    staleTime: 30_000,
-  });
-  const uploadMenu = useMutation({
-    mutationFn: () => ninetyNineFoodApi.uploadMenu(token, connection.publicId),
-    onSuccess: (result) => {
-      onNotice(t("integrations.center.merchant.menuUpload.sent"));
-      setMenuTaskId(result.taskId);
-    },
-    onError,
-  });
-  const menuTask = useQuery({
-    queryKey: ["integrations", connection.publicId, "99food-menu-task", menuTaskId],
-    queryFn: () =>
-      ninetyNineFoodApi.menuTask(token, connection.publicId, menuTaskId as string),
-    enabled: ninetyNineFood && menuTaskId !== null,
-    // Ate a 99Food dizer publicado (1) ou recusado (2).
-    refetchInterval: (query) =>
-      query.state.data?.status === 1 || query.state.data?.status === 2
-        ? false
-        : 5_000,
-  });
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [pauseDraft, setPauseDraft] = useState<{
     minutes: number;
@@ -3304,10 +3131,7 @@ export function ChannelMerchantPanel({
                   id: created.id,
                   description: draft.reason.trim(),
                   start: new Date(startedAt).toISOString(),
-                  // 99Food: a loja fica fechada ate reabrir, sem hora para acabar.
-                  end: ninetyNineFood
-                    ? null
-                    : new Date(
+                  end: new Date(
                     startedAt + draft.minutes * 60_000,
                   ).toISOString(),
                 },
@@ -3531,8 +3355,6 @@ export function ChannelMerchantPanel({
       {/* Checklist Merchant do iFood, item 1: GET /merchants (lista) e GET
           /merchants/{id} (detalhe) demonstrados pela UI. Shapes da doc
           publica, ainda NAO confirmados por sonda: so o que veio aparece. */}
-      {/* 99Food: o cadastro e a lista de lojas sao do iFood. */}
-      {!ninetyNineFood && (
       <div
         className="integration-merchant-profile"
         aria-label={t("integrations.center.merchant.profile.aria")}
@@ -3861,7 +3683,6 @@ export function ChannelMerchantPanel({
           </button>
         </nav>
       </div>
-      )}
 
       {/* ------------------------------------------------------ status */}
       <div
@@ -3955,172 +3776,6 @@ export function ChannelMerchantPanel({
         )}
       </div>
 
-      {/* ----------------------- autorizacao da loja (99Food) */}
-      {ninetyNineFood && (
-        <div className="integration-merchant-pause">
-          <div className="integration-merchant-blockhead">
-            <strong>
-              {t("integrations.center.merchant.storeAuthorization.title")}
-            </strong>
-          </div>
-          <p className="integration-merchant-nopause">
-            {t("integrations.center.merchant.storeAuthorization.hint")}
-          </p>
-          {/* O codigo desta loja no MaWall (AppShopID). Se a autorizacao pelo
-              link nao ligar a loja, ele vincula pelo portal da 99Food. */}
-          {connection.config?.merchantId && (
-            <p className="integration-merchant-nopause">
-              {t("integrations.center.merchant.storeAuthorization.appShopId", {
-                id: connection.config.merchantId,
-              })}
-            </p>
-          )}
-          {authorizationLink.data?.url && (
-            <p>
-              <a
-                href={authorizationLink.data.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {t("integrations.center.merchant.storeAuthorization.open")}
-              </a>{" "}
-              <button
-                type="button"
-                className="cust-ghost"
-                onClick={() => {
-                  void navigator.clipboard
-                    ?.writeText(authorizationLink.data?.url ?? "")
-                    .then(() =>
-                      onNotice(
-                        t("integrations.center.merchant.storeAuthorization.copied"),
-                      ),
-                    );
-                }}
-              >
-                {t("integrations.center.merchant.storeAuthorization.copy")}
-              </button>
-            </p>
-          )}
-          <div className="integration-merchant-pause-actions">
-            <button
-              type="button"
-              className="cust-primary"
-              onClick={() => authorizationLink.mutate()}
-              disabled={authorizationLink.isPending}
-            >
-              {authorizationLink.isPending
-                ? t("integrations.center.merchant.storeAuthorization.generating")
-                : t("integrations.center.merchant.storeAuthorization.generate")}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------ cardapio (99Food) */}
-      {ninetyNineFood && (
-        <div className="integration-merchant-pause">
-          <div className="integration-merchant-blockhead">
-            <strong>{t("integrations.center.merchant.menuUpload.title")}</strong>
-          </div>
-          <p className="integration-merchant-nopause">
-            {t("integrations.center.merchant.menuUpload.hint")}
-          </p>
-          {menuPreview.data && (
-            <>
-              <p>
-                {t("integrations.center.merchant.menuUpload.preview", {
-                  items: menuPreview.data.items,
-                  categories: menuPreview.data.categories,
-                })}
-              </p>
-              {menuPreview.data.skipped.length > 0 && (
-                <>
-                  <p>
-                    {t("integrations.center.merchant.menuUpload.skipped", {
-                      count: menuPreview.data.skipped.length,
-                    })}
-                  </p>
-                  <ul className="integration-merchant-validations">
-                    {menuPreview.data.skipped.slice(0, 20).map((entry) => (
-                      <li key={entry.productId} className="is-off">
-                        <span>
-                          {entry.name} — {entry.reason}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </>
-          )}
-          {menuTask.data && (
-            <p role="status">
-              {t(
-                `integrations.center.merchant.menuUpload.status${menuTask.data.status ?? 0}`,
-                { message: menuTask.data.message ?? "" },
-              )}
-            </p>
-          )}
-          <div className="integration-merchant-pause-actions">
-            <button
-              type="button"
-              className="cust-primary"
-              onClick={() => uploadMenu.mutate()}
-              disabled={
-                uploadMenu.isPending ||
-                !menuPreview.data ||
-                menuPreview.data.items === 0
-              }
-            >
-              {uploadMenu.isPending
-                ? t("integrations.center.merchant.menuUpload.sending")
-                : t("integrations.center.merchant.menuUpload.send")}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* --------------------------- pedidos do cliente (99Food) */}
-      {ninetyNineFood && (
-        <div className="integration-merchant-pause">
-          <div className="integration-merchant-blockhead">
-            <strong>
-              {t("integrations.center.merchant.customerRequests.title")}
-            </strong>
-          </div>
-          <p className="integration-merchant-nopause">
-            {t("integrations.center.merchant.customerRequests.hint")}
-          </p>
-          {(["cancel", "refund"] as const).map((kind) => (
-            <label key={kind}>
-              <input
-                type="checkbox"
-                checked={customerRequests[kind]}
-                onChange={(event) =>
-                  setCustomerRequests({
-                    ...customerRequests,
-                    [kind]: event.target.checked,
-                  })
-                }
-              />{" "}
-              {t(`integrations.center.merchant.customerRequests.${kind}`)}
-            </label>
-          ))}
-          <div className="integration-merchant-pause-actions">
-            <button
-              type="button"
-              className="cust-primary"
-              onClick={() => saveCustomerRequests.mutate()}
-              disabled={saveCustomerRequests.isPending}
-            >
-              {saveCustomerRequests.isPending
-                ? t("integrations.center.merchant.customerRequests.saving")
-                : t("integrations.center.merchant.customerRequests.save")}
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* ------------------------------------------------------- pausa */}
       <div className="integration-merchant-pause">
         <div className="integration-merchant-blockhead">
@@ -4138,12 +3793,6 @@ export function ChannelMerchantPanel({
 
         {pauseDraft && (
           <div className="integration-merchant-pause-form">
-            {ninetyNineFood ? (
-              <p className="integration-merchant-nopause">
-                {t("integrations.center.merchant.pause.untilReopened")}
-              </p>
-            ) : (
-              <>
             <span>{t("integrations.center.merchant.pause.presetLabel")}</span>
             <div
               className="integration-merchant-presets"
@@ -4164,8 +3813,6 @@ export function ChannelMerchantPanel({
                 </button>
               ))}
             </div>
-              </>
-            )}
             <label htmlFor="integration-merchant-pause-reason">
               {t("integrations.center.merchant.pause.reasonLabel")}
               <input
@@ -4294,8 +3941,6 @@ export function ChannelMerchantPanel({
       </div>
 
       {/* ----------------------------------------------------- horarios */}
-      {/* 99Food: sem horario por esta API (fica no portal dela). */}
-      {!ninetyNineFood && (
       <div className="integration-merchant-hours">
         <div className="integration-merchant-blockhead">
           <Clock size={14} aria-hidden="true" />
@@ -4449,7 +4094,6 @@ export function ChannelMerchantPanel({
           </>
         ) : null}
       </div>
-      )}
 
       {/* ------------------------------------------------- aceite auto */}
       <div className="integration-merchant-autoaccept">

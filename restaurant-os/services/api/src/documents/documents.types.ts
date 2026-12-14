@@ -46,14 +46,6 @@ export interface TicketChannelInfo {
   provider: string;
   /** Numero curto do pedido no app do parceiro — o que o cliente ve. */
   displayId: string | null;
-  /**
-   * Numero LONGO do pedido no parceiro, quando ele exige que apareca junto do
-   * curto. A 99Food cobra os dois (`order_id` e `order_index`) "no sistema e
-   * no recibo" antes de liberar producao: o curto se repete todo dia em cada
-   * loja, e e pelo longo que o suporte dela acha o pedido. Ausente ou `null`
-   * para o iFood, cuja comanda nao muda.
-   */
-  partnerOrderId?: string | null;
   customerName: string | null;
   customerPhone: string | null;
   /** Localizador de 8 digitos que o ENTREGADOR digita no 0800 do parceiro. */
@@ -163,7 +155,7 @@ export interface TicketDocumentData {
   orderCode: string;
   attendant: string | null;
   /** Operational provenance; optional for older cached document envelopes. */
-  origin?: 'INTERNAL' | 'PUBLIC_LINK' | 'IFOOD' | 'NINETYNINE_FOOD';
+  origin?: 'INTERNAL' | 'PUBLIC_LINK' | 'IFOOD';
   channelType?: 'DINE_IN' | 'COUNTER' | 'TAKEAWAY' | 'DELIVERY';
   billCode?: string | null;
   customerName?: string | null;
@@ -225,13 +217,6 @@ export interface TicketChargeFull {
   discountCents: number;
   /** "cupom BEMVINDO10", "cupom iFood". */
   discountLabel: string | null;
-  /**
-   * Desconto do PAINEL com motivo (10/11/2026), ja em ASCII maiusculo
-   * ("CORTESIA"). Sai como `DESCONTO (CORTESIA)`; nulo = sem motivo.
-   */
-  discountReasonText?: string | null;
-  /** Quem aprovou ajustes deste pedido (gerente), ASCII maiusculo. */
-  approvedBy?: string[];
   totalCents: number;
   /** Ja pago na conta. */
   paidCents: number;
@@ -266,7 +251,7 @@ export interface OrderReceiptDocumentData {
   billCode: string | null;
   table: string | null;
   registeredBy: string | null;
-  origin: 'INTERNAL' | 'PUBLIC_LINK' | 'IFOOD' | 'NINETYNINE_FOOD';
+  origin: 'INTERNAL' | 'PUBLIC_LINK' | 'IFOOD';
   channelType: 'DINE_IN' | 'COUNTER' | 'TAKEAWAY' | 'DELIVERY';
   customerName: string | null;
   orderNotes: string | null;

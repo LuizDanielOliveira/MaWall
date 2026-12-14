@@ -1,5 +1,4 @@
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
-import { effectiveActorId } from '../auth/effective-actor';
 import {
   BillStatus,
   KitchenTicketStatus,
@@ -24,11 +23,6 @@ import {
   resolvePaymentIntent,
 } from '../public-store/payment-intent';
 import { SettingsService } from '../settings/settings.service';
-import {
-  readyClockColumns,
-  readyClockForNewTickets,
-  readyClockPrepMinutes,
-} from '../kitchen/ready-clock-context';
 
 import {
   brandMenuRefusal,
@@ -45,17 +39,6 @@ import {
   NO_ACTIVE_STATION_MESSAGE,
   saleAvailabilityBlocker,
 } from '../products/sale-availability';
-import { randomUUID } from 'node:crypto';
-import type { Approver } from '../auth/approval-grant.service';
-import {
-  checkBranchDiscountLimit,
-  discountApprovalRefusal,
-  planPanelDiscount,
-  planPanelSurcharge,
-  type DiscountLimitCheck,
-  type PanelDiscountInput,
-  type PanelSurchargeInput,
-} from './order-adjustments';
 
 export type DirectOrderInput = {
   channel: Exclude<OrderChannel, 'DINE_IN'>;
@@ -104,13 +87,6 @@ export type DirectOrderInput = {
    */
   alreadyPaid?: boolean;
   /**
-   * PRONTO PELO TEMPO (15/11/2026): a hora em que a comida precisa estar
-   * pronta, no pedido AGENDADO. A Loja online passa o `scheduledFor` do
-   * ticket. Ausente ou nulo = pedido para agora. O relogio da comanda conta da
-   * entrada na cozinha ate esta hora (`kitchen/ready-clock.ts`, regra 6).
-   */
-  scheduledDeadlineAt?: Date | null;
-  /**
    * COMO O CLIENTE VAI PAGAR o pedido feito no painel (balcao, retirada,
    * entrega). Intencao, nao pagamento: nada entra no caixa por causa dela. So
    * vale para pedido `INTERNAL`; o link e o iFood trazem a sua de outro lugar
@@ -118,25 +94,6 @@ export type DirectOrderInput = {
    * total desta transacao (na entrega, ja com a taxa).
    */
   paymentIntent?: PanelPaymentIntentInput;
-  /**
-   * AJUSTES DO PAINEL (10/11/2026, ver `order-adjustments.ts`): desconto com
-   * motivo sobre os ITENS e um acrescimo. Conferidos AQUI, dentro da
-   * transacao, contra o subtotal dos itens que o banco precificou. O desconto
-   * e autorizado (comprovante do gerente, ou a permissao de quem lanca) pelo
-   * chamador, DENTRO da mesma transacao: pedido que nao nasce devolve o
-   * comprovante.
-   */
-  panelAdjustments?: {
-    discount?: PanelDiscountInput | null;
-    surcharges?: PanelSurchargeInput[] | null;
-    authorizeDiscount?: (
-      tx: Prisma.TransactionClient,
-      discountCents: number,
-      orderId: string,
-      /** O limite da filial ja medido sobre os itens (`overLimit`). */
-      check: DiscountLimitCheck,
-    ) => Promise<Approver | null>;
-  };
   items: Array<{
     productId: string;
     quantity: number;
@@ -314,11 +271,6 @@ export class DirectOrderService {
       input.paymentIntent && origin === OrderOrigin.INTERNAL
         ? await this.settings.getBranchSettings(user)
         : null;
-    // As regras de desconto da filial valem aqui como no `PATCH .../discount`.
-    const discountSettings =
-      (input.panelAdjustments?.discount?.discountCents ?? 0) > 0
-        ? (intentSettings ?? (await this.settings.getBranchSettings(user)))
-        : null;
 
     const {
       streetSale,
@@ -339,66 +291,7 @@ export class DirectOrderService {
         return sum + unit * requested.quantity;
       }, 0);
       const extraFeeCents = Math.max(0, input.extraFeeCents ?? 0);
-      const panel = input.panelAdjustments;
-      const panelDiscount = panel?.discount
-        ? planPanelDiscount(subtotalCents, panel.discount)
-        : null;
-      const surcharge = planPanelSurcharge(panel?.surcharges);
-      const surchargeCents = surcharge?.cents ?? 0;
-      if (panelDiscount && (input.discountCents ?? 0) > 0) {
-        throw new BadRequestException('Pedido com dois descontos.');
-      }
-      // As regras da filial sobre os ITENS (`checkBranchDiscountLimit`, a
-      // mesma do `PATCH /bills/:id/discount`): acima do limite pede o gerente.
-      const discountCheck =
-        panelDiscount && discountSettings
-          ? checkBranchDiscountLimit(
-              discountSettings,
-              panelDiscount.cents,
-              subtotalCents,
-            )
-          : null;
-      const orderId = randomUUID();
-      let discountApprover: Approver | null = null;
-      if (panelDiscount && discountCheck) {
-        if (panel?.authorizeDiscount) {
-          discountApprover = await panel.authorizeDiscount(
-            tx,
-            panelDiscount.cents,
-            orderId,
-            discountCheck,
-          );
-        } else if (discountCheck.overLimit) {
-          // Chamador sem quem autorize: acima do limite nunca passa calado.
-          throw discountApprovalRefusal('OVER_BRANCH_LIMIT', discountCheck);
-        }
-      }
-      const discountCents =
-        Math.max(0, input.discountCents ?? 0) + (panelDiscount?.cents ?? 0);
-      // A trilha dos ajustes na criacao (revisao do #527): o pedido nasce com
-      // desconto ou acrescimo, e as colunas da conta podem mudar depois.
-      // Pela REDACAO da trilha (`AuditLogService.createWithin`): o motivo
-      // escrito vai na chave `note` (redigida) e quem aprovou vai so por id.
-      if (panelDiscount || surcharge) {
-        await this.audit.createWithin(tx, {
-          tenantId: user.tenantId,
-          branchId,
-          userId: effectiveActorId(user),
-          action: 'order.adjustments_applied',
-          entity: 'Order',
-          entityId: orderId,
-          metadata: {
-            discountCents: panelDiscount?.cents ?? 0,
-            discountReason: panelDiscount?.reason ?? null,
-            note: panelDiscount?.note ?? null,
-            approvedById: discountApprover?.id ?? null,
-            overLimit: discountCheck?.overLimit ?? false,
-            limitPercent: discountCheck?.limitPercent ?? null,
-            surchargeName: surcharge?.name ?? null,
-            surchargeCents,
-          },
-        });
-      }
+      const discountCents = Math.max(0, input.discountCents ?? 0);
       /*
        * A SOMA DAS LINHAS DA CONTA: comida mais taxa, sem o desconto.
        *
@@ -406,7 +299,7 @@ export class DirectOrderService {
        * `bill.create` abaixo para o porque. Ele sai do total, e o total e o que
        * o cliente paga.
        */
-      const billLinesCents = subtotalCents + extraFeeCents + surchargeCents;
+      const billLinesCents = subtotalCents + extraFeeCents;
       // Piso em zero: um cupom maior que a conta nao pode fazer o restaurante
       // dever dinheiro ao cliente. `CouponsService` ja limita o desconto ao
       // subtotal; este piso e a rede embaixo, para o dia em que outro chamador
@@ -444,7 +337,6 @@ export class DirectOrderService {
 
       const order = await tx.order.create({
         data: {
-          id: orderId,
           tenantId: user.tenantId,
           branchId,
           brandId: input.brandId ?? null,
@@ -458,13 +350,6 @@ export class DirectOrderService {
           fulfillmentNote: input.fulfillmentNote?.trim() || null,
           paymentIntent: paymentIntent?.paymentIntent ?? null,
           cashTenderedCents: paymentIntent?.cashTenderedCents ?? null,
-          discountCents,
-          discountReason: panelDiscount?.reason ?? null,
-          discountNote: panelDiscount?.note ?? null,
-          discountApprovedById: discountApprover?.id ?? null,
-          discountApprovedByName: discountApprover?.name ?? null,
-          surchargeName: surcharge?.name ?? null,
-          surchargeCents,
           subtotalCents,
           totalCents,
           status: hasProduction
@@ -561,30 +446,7 @@ export class DirectOrderService {
         }
       }
 
-      // O RELOGIO DO PRONTO, congelado na comanda que nasce (pronto pelo
-      // tempo): "deve estar pronta" e o prazo da loja contados da entrada na
-      // cozinha (`sentAt`, o mesmo `startedAt` das comandas). Trocar a faixa
-      // depois muda so as comandas novas.
-      const clocks = await readyClockForNewTickets(
-        tx,
-        { tenantId: user.tenantId, branchId },
-        order.id,
-        [...byStation].map(([kitchenStationId, orderItemIds]) => ({
-          kitchenStationId,
-          orderItemIds,
-        })),
-        sentAt,
-        { scheduledDeadlineAt: input.scheduledDeadlineAt ?? null },
-      );
-      const prepMinutesOfItem = new Map<string, number>();
       for (const [kitchenStationId, orderItemIds] of byStation) {
-        const clock = clocks.get(kitchenStationId) ?? null;
-        if (clock) {
-          const prepMinutes = readyClockPrepMinutes(clock, sentAt);
-          for (const orderItemId of orderItemIds) {
-            prepMinutesOfItem.set(orderItemId, prepMinutes);
-          }
-        }
         const ticket = await tx.kitchenTicket.create({
           data: {
             tenantId: user.tenantId,
@@ -593,7 +455,6 @@ export class DirectOrderService {
             kitchenStationId,
             status: KitchenTicketStatus.IN_PREPARATION,
             startedAt: sentAt,
-            ...readyClockColumns(clock),
           },
         });
         await tx.kitchenTicketItem.createMany({
@@ -654,11 +515,6 @@ export class DirectOrderService {
           subtotalCents: billLinesCents,
           serviceFeeCents: 0,
           discountCents,
-          discountReason: panelDiscount?.reason ?? null,
-          discountNote: panelDiscount?.note ?? null,
-          discountApprovedById: discountApprover?.id ?? null,
-          discountApprovedByName: discountApprover?.name ?? null,
-          discountOverLimit: discountCheck?.overLimit ?? false,
           totalCents,
         },
       });
@@ -690,22 +546,6 @@ export class DirectOrderService {
                   quantity: 1,
                   unitPriceCents: extraFeeCents,
                   totalCents: extraFeeCents,
-                },
-              ]
-            : []),
-          // O acrescimo e uma linha da conta como a taxa: entra no subtotal da
-          // conta (`billLinesCents`) e o desconto nunca o alcanca.
-          ...(surcharge
-            ? [
-                {
-                  tenantId: user.tenantId,
-                  branchId,
-                  billId: bill.id,
-                  orderItemId: null,
-                  nameSnapshot: surcharge.name,
-                  quantity: 1,
-                  unitPriceCents: surcharge.cents,
-                  totalCents: surcharge.cents,
                 },
               ]
             : []),
@@ -803,21 +643,13 @@ export class DirectOrderService {
             : OrderStatus.DELIVERED,
           itemsCount: lines.length,
           hasProductionItems: hasProduction,
-          items: lines.map((line) => {
-            // Item numa comanda com relogio: o prazo da projecao de prazos e
-            // o prazo da loja congelado na comanda (`OrderSentItem.readyClock`).
-            const prepMinutes = prepMinutesOfItem.get(line.orderItemId);
-            return {
-              orderItemId: line.orderItemId,
-              productId: line.productId,
-              status: line.kitchenStationId
-                ? OrderItemStatus.IN_PREPARATION
-                : OrderItemStatus.DELIVERED,
-              ...(prepMinutes !== undefined
-                ? { prepMinutes, readyClock: true as const }
-                : {}),
-            };
-          }),
+          items: lines.map((line) => ({
+            orderItemId: line.orderItemId,
+            productId: line.productId,
+            status: line.kitchenStationId
+              ? OrderItemStatus.IN_PREPARATION
+              : OrderItemStatus.DELIVERED,
+          })),
         }),
         metadata: this.json({ source: 'DirectOrderService.create' }),
         createdBy: user.sub,

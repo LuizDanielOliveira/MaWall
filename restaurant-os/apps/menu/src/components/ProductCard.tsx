@@ -7,15 +7,11 @@ import { money } from "../format";
 import {
   hueOf,
   initialsOf,
-  offerOf,
   priceFloorOf,
-  shownDescription,
   supportsQuickAdd,
-  type MenuItemOffer,
 } from "../state/menu-view";
 import { t } from "../strings";
 import { ta } from "../strings-app";
-import { tv } from "../strings-home";
 import {
   productCoverImage,
   productImageUrls,
@@ -56,7 +52,6 @@ export const ProductCard = memo(function ProductCard({
   featured = false,
   saved = false,
   onToggleSaved,
-  showNew = true,
 }: {
   item: MenuItem;
   currency: string;
@@ -75,11 +70,6 @@ export const ProductCard = memo(function ProductCard({
   featured?: boolean;
   saved?: boolean;
   onToggleSaved?: (id: string) => void;
-  /**
-   * O selo NOVO vale nesta tela? Falso quando metade ou mais do cardapio
-   * visivel e nova (`newBadgeAllowed`): selo em tudo nao aponta nada.
-   */
-  showNew?: boolean;
 }) {
   const cardRef = useRef<HTMLElement | null>(null);
   const instanceId = useId();
@@ -99,18 +89,7 @@ export const ProductCard = memo(function ProductCard({
    * site quebrou. A explicação nasce onde o dedo tocou.
    */
   const [explained, setExplained] = useState(false);
-  /*
-   * O PRECO DE ANTES E O "MAIS PEDIDO" (Loja publica 2.0, 17/11/2026).
-   * `compareAtCents` (ou a reserva "De R$ X" da descricao) vira o preco
-   * riscado + "Economize"; a frase sai da descricao exibida. "Mais pedido" e
-   * venda real da semana (`popular`, do servidor) ou a colecao de mais pedidos.
-   */
-  const offer = offerOf(item, floor.cents);
-  const description = shownDescription(item.description);
-  const fresh = item.isNew === true && showNew;
-  const hot = (item as MenuItemOffer).popular === true || (featured && !item.tags?.length);
-  const labels = [...(offer && offer.percent > 0 ? [tv.off(offer.percent)] : []), ...(item.tags ?? []), ...(fresh ? [ta.home.new] : hot ? [ta.home.popular] : [])];
-  const tags = labels.length ? <span className="shop-card__tags">{[...new Set(labels)].map((tag) => <span key={tag} className={tag === ta.home.popular ? "is-hot" : undefined}>{tag === ta.home.popular ? <Icon name="spark" /> : null}{tag}</span>)}</span> : null;
+  const tags = item.tags?.length || item.isNew || featured ? <span className="shop-card__tags">{(item.tags ?? []).map((tag) => <span key={tag}>{tag}</span>)}{item.isNew ? <span>{ta.home.new}</span> : featured && !item.tags?.length ? <span>{ta.home.popular}</span> : null}</span> : null;
 
   return (
     <article
@@ -155,8 +134,8 @@ export const ProductCard = memo(function ProductCard({
               <> <span className="shop-card__name-detail">{name.detail}</span></>
             ) : null}
           </span>
-          {description ? (
-            <span className="shop-card__desc">{description}</span>
+          {item.description ? (
+            <span className="shop-card__desc">{item.description}</span>
           ) : null}
           <span className="shop-card__price">
             {/*
@@ -178,12 +157,6 @@ export const ProductCard = memo(function ProductCard({
             <span className="shop-card__amount">
               <PriceValue value={money(floor.cents, { currency, locale })} />
             </span>
-            {offer ? (
-              <>
-                <s className="shop-card__was"><span className="shop-sr">{tv.was} </span>{money(offer.wasCents, { currency, locale })}</s>
-                <span className="shop-card__economy">{tv.save(money(offer.saveCents, { currency, locale }))}</span>
-              </>
-            ) : null}
             {/*
               SEM O SELO DE TEMPO NO CARTAO (09/11/2026, pedido do dono). O
               "~65 min" ocupava uma linha a mais em todo cartao e repetia, pior,

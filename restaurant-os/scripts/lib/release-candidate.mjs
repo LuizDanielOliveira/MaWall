@@ -1057,36 +1057,6 @@ export const REVIEWED_BETA_MIGRATION_EXCEPTIONS = Object.freeze([
     rationale:
       "UPDATE desliga publicScheduleEnabled em toda filial junto com o default false (decisao do dono de 02/10/2026), sem tocar a janela de cada filial; PG16 local prova as filiais desligadas, janela intacta e reexecucao com 0 linhas; o estado anterior nao e restauravel, so religavel por escolha",
   },
-  // PRONTO PELO TEMPO (15/11/2026): os dois blocos DO das migrations da
-  // filial (20261115120000) e da comanda (20261115120100). Cada bloco so
-  // repete UM ALTER TABLE aditivo ate pegar a trava (lock_timeout de 2 s, 20
-  // tentativas, captura so lock_not_available) e no fim levanta excecao, que
-  // desfaz a transacao implicita inteira. Prova: PostgreSQL 16.14 local
-  // (Docker), ensaio K9 de 15/11 sobre o historico ate 20261113120000
-  // aplicado pelo `prisma migrate deploy` instalado, roteiro em
-  // docs/runbook-migracao-pronto-pelo-tempo.md (secao 6). Cada excecao prende
-  // o arquivo inteiro (`migrationSha256`): mudar coluna, CHECK, lock_timeout,
-  // numero de tentativas ou o RAISE volta a bloquear.
-  {
-    path: "services/api/prisma/migrations/20261115120000_pronto_pelo_tempo_filial/migration.sql",
-    rule: "do-block",
-    statementSha256:
-      "2583adab7713c5a91fce76d6ef86782d053c7ab77eac8a6f4b1069e4815cb1dd",
-    migrationSha256:
-      "72a5387c15b1250ee6ddbb20a79c072d62f0a6d12869b1025f692efef48f2669",
-    rationale:
-      "Bloco so repete o ALTER aditivo de BranchSettings (tres colunas com padrao e duas CHECK do vocabulario) em ate 20 tentativas de 2 s, capturando so lock_not_available, e levanta excecao no fim; PG16 local prova banco novo com as 359 migrations, trava de 70 s falhando em 62 s com P0001 sem coluna ready nenhuma, resolve --rolled-back e novo deploy aplicando",
-  },
-  {
-    path: "services/api/prisma/migrations/20261115120100_pronto_pelo_tempo_comanda/migration.sql",
-    rule: "do-block",
-    statementSha256:
-      "450dd3fab2359cb5c60d612f17ac446770041c4c23609d3eccf7063dfab9928a",
-    migrationSha256:
-      "446fef402e2bc43974a587b066a311d97596da4a26fc7e3eb188e66c87c6ed23",
-    rationale:
-      "Bloco so repete o ALTER aditivo de KitchenTicket (seis colunas nulas sem padrao e a CHECK NOT VALID) em ate 20 tentativas de 2 s, capturando so lock_not_available, e levanta excecao no fim; PG16 local prova trava de 5 s vencida pela repeticao (6 s), trava de 70 s falhando em 62 s com P0001 sem coluna ready em KitchenTicket, resolve --rolled-back e novo deploy aplicando",
-  },
 ]);
 
 export const RELEASE_SERVICES = RAILWAY_RELEASE_SERVICES;

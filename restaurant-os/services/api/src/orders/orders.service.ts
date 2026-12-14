@@ -37,25 +37,11 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { billRealtimeRef, orderRealtimeRef } from '../realtime/realtime-refs';
 import {
   KITCHEN_STATION_OMIT,
-  KITCHEN_TICKET_READ_OMIT,
   ORDER_ITEM_OMIT,
   ORDER_LIST_PRODUCT_OMIT,
   ORDER_LIST_TABLE_OMIT,
   ORDER_PRODUCT_OMIT,
 } from './order-read-omit';
-import {
-  MENU_ORDER_MODIFIERS,
-  MENU_ORDER_PRODUCT_INCLUDE,
-  orderDetailInMenuOrder,
-  orderItemsInMenuOrder,
-  orderItemsInMenuOrderKeepingModifier,
-  resolvedModifiersInMenuOrder,
-} from './order-item-modifiers-menu-order';
-import {
-  sortModifiersByMenu,
-  type MenuGroupPosition,
-  type MenuOrderedModifier,
-} from './modifier-menu-order';
 import { SettingsService } from '../settings/settings.service';
 import {
   type DefaultStation,
@@ -74,24 +60,10 @@ import {
   type ChannelCancellationState,
 } from '../integrations/channel-cancellation-state';
 import {
-  loadLatestReadyNotices,
-  readyNoticeTargetKey,
-  wantsReadyNotice,
-  type ChannelReadyNotice,
-} from '../integrations/channel-ready-notice-state';
-import {
   DomainEventsService,
   NOOP_DOMAIN_EVENTS,
 } from '../domain-events/domain-events.service';
 import { assertBillTotalCoversPaid } from '../bills/bill-financial-floor';
-import {
-  billNeedsHouseServicePercent,
-  billServiceFeeCents,
-} from '../bills/bill-service-fee';
-import {
-  assertDiscountWithinItems,
-  billItemsCents,
-} from '../bills/bill-discount-floor';
 import { DELIVERY_WITHOUT_DOOR_CODE } from '../delivery/delivery-door-code';
 import { AddOrderItemDto } from './dto/add-order-item.dto';
 import { CancelOrderDto } from './dto/cancel-order.dto';
@@ -102,28 +74,9 @@ import {
   OrderSortMode,
   type OrderSummaryQueryDto,
 } from './dto/order-query.dto';
-import {
-  loadCancellationProblemTargets,
-  orderQueueViewWhere,
-  type OrderQueueView,
-} from './order-queue-view';
-import {
-  loadListConsumerCancellations,
-  loadPendingConsumerCancellationOrderIds,
-  type OrderListConsumerCancellation,
-} from './order-list-consumer-cancellation';
-import {
-  loadOrderLinkPayments,
-  type OrderLinkPayment,
-} from './order-link-payment';
 import { SendOrderDto } from './dto/send-order.dto';
 import { UpdateOrderItemDto } from './dto/update-order-item.dto';
 import { resolveModifiers } from './modifier-selection';
-import {
-  channelOriginLabel,
-  isChannelOrderOrigin,
-  orderOriginWhere,
-} from './channel-origin';
 
 type OrderReadFilters = {
   status?: OrderStatus;
@@ -227,21 +180,8 @@ type ChannelLinkProjection = {
   /** Relogio do PARCEIRO (A-06): o SLA de aceite do cartao conta daqui. */
   partnerCreatedAt: Date | null;
   externalStatus: string;
-  /**
-   * Quem leva a entrega: 'MERCHANT' (frota propria), 'IFOOD' ou '99FOOD'
-   * (entregador do parceiro, `isPartnerDelivery`). O cartao decide por ele o
-   * fluxo depois do pronto (Despachar ou "o entregador coleta"); ate 15/11 a
-   * lista nao o trazia e a tela lia sempre `undefined`.
-   */
-  deliveredBy: string | null;
   connectionId: string;
   externalId: string;
-  /**
-   * O aviso de pronto ao parceiro (`channel-ready-notice-state.ts`), anotado
-   * por `withReadyNotice` em toda linha com vinculo: nulo antes do pronto e
-   * quando o diario nao tem linha `READY_TO_PICKUP`.
-   */
-  readyNotice?: ChannelReadyNotice | null;
 };
 
 type ChannelLinkView = Omit<
@@ -257,54 +197,9 @@ const CHANNEL_LINK_SELECT = {
   preparationStartAt: true,
   partnerCreatedAt: true,
   externalStatus: true,
-  deliveredBy: true,
   connectionId: true,
   externalId: true,
 } as const;
-
-/*
- * A comanda de TOPO da lista e do detalhe (pronto pelo tempo, 15/11/2026): o
- * mesmo recorte de `KITCHEN_TICKET_READ_OMIT`, MENOS `readyById`, que
- * `withReadyByNames` le para achar o nome de quem deu o pronto e tira da
- * resposta antes de devolver. O tipo amarra as chaves: um campo novo no
- * recorte comum que nao entrar aqui nao compila.
- */
-const KITCHEN_TICKET_AUTHOR_READ_OMIT: Omit<
-  typeof KITCHEN_TICKET_READ_OMIT,
-  'readyById'
-> = {
-  readySnoozedAt: true,
-  readySnoozedFromAt: true,
-};
-
-/** So a comanda que ja saiu da praca tem autor do pronto para mostrar. */
-const READY_AUTHOR_TICKET_STATUSES: ReadonlySet<KitchenTicketStatus> =
-  new Set<KitchenTicketStatus>([
-    KitchenTicketStatus.READY,
-    KitchenTicketStatus.DELIVERED,
-  ]);
-
-/** O minimo que `withReadyByNames` le de cada comanda. */
-type ReadyAuthorTicket = {
-  status: KitchenTicketStatus;
-  readyById: string | null;
-};
-
-/**
- * A comanda como a tela a recebe: sem `readyById`, com `readyByName` (nulo
- * na comanda viva, e no autor que nao e mais da conta, como o suporte na
- * impersonacao).
- */
-type WithReadyByNames<T extends { kitchenTickets: ReadyAuthorTicket[] }> = Omit<
-  T,
-  'kitchenTickets'
-> & {
-  kitchenTickets: Array<
-    Omit<T['kitchenTickets'][number], 'readyById'> & {
-      readyByName: string | null;
-    }
-  >;
-};
 
 /**
  * UM PEDIDO INTEIRO, JA ENVIADO, PARA UMA MESA ABERTA (Loja App v5, D5).
@@ -494,7 +389,7 @@ export class OrdersService {
       tenantId: user.tenantId,
       branchId,
       ...statusFilter,
-      ...orderOriginWhere(query),
+      ...(query.origin ? { origin: query.origin } : {}),
       ...(query.brandId
         ? { brandId: query.brandId === 'none' ? null : query.brandId }
         : {}),
@@ -592,18 +487,6 @@ export class OrdersService {
           }
         : {}),
     };
-    // O recorte da fila (S1) entra por ultimo, ao lado da busca: sem `view`
-    // o `where` e o mesmo objeto de sempre.
-    if (query.view) {
-      where.AND = [
-        ...(Array.isArray(where.AND)
-          ? where.AND
-          : where.AND
-            ? [where.AND]
-            : []),
-        await this.queueViewWhere(user, branchId, query.view, query.from, now),
-      ];
-    }
 
     const orderBy: Prisma.OrderOrderByWithRelationInput[] =
       query.sort === OrderSortMode.OLDEST
@@ -616,7 +499,7 @@ export class OrdersService {
               ? [{ status: 'asc' }, { createdAt: 'desc' }]
               : [{ createdAt: 'desc' }];
 
-    const [found, total] = await this.prisma.$transaction([
+    const [rows, total] = await this.prisma.$transaction([
       this.prisma.order.findMany({
         where,
         orderBy,
@@ -626,35 +509,13 @@ export class OrdersService {
       }),
       this.prisma.order.count({ where }),
     ]);
-    // As opcoes na ordem do cardapio, sem os campos de apoio
-    // (`order-item-modifiers-menu-order.ts`).
-    const rows = found.map((order) => orderItemsInMenuOrder(order));
-    // O aviso de pronto le os ids do vinculo: entra ANTES de
-    // `withChannelCancellation`, que os tira da resposta.
-    const noticed = await this.withReadyNotice(
-      user,
-      branchId,
-      await this.withReadyByNames(user, rows),
-    );
-    const data = await this.withLinkPayment(
-      user,
-      branchId,
-      await this.withConsumerCancellation(
-        user,
-        branchId,
-        await this.withChannelCancellation(user, branchId, noticed),
-      ),
-    );
+    const data = await this.withChannelCancellation(user, branchId, rows);
 
     return {
       data,
       total,
       page,
       limit,
-      // A hora do SERVIDOR na resposta (pronto pelo tempo): a Tela de Tudo
-      // conta o "deve estar pronta" de cada comanda contra este relogio, e
-      // nao contra o do aparelho, que pode estar minutos fora.
-      serverNow: new Date().toISOString(),
     };
   }
 
@@ -730,18 +591,9 @@ export class OrdersService {
           'Paginacao por cursor de pedidos suporta apenas a ordem recent.',
       });
     }
-    // O cursor nao conhece o recorte da fila (a chave do cursor nao o guarda):
-    // recusar e mais honesto que devolver a lista inteira como se fosse ele.
-    if (query.view) {
-      throw new BadRequestException({
-        code: 'ORDER_CURSOR_VIEW_UNSUPPORTED',
-        message:
-          'Paginacao por cursor de pedidos nao suporta o recorte view; use a paginacao por pagina.',
-      });
-    }
     const branchId = this.getBranchId(user);
     const where = this.orderCursorWhere(user, branchId, query, request.asOf);
-    const found = await this.prisma.order.findMany({
+    const rows = await this.prisma.order.findMany({
       where: {
         tenantId: user.tenantId,
         branchId,
@@ -754,189 +606,7 @@ export class OrdersService {
       take: request.limit + 1,
       include: this.orderListInclude(),
     });
-    const rows = found.map((order) => orderItemsInMenuOrder(order));
-    // As mesmas anotacoes da pagina, na mesma ordem (ver `findAll`).
-    const noticed = await this.withReadyNotice(
-      user,
-      branchId,
-      await this.withReadyByNames(user, rows),
-    );
-    return this.withLinkPayment(
-      user,
-      branchId,
-      await this.withConsumerCancellation(
-        user,
-        branchId,
-        await this.withChannelCancellation(user, branchId, noticed),
-      ),
-    );
-  }
-
-  /**
-   * Anota em `channelLink.readyNotice` o aviso de pronto ao parceiro (ver
-   * `channel-ready-notice-state.ts`): UMA consulta ao diario para a pagina
-   * inteira, e nenhuma quando nao ha pedido PRONTO (ou entregue) com vinculo.
-   * Toda linha com vinculo ganha o campo (nulo antes do pronto); pedido sem
-   * vinculo segue como veio.
-   *
-   * Roda ANTES de `withChannelCancellation`: e ele quem tira os ids internos
-   * do vinculo, e o diario so e achado por eles.
-   */
-  private async withReadyNotice<
-    T extends {
-      status: OrderStatus;
-      channelLink: ChannelLinkProjection | null;
-    },
-  >(user: JwtPayload, branchId: string, rows: T[]): Promise<T[]> {
-    const targets = rows.flatMap((row) =>
-      row.channelLink && wantsReadyNotice(row)
-        ? [
-            {
-              connectionId: row.channelLink.connectionId,
-              externalId: row.channelLink.externalId,
-            },
-          ]
-        : [],
-    );
-    const notices = await loadLatestReadyNotices(
-      this.prisma,
-      { tenantId: user.tenantId, branchId },
-      targets,
-    );
-    return rows.map((row) => {
-      const link = row.channelLink;
-      if (!link) return row;
-      const readyNotice = wantsReadyNotice(row)
-        ? (notices.get(readyNoticeTargetKey(link)) ?? null)
-        : null;
-      return { ...row, channelLink: { ...link, readyNotice } };
-    });
-  }
-
-  /**
-   * Troca o `readyById` de cada comanda pelo NOME de quem deu o pronto
-   * (`readyByName`): UMA consulta a `User` para a pagina inteira, escopada
-   * pela conta, e nenhuma quando nenhuma comanda pronta (ou entregue) tem
-   * autor. O id nunca sai na resposta.
-   *
-   * O nome e lido na hora, e nao copiado na comanda: a anonimizacao do
-   * funcionario (`data-retention`) continua valendo para o historico. Autor
-   * que nao e da conta (o suporte na impersonacao grava o proprio id, que e
-   * o ator efetivo) sai com o nome nulo.
-   */
-  private async withReadyByNames<
-    T extends { kitchenTickets: ReadyAuthorTicket[] },
-  >(user: JwtPayload, rows: T[]): Promise<Array<WithReadyByNames<T>>> {
-    const authorIds = new Set<string>();
-    for (const row of rows) {
-      // Fakes de teste sem comandas passam como vieram (o cuidado de
-      // `mapEach` em `order-item-modifiers-menu-order.ts`).
-      const tickets: ReadyAuthorTicket[] | undefined = row.kitchenTickets;
-      if (!tickets) continue;
-      for (const ticket of tickets) {
-        if (ticket.readyById && READY_AUTHOR_TICKET_STATUSES.has(ticket.status))
-          authorIds.add(ticket.readyById);
-      }
-    }
-    const nameById = new Map<string, string>();
-    if (authorIds.size > 0) {
-      const authors = await this.prisma.user.findMany({
-        where: { id: { in: [...authorIds] }, tenantId: user.tenantId },
-        select: { id: true, name: true },
-      });
-      for (const author of authors) nameById.set(author.id, author.name);
-    }
-    return rows.map((row) => {
-      const tickets: ReadyAuthorTicket[] | undefined = row.kitchenTickets;
-      if (!tickets) return row as unknown as WithReadyByNames<T>;
-      return {
-        ...row,
-        // A copia rasa leva TODOS os campos da comanda (praca, itens, relogio);
-        // o tipo de saida e o de `WithReadyByNames`.
-        kitchenTickets: tickets.map((ticket) => {
-          const { readyById, ...visible } = ticket;
-          return {
-            ...visible,
-            readyByName:
-              readyById && READY_AUTHOR_TICKET_STATUSES.has(ticket.status)
-                ? (nameById.get(readyById) ?? null)
-                : null,
-          };
-        }),
-      } as unknown as WithReadyByNames<T>;
-    });
-  }
-
-  /**
-   * Anota `linkPayment` em TODA linha: a forma de pagamento que o cliente
-   * escolheu no cardapio digital, o "paga com" do dinheiro e se a cobranca
-   * online foi paga (ver `order-link-payment.ts`). `null` no pedido que nao e
-   * do link, no pedido do link na mesa e no pedido sem ticket ligado. No
-   * maximo duas consultas para a pagina inteira, nenhuma sem pedido do link.
-   * So LE: nada e copiado para o pedido.
-   */
-  private async withLinkPayment<
-    T extends {
-      id: string;
-      origin?: OrderOrigin | null;
-      channel?: OrderChannel | null;
-      bill?: { id: string } | null;
-    },
-  >(
-    user: JwtPayload,
-    branchId: string,
-    rows: T[],
-  ): Promise<Array<T & { linkPayment: OrderLinkPayment | null }>> {
-    const byOrderId = await loadOrderLinkPayments(
-      this.prisma,
-      { tenantId: user.tenantId, branchId },
-      rows,
-    );
-    return rows.map((row) => ({
-      ...row,
-      linkPayment: byOrderId.get(row.id) ?? null,
-    }));
-  }
-
-  /**
-   * Anota em `channelLink.consumerCancellation` o cancelamento pedido pelo
-   * CLIENTE (ver `order-list-consumer-cancellation.ts`): no maximo duas
-   * consultas para a pagina inteira, nenhuma quando nao ha pedido de canal.
-   * So a LISTA anota; pedido sem vinculo segue como veio.
-   */
-  private async withConsumerCancellation<
-    T extends { id: string; channelLink: ChannelLinkView | null },
-  >(
-    user: JwtPayload,
-    branchId: string,
-    rows: T[],
-  ): Promise<
-    Array<
-      Omit<T, 'channelLink'> & {
-        channelLink:
-          | (ChannelLinkView & {
-              consumerCancellation: OrderListConsumerCancellation | null;
-            })
-          | null;
-      }
-    >
-  > {
-    const byOrderId = await loadListConsumerCancellations(
-      this.prisma,
-      { tenantId: user.tenantId, branchId },
-      rows.flatMap((row) => (row.channelLink ? [row.id] : [])),
-    );
-    return rows.map((row) =>
-      row.channelLink
-        ? {
-            ...row,
-            channelLink: {
-              ...row.channelLink,
-              consumerCancellation: byOrderId.get(row.id) ?? null,
-            },
-          }
-        : (row as T & { channelLink: null }),
-    );
+    return this.withChannelCancellation(user, branchId, rows);
   }
 
   /**
@@ -1150,26 +820,13 @@ export class OrdersService {
       { ...query, lateOnly: true },
       asOf,
     );
-    // O recorte da fila (S1) vale para TODAS as contagens do resumo, inclusive
-    // `lateCount`. Sem `view`, a lista fica vazia e o `AND` e o de sempre.
-    const viewWhere: Prisma.OrderWhereInput[] = query.view
-      ? [
-          await this.queueViewWhere(
-            user,
-            branchId,
-            query.view,
-            query.from,
-            asOf,
-          ),
-        ]
-      : [];
     const [groups, lateCount] = await Promise.all([
       this.prisma.order.groupBy({
         by: ['status', 'origin'],
         where: {
           tenantId: user.tenantId,
           branchId,
-          AND: [where, ...viewWhere, { createdAt: { lte: asOf } }],
+          AND: [where, { createdAt: { lte: asOf } }],
         },
         _count: { _all: true },
       }),
@@ -1177,7 +834,7 @@ export class OrdersService {
         where: {
           tenantId: user.tenantId,
           branchId,
-          AND: [lateWhere, ...viewWhere, { createdAt: { lte: asOf } }],
+          AND: [lateWhere, { createdAt: { lte: asOf } }],
         },
       }),
     ]);
@@ -1189,7 +846,6 @@ export class OrdersService {
       INTERNAL: 0,
       PUBLIC_LINK: 0,
       IFOOD: 0,
-      NINETYNINE_FOOD: 0,
     };
     const activeStatuses = new Set<OrderStatus>([
       OrderStatus.DRAFT,
@@ -1231,7 +887,7 @@ export class OrdersService {
 
     await this.ensureSessionOpen(user.tenantId, branchId, tableSessionId);
 
-    const orders = await this.prisma.order.findMany({
+    return this.prisma.order.findMany({
       where: {
         tenantId: user.tenantId,
         branchId,
@@ -1244,11 +900,7 @@ export class OrdersService {
         items: {
           omit: ORDER_ITEM_OMIT,
           include: {
-            // Os passos so para ordenar as opcoes; saem da resposta.
-            product: {
-              omit: ORDER_PRODUCT_OMIT,
-              include: MENU_ORDER_PRODUCT_INCLUDE,
-            },
+            product: { omit: ORDER_PRODUCT_OMIT },
             modifiers: {
               include: {
                 modifier: true,
@@ -1257,7 +909,6 @@ export class OrdersService {
             kitchenTicketItems: {
               include: {
                 kitchenTicket: {
-                  omit: KITCHEN_TICKET_READ_OMIT,
                   include: {
                     kitchenStation: { omit: KITCHEN_STATION_OMIT },
                   },
@@ -1266,10 +917,7 @@ export class OrdersService {
             },
           },
         },
-        // A mesa le o relogio da comanda (nulo: a mesa nasce fora dele, D6)
-        // e nunca o autor nem a memoria do +5 (`order-read-omit.ts`).
         kitchenTickets: {
-          omit: KITCHEN_TICKET_READ_OMIT,
           include: {
             kitchenStation: { omit: KITCHEN_STATION_OMIT },
             items: true,
@@ -1277,8 +925,6 @@ export class OrdersService {
         },
       },
     });
-    // As opcoes na ordem do cardapio; o `modifier` inteiro ja era contrato.
-    return orders.map((order) => orderItemsInMenuOrderKeepingModifier(order));
   }
 
   async findOne(user: JwtPayload, id: string) {
@@ -1330,11 +976,7 @@ export class OrdersService {
         items: {
           omit: ORDER_ITEM_OMIT,
           include: {
-            // Os passos so para ordenar as opcoes; saem da resposta.
-            product: {
-              omit: ORDER_PRODUCT_OMIT,
-              include: MENU_ORDER_PRODUCT_INCLUDE,
-            },
+            product: { omit: ORDER_PRODUCT_OMIT },
             modifiers: {
               include: {
                 modifier: true,
@@ -1343,7 +985,6 @@ export class OrdersService {
             kitchenTicketItems: {
               include: {
                 kitchenTicket: {
-                  omit: KITCHEN_TICKET_READ_OMIT,
                   include: {
                     kitchenStation: { omit: KITCHEN_STATION_OMIT },
                   },
@@ -1352,10 +993,7 @@ export class OrdersService {
             },
           },
         },
-        // O relogio da comanda vai a tela; o autor do pronto sai como nome
-        // (`withReadyByNames`), e a memoria do +5 fica so no servidor.
         kitchenTickets: {
-          omit: KITCHEN_TICKET_AUTHOR_READ_OMIT,
           include: {
             kitchenStation: { omit: KITCHEN_STATION_OMIT },
             items: {
@@ -1363,11 +1001,8 @@ export class OrdersService {
                 orderItem: {
                   omit: ORDER_ITEM_OMIT,
                   include: {
-                    product: {
-                      omit: ORDER_PRODUCT_OMIT,
-                      include: MENU_ORDER_PRODUCT_INCLUDE,
-                    },
-                    modifiers: MENU_ORDER_MODIFIERS,
+                    product: { omit: ORDER_PRODUCT_OMIT },
+                    modifiers: true,
                   },
                 },
               },
@@ -1381,22 +1016,9 @@ export class OrdersService {
       throw new NotFoundException('Pedido não encontrado');
     }
 
-    // As opcoes na ordem do cardapio (`order-item-modifiers-menu-order.ts`):
-    // nos itens o `modifier` inteiro ja era contrato e fica; nas comandas a
-    // posicao foi lida so para ordenar e sai.
-    const ordered = orderDetailInMenuOrder(order);
-    // O nome de quem deu o pronto e o aviso ao parceiro, como na lista; o
-    // aviso le os ids do vinculo, entao vem antes do cancelamento de canal.
-    const noticed = await this.withReadyNotice(
-      user,
-      branchId,
-      await this.withReadyByNames(user, [ordered]),
-    );
-    const [annotated] = await this.withLinkPayment(
-      user,
-      branchId,
-      await this.withChannelCancellation(user, branchId, noticed),
-    );
+    const [annotated] = await this.withChannelCancellation(user, branchId, [
+      order,
+    ]);
     return reverterEventosDaSessao(annotated);
   }
 
@@ -1759,12 +1381,7 @@ export class OrdersService {
       return {
         product,
         requested,
-        // Na ordem do cardapio, e nao na da requisicao (a Comanda viva manda
-        // as escolhas ordenadas por id): e a ordem do rotulo da conta.
-        modifiers: resolvedModifiersInMenuOrder(
-          resolution.modifiers,
-          product.modifierGroups,
-        ),
+        modifiers: resolution.modifiers,
         unitPriceCents,
         stationId: itemStationId(product, defaultStation),
       };
@@ -1936,11 +1553,6 @@ export class OrdersService {
       }
 
       for (const [kitchenStationId, orderItemIds] of byStation) {
-        // D6 (pronto pelo tempo, 15/11/2026): a comanda da MESA nasce FORA do
-        // relogio, sem `readyDueAt`/`readyDeadlineAt`, de proposito. Mesa nao
-        // tem prazo de loja nem parceiro esperando o pronto: o salao segue o
-        // anel do KDS e o "Pedido atrasado apos" da filial, como antes
-        // (`kitchen/ready-clock.ts`, regra 1 de `planReadyClock`).
         const ticket = await tx.kitchenTicket.create({
           data: {
             tenantId: user.tenantId,
@@ -2883,10 +2495,8 @@ export class OrdersService {
               status: OrderItemStatus.DRAFT,
             },
             include: {
-              // Os passos e as posicoes das opcoes: o rotulo da linha da
-              // conta sai na ordem do cardapio (`createBillItemFromOrderItem`).
-              product: { include: MENU_ORDER_PRODUCT_INCLUDE },
-              modifiers: MENU_ORDER_MODIFIERS,
+              product: true,
+              modifiers: true,
               kitchenStation: { select: { isActive: true } },
             },
           },
@@ -2970,11 +2580,6 @@ export class OrdersService {
       for (const [stationId, stationItems] of groupedByStation.entries()) {
         // Auto-inicia o preparo no envio: o ticket já nasce IN_PREPARATION com
         // startedAt, para o timer (tempo de preparo do cardápio) começar a contar.
-        //
-        // D6 (pronto pelo tempo, 15/11/2026): e so isso. A comanda da MESA
-        // nasce FORA do relogio do pronto, sem `readyDueAt`/`readyDeadlineAt`,
-        // de proposito: mesa nao tem prazo de loja nem parceiro esperando (ver
-        // `createSentForSession` e `kitchen/ready-clock.ts`, regra 1).
         const ticket = await tx.kitchenTicket.create({
           data: {
             tenantId: user.tenantId,
@@ -3489,12 +3094,11 @@ export class OrdersService {
       }
       // O vinculo exige cancelamento pelo parceiro. O CAN tem seu proprio
       // caminho transacional; esta operacao nao pode cancela-lo so localmente.
-      if (isChannelOrderOrigin(order.origin) && order.channelLink) {
-        const partner = channelOriginLabel(order.origin);
+      if (order.origin === OrderOrigin.IFOOD && order.channelLink) {
         throw new ConflictException({
           code: 'CHANNEL_ORDER_USE_PARTNER_CANCELLATION',
           message:
-            `Pedido do ${partner}: cancele pelo ${partner}, com um motivo do catálogo do ` +
+            'Pedido do iFood: cancele pelo iFood, com um motivo do catálogo do ' +
             'parceiro, para o cancelamento chegar ao cliente.',
         });
       }
@@ -3780,13 +3384,11 @@ export class OrdersService {
           await tx.billItem.deleteMany({
             where: { billId: sessionBillId, orderItemId: { in: itemIds } },
           });
-          // Cancelar pedido da mesa TIRA itens: a rede do desconto vale aqui.
           await this.recalculateBill(
             tx,
             sessionBillId,
             user.tenantId,
             branchId,
-            { itemsRemoved: true },
           );
         } else if (directBill && directBill.status !== BillStatus.CANCELLED) {
           /*
@@ -4025,53 +3627,6 @@ export class OrdersService {
     }
   }
 
-  /**
-   * O `where` do recorte `view` (ver `order-queue-view.ts`). Custa no maximo
-   * quatro consultas fixas, qualquer que seja o tamanho da pagina: duas ao
-   * diario (os cancelamentos com problema) e ate duas para o cancelamento
-   * pedido pelo cliente (os vinculos do periodo e as decisoes em lote).
-   */
-  private async queueViewWhere(
-    user: JwtPayload,
-    branchId: string,
-    view: OrderQueueView,
-    from: string | undefined,
-    now: Date,
-  ): Promise<Prisma.OrderWhereInput> {
-    // O recorte so existe DENTRO de um periodo: o painel sempre manda `from`
-    // (hoje, 24 h ou 7 dias), e sem ele as consultas auxiliares leriam o
-    // diario e os vinculos da filial desde sempre.
-    if (!from) {
-      throw new BadRequestException({
-        code: 'ORDER_VIEW_REQUIRES_FROM',
-        message: 'O recorte view exige o inicio do periodo (from).',
-      });
-    }
-    const scope = { tenantId: user.tenantId, branchId };
-    const since = new Date(from);
-    const problemTargets = await loadCancellationProblemTargets(
-      this.prisma,
-      scope,
-      since,
-    );
-    // O cliente pedindo cancelamento leva o pedido para `open` em qualquer
-    // status, como no painel: ate duas consultas a mais, fixas.
-    const consumerPendingOrderIds =
-      await loadPendingConsumerCancellationOrderIds(
-        this.prisma,
-        scope,
-        since,
-        now,
-      );
-    return orderQueueViewWhere({
-      view,
-      scope,
-      now,
-      problemTargets,
-      consumerPendingOrderIds,
-    });
-  }
-
   private orderCursorWhere(
     user: JwtPayload,
     branchId: string,
@@ -4098,7 +3653,7 @@ export class OrdersService {
       tenantId: user.tenantId,
       branchId,
       ...statusFilter,
-      ...orderOriginWhere(query),
+      ...(query.origin ? { origin: query.origin } : {}),
       ...(query.brandId
         ? { brandId: query.brandId === 'none' ? null : query.brandId }
         : {}),
@@ -4177,24 +3732,14 @@ export class OrdersService {
           bill: true,
         },
       },
-      // As opcoes saem na ordem do cardapio: os passos do produto e o grupo e
-      // a posicao de cada opcao entram SO para ordenar e saem da resposta
-      // (`order-item-modifiers-menu-order.ts`), que fica do tamanho de antes.
       items: {
         omit: ORDER_ITEM_OMIT,
         include: {
-          product: {
-            omit: ORDER_LIST_PRODUCT_OMIT,
-            include: MENU_ORDER_PRODUCT_INCLUDE,
-          },
-          modifiers: MENU_ORDER_MODIFIERS,
+          product: { omit: ORDER_LIST_PRODUCT_OMIT },
+          modifiers: true,
         },
       },
-      // O relogio da comanda (`readyDueAt`, `readyDeadlineAt`, `readyHow`) vai
-      // ao cartao; `readyById` e lido so para virar `readyByName`
-      // (`withReadyByNames`), e a memoria do +5 nao sai do servidor.
       kitchenTickets: {
-        omit: KITCHEN_TICKET_AUTHOR_READ_OMIT,
         include: {
           kitchenStation: { omit: KITCHEN_STATION_OMIT },
         },
@@ -4335,16 +3880,14 @@ export class OrdersService {
     billId: string,
     item: {
       id: string;
-      product: { name: string; modifierGroups?: MenuGroupPosition[] };
+      product: { name: string };
       quantity: number;
       unitPriceCents: number;
-      modifiers: Array<
-        MenuOrderedModifier & {
-          nameSnapshot: string;
-          priceCents: number;
-          quantity: number;
-        }
-      >;
+      modifiers: Array<{
+        nameSnapshot: string;
+        priceCents: number;
+        quantity: number;
+      }>;
     },
   ) {
     const existingBillItem = await tx.billItem.findFirst({
@@ -4360,17 +3903,9 @@ export class OrdersService {
 
     const totalCents = item.unitPriceCents * item.quantity;
 
-    // O rotulo congelado na linha da conta leva as opcoes na ordem do
-    // cardapio, como a comanda: e ele que a divisao da conta, o pagamento, o
-    // checkout do garcom e a nota fiscal mostram. Sem as posicoes (quem ja
-    // manda a lista em ordem), a ordem recebida fica (`modifier-menu-order.ts`).
-    const modifiers = sortModifiersByMenu(
-      item.modifiers,
-      item.product.modifierGroups,
-    );
     const modifierLabel =
-      modifiers.length > 0
-        ? ` (${modifiers.map((modifier) => modifier.nameSnapshot).join(', ')})`
+      item.modifiers.length > 0
+        ? ` (${item.modifiers.map((modifier) => modifier.nameSnapshot).join(', ')})`
         : '';
 
     return tx.billItem.create({
@@ -4392,12 +3927,6 @@ export class OrdersService {
     billId: string,
     tenantId: string,
     branchId: string,
-    /**
-     * `itemsRemoved`: o chamador acabou de TIRAR itens (cancelar pedido da
-     * mesa). So entao o desconto que ja esta na conta e conferido contra os
-     * itens que sobram; criar e enviar pedido (itens entrando) nunca recusa.
-     */
-    options: { itemsRemoved?: boolean } = {},
   ) {
     const locked = await lockBillForUpdate(tx, tenantId, branchId, billId);
     if (!locked) {
@@ -4426,35 +3955,20 @@ export class OrdersService {
       (total, item) => total + item.totalCents,
       0,
     );
-    // Item que SAIU nunca deixa o desconto maior que os itens que sobram
-    // (`bill-discount-floor.ts`): cancelar item da mesa ou dar cortesia de item
-    // com desconto alto comeria o servico e a taxa em silencio.
-    if (options.itemsRemoved) {
-      assertDiscountWithinItems(
-        bill.discountCents,
-        billItemsCents(bill),
-        Number.POSITIVE_INFINITY,
-      );
-    }
 
     // A taxa de servico acompanha o subtotal enquanto a conta esta OPEN e so
     // TRAVA ao solicitar a conta — a mesma regra de `BillsService`. Sem isto
     // a taxa ficava congelada no valor da abertura (zero): garcom e caixa viam
     // o total sem servico durante todo o consumo e a conta "pulava" 10% no
     // pedido de pagamento.
-    //
-    // O servico DESTA conta (`PATCH /bills/:id/service`) vence o da casa: a
-    // regra mora em `bill-service-fee.ts`, a mesma de `BillsService`. Antes
-    // daqui o proximo item da mesa desfazia o "sem servico" do caixa.
-    const housePercent = billNeedsHouseServicePercent(bill)
-      ? (await this.settingsService.ensureBranchSettings(tenantId, branchId))
-          .serviceFeePercent
-      : null;
-    const serviceFeeCents = billServiceFeeCents(
-      bill,
-      subtotalCents,
-      housePercent,
-    );
+    let serviceFeeCents = bill.serviceFeeCents;
+    if (bill.status === BillStatus.OPEN) {
+      const { serviceFeePercent } =
+        await this.settingsService.ensureBranchSettings(tenantId, branchId);
+      if (typeof serviceFeePercent === 'number') {
+        serviceFeeCents = Math.round(subtotalCents * (serviceFeePercent / 100));
+      }
+    }
 
     const totalCents = Math.max(
       subtotalCents + serviceFeeCents - bill.discountCents,

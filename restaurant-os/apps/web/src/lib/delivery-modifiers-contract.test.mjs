@@ -35,7 +35,7 @@ test("a entrega pergunta o complemento como o balcao, com a mesma sacola", () =>
   // O MESMO controle monta o pedido nos tres canais; so o envio muda.
   assert.match(controllerWeb, /if \(draftRef\.current\.channel === "entrega"\) \{\s*await sendDelivery\(\);/);
   // Congelado (resposta que nao voltou), o corpo e o do primeiro envio.
-  assert.match(controllerWeb, /const body = frozen \? frozen\.body : deliveryBody\(current, \{ itemNotes, deliveryNote, adjust: adjustFeatures \}\);/);
+  assert.match(controllerWeb, /const body = frozen \? frozen\.body : deliveryBody\(current, \{ itemNotes, deliveryNote \}\);/);
   // O vocabulario da entrega continua `qty`; o complemento viaja ao lado.
   const body = payload.slice(payload.indexOf("export function deliveryBody"));
   assert.match(body, /const item: DeliveryItem = \{ productId: line\.productId, qty: line\.qty \};/);

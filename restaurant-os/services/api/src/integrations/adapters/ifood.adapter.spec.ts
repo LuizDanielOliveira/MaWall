@@ -1,4 +1,3 @@
-import sharp from 'sharp';
 import { createHmac } from 'node:crypto';
 import type { ProviderCommandType } from '@prisma/client';
 import {
@@ -3464,18 +3463,6 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
   });
 
   describe('uploadCatalogImage', () => {
-    const png = () =>
-      sharp({
-        create: {
-          width: 4,
-          height: 4,
-          channels: 4,
-          background: { r: 234, g: 29, b: 44, alpha: 0.5 },
-        },
-      })
-        .png()
-        .toBuffer();
-
     it('envia o corpo com prefixo data-URI e devolve o caminho relativo', async () => {
       // Provado contra a API real: base64 puro responde 400 "NotABase64" — o
       // prefixo `data:<mime>;base64,` faz parte do contrato.
@@ -3485,10 +3472,9 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
           { status: 201, body: { imagePath: 'merchant-1/foto.png' } },
         ],
       });
-      const base64 = (await png()).toString('base64');
 
       const uploaded = await adapter.uploadCatalogImage(context, {
-        base64,
+        base64: 'QUJD',
         contentType: 'image/png',
       });
 
@@ -3498,63 +3484,12 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       expect(upload?.url).toContain(
         '/catalog/v2.0/merchants/merchant-1/image/upload',
       );
-      // PNG passa intacto: mesmos bytes, mesmo hash de cache.
       expect(JSON.parse(upload?.body ?? '{}')).toEqual({
-        image: `data:image/png;base64,${base64}`,
+        image: 'data:image/png;base64,QUJD',
       });
-    });
-
-    it('foto WebP do aparelho vira JPEG antes do envio (o parceiro so aceita jpg/png)', async () => {
-      // Medido em 12/11/2026: WebP responde 400 "Invalid image type. Image
-      // type must be jpg,jpeg,png". O cabecalho mente de proposito: a decisao
-      // e pelo conteudo.
-      const { adapter, calls } = buildAdapter({
-        '/oauth/token': [TOKEN_OK],
-        '/image/upload': [
-          { status: 201, body: { imagePath: 'merchant-1/foto.jpg' } },
-        ],
-      });
-      const webp = await sharp(await png())
-        .webp()
-        .toBuffer();
-
-      await adapter.uploadCatalogImage(context, {
-        base64: webp.toString('base64'),
-        contentType: 'image/png',
-      });
-
-      const upload = calls.find((call) => call.url.includes('/image/upload'));
-      const sent = (JSON.parse(upload?.body ?? '{}') as { image: string })
-        .image;
-      expect(sent.startsWith('data:image/jpeg;base64,')).toBe(true);
-      const bytes = Buffer.from(sent.split(',')[1], 'base64');
-      const meta = await sharp(bytes).metadata();
-      expect(meta.format).toBe('jpeg');
-      expect([meta.width, meta.height]).toEqual([4, 4]);
-      // Transparencia vira fundo branco, nunca preto.
-      const { data } = await sharp(bytes)
-        .raw()
-        .toBuffer({ resolveWithObject: true });
-      expect(data[0]).toBeGreaterThan(200);
-    });
-
-    it('arquivo que nao e imagem falha antes de qualquer chamada ao parceiro', async () => {
-      const { adapter, calls } = buildAdapter({
-        '/oauth/token': [TOKEN_OK],
-        '/image/upload': [{ status: 201, body: { imagePath: 'x' } }],
-      });
-
-      await expect(
-        adapter.uploadCatalogImage(context, {
-          base64: Buffer.from('<html>nao sou foto</html>').toString('base64'),
-          contentType: 'image/webp',
-        }),
-      ).rejects.toThrow('convertido para JPG');
-      expect(calls).toHaveLength(0);
     });
 
     it('recusa do parceiro lanca com o motivo, e 5xx marca como repetivel', async () => {
-      const base64 = (await png()).toString('base64');
       const rejected = buildAdapter({
         '/oauth/token': [TOKEN_OK],
         '/image/upload': [
@@ -3563,7 +3498,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       });
       await expect(
         rejected.adapter.uploadCatalogImage(context, {
-          base64,
+          base64: 'x',
           contentType: 'image/png',
         }),
       ).rejects.toMatchObject({
@@ -3578,7 +3513,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
       });
       await expect(
         unstable.adapter.uploadCatalogImage(context, {
-          base64,
+          base64: 'x',
           contentType: 'image/png',
         }),
       ).rejects.toMatchObject({
@@ -3595,7 +3530,7 @@ describe('M2 — adapter iFood (espelho read-only de pedidos)', () => {
 
       await expect(
         adapter.uploadCatalogImage(context, {
-          base64: (await png()).toString('base64'),
+          base64: 'QUJD',
           contentType: 'image/png',
         }),
       ).rejects.toMatchObject({ code: 'IFOOD_IMAGE_PATH_ABSENT' });

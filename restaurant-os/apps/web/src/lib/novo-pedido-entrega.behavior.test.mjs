@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { act, click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, DESENHO_NOVO, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, clearHeld, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * A ENTREGA DENTRO DO "NOVO PEDIDO" (W3, 09/11/2026).
@@ -206,7 +206,7 @@ test("criar: so com endereco revisado + taxa pronta + forma; corpo, ponto e chav
   await click($("#np-confirm"));
   await waitFor(() => /novoPedido\.totals\.fee R\$ 5,00/.test($(".np-totals")?.textContent ?? ""), "a taxa nao chegou");
   // Cliente pronto: o passo continua o mesmo ate o gesto ("Ir para os itens").
-  assert.ok(tile("Batata Trufada") === undefined, "o passo mudou sozinho");
+  assert.equal(tile("Batata Trufada"), undefined, "o passo mudou sozinho");
   await click($("#np-go-menu"));
   await waitFor(() => tile("Batata Trufada"), "nao seguiu para os itens");
   // Sem itens e sem forma o botao nao cria.
@@ -302,13 +302,12 @@ test("fora da area: 'Virar retirada' mantem a sacola; sem permissao, so gerente 
   await click($("#np-addrlist .np-pop-item"));
   await click($("#np-confirm"));
   await waitFor(() => $("#np-out-first"), "o fora da area nao apareceu");
-  assert.ok(button("novoPedido.entrega.force") === undefined, "quem nao libera viu Entregar mesmo assim");
+  assert.equal(button("novoPedido.entrega.force"), undefined, "quem nao libera viu Entregar mesmo assim");
   assert.ok($(".np-lockline"), "faltou o aviso de que so gerente libera");
   await click($("#np-out-first"));
   assert.equal($(".np-seg [aria-checked='true']").textContent.includes("novoPedido.channel.retirada"), true);
   assert.match($(".np-lines").textContent, /Coca-Cola Lata/);
-  // Comanda viva: a retirada mostra o nome no proprio campo do cartao da comanda.
-  assert.match(DESENHO_NOVO ? $("#np-who-name").value : $("#np-who-sum").textContent, /Juliana Prado/, "virar retirada perdeu o nome");
+  assert.match($("#np-who-sum").textContent, /Juliana Prado/, "virar retirada perdeu o nome");
   await view.unmount();
 });
 
@@ -363,7 +362,7 @@ test("trocar o endereco com a cotacao pendente: a resposta velha e descartada", 
   release();
   await settle(30);
   assert.doesNotMatch($(".np-totals").textContent, /10,00/, "a taxa do endereco trocado voltou");
-  assert.ok($(".np-fee") === null);
+  assert.equal($(".np-fee"), null);
   await view.unmount();
 });
 
@@ -408,7 +407,7 @@ test("o passo nunca muda sozinho: digitar a referencia com pausas, com a cotacao
     if (index === 2) release();
     await settle(index === 2 ? 60 : 450);
     assert.ok($(".np-client"), `o passo 1 sumiu depois de "${typed}"`);
-    assert.ok(tile("Batata Trufada") === undefined, `o cardapio entrou sozinho depois de "${typed}"`);
+    assert.equal(tile("Batata Trufada"), undefined, `o cardapio entrou sozinho depois de "${typed}"`);
     assert.equal(document.activeElement?.id, "np-ref", `o foco saiu da referencia depois de "${typed}"`);
   }
   assert.equal($("#np-ref").value, "portao azul");
@@ -433,17 +432,10 @@ test("19: Esc com a lista de enderecos aberta fecha so a lista; o texto e o foco
   $("#np-addr").focus();
   await key($("#np-addr"), { key: "Escape" });
   assert.deepEqual(np.outcomes, [], "o Esc da lista pos o pedido em espera");
-  assert.ok($("#np-addrlist") === null, "a lista continuou aberta");
+  assert.equal($("#np-addrlist"), null, "a lista continuou aberta");
   assert.equal($("#np-addr").value, "rua aguirre");
   assert.equal(document.activeElement?.id, "np-addr");
   await key($("#np-addr"), { key: "Escape" });
-  if (DESENHO_NOVO) {
-    // Comanda viva: o 2o Esc fecha a folha "Cliente e endereco" (volta aos
-    // itens, nada se perde); o 3o guarda.
-    await waitFor(() => !$("#np-addr") && tile("Batata Trufada"), "o segundo Esc nao fechou a folha");
-    assert.deepEqual(np.outcomes, [], "o Esc da folha pos o pedido em espera");
-    await key(document.activeElement ?? document.body, { key: "Escape" });
-  }
   await waitFor(() => np.outcomes.length === 1, "o segundo Esc nao guardou");
   assert.equal(np.outcomes[0].kind, "held");
   await view.unmount();
@@ -560,7 +552,7 @@ test("19: fora da area pelo teclado: o 2o Enter vai ao 'Virar retirada', nunca a
   assert.equal(document.activeElement?.id, "np-num", "a resposta tirou o caixa do Numero");
   await key($("#np-num"), { key: "Enter" });
   await waitFor(() => document.activeElement?.id === "np-out-first", "o Enter nao levou a decisao");
-  assert.ok(tile("Batata Trufada") === undefined, "o Enter foi aos itens sem a decisao");
+  assert.equal(tile("Batata Trufada"), undefined, "o Enter foi aos itens sem a decisao");
   await view.unmount();
 });
 
@@ -571,7 +563,7 @@ test("19: Enter com a taxa calculando: a resposta cumpre o pedido de seguir (tam
   await click($("#np-confirm"));
   $("#np-compl").focus();
   await key($("#np-compl"), { key: "Enter" });
-  assert.ok(tile("Batata Trufada") === undefined, "seguiu sem a taxa");
+  assert.equal(tile("Batata Trufada"), undefined, "seguiu sem a taxa");
   await act(async () => release(undefined));
   await waitFor(() => tile("Batata Trufada"), "a taxa chegou e o pedido de seguir se perdeu");
   await view.unmount();
@@ -592,7 +584,7 @@ test("19: Enter com a taxa calculando: a resposta cumpre o pedido de seguir (tam
   await click($("#np-quote-retry"));
   $("#np-compl").focus();
   await key($("#np-compl"), { key: "Enter" });
-  assert.ok(tile("Batata Trufada") === undefined, "seguiu sem a taxa");
+  assert.equal(tile("Batata Trufada"), undefined, "seguiu sem a taxa");
   await act(async () => later(undefined));
   await waitFor(() => tile("Batata Trufada"), "a taxa refeita chegou e o pedido de seguir se perdeu");
   await second.view.unmount();
@@ -682,7 +674,7 @@ test("4: telefone novo digitado + 'Ana' no Nome + Enter: o Nome nao busca e nada
   await input($("#np-phone"), "15996302214");
   await input($("#np-name"), "Ana");
   await settle(300);
-  assert.ok($("#np-sug") === null, "o Nome buscou com o telefone completo digitado");
+  assert.equal($("#np-sug"), null, "o Nome buscou com o telefone completo digitado");
   await key($("#np-name"), { key: "Enter" });
   assert.equal($("#np-phone").value, "(15) 99630-2214", "o telefone digitado foi trocado");
   assert.equal($("#np-name").value, "Ana");
@@ -696,7 +688,7 @@ test("4: a lista vinda do Nome nao vem marcada: o Enter segue o campo; so a seta
   await input($("#np-name"), "Ana");
   await settle(300);
   await waitFor(() => $("#np-sug .np-pop-item"), "a busca pelo nome nao listou");
-  assert.ok($("#np-sug [aria-selected='true']") === null, "a lista do Nome veio com um marcado");
+  assert.equal($("#np-sug [aria-selected='true']"), null, "a lista do Nome veio com um marcado");
   await key($("#np-name"), { key: "Enter" });
   assert.equal($("#np-name").value, "Ana", "o Enter aceitou um cliente que ninguem escolheu");
   await waitFor(() => document.activeElement?.id === "np-addr");
@@ -720,7 +712,7 @@ test("4: a busca por trecho trocou o telefone completo digitado: fica no passo e
   await key($("#np-phone"), { key: "Enter" });
   await waitFor(() => $("#np-phone-swap"), "a troca do telefone foi calada");
   assert.match($("#np-phone-swap").textContent, /novoPedido\.entrega\.phoneSwapped \(15\) 9963-0221/);
-  assert.ok(tile("Batata Trufada") === undefined, "pulou para os itens com o telefone trocado");
+  assert.equal(tile("Batata Trufada"), undefined, "pulou para os itens com o telefone trocado");
   await view.unmount();
 });
 
@@ -768,7 +760,7 @@ test("41: o cliente certo sem endereco salvo nao herda o endereco salvo do errad
   await waitFor(() => $("#np-sug .np-pop-item"), "a lista nao reabriu");
   await key($("#np-phone"), { key: "Enter" });
   await waitFor(() => $("#np-addr"), "o endereco salvo do Gustavo ficou com a Rita");
-  assert.ok($(".np-addr-card") === null);
+  assert.equal($(".np-addr-card"), null);
   await view.unmount();
 });
 
@@ -794,7 +786,7 @@ test("S3: com o recurso anunciado, 'Entregar mesmo assim' exige delivery.out_of_
   const force = () => $$("button").find((element) => element.textContent.includes("novoPedido.entrega.force"));
   // Anunciado: quem so configura a entrega nao libera; quem tem a chave, sim.
   let run = await outOfArea({ intake: S3, outOfRange: true, outOfRangeServer: false });
-  assert.ok(force() === undefined, "a regra de tela venceu a chave do servidor");
+  assert.equal(force(), undefined, "a regra de tela venceu a chave do servidor");
   assert.match($(".np-lockline").textContent, /novoPedido\.entrega\.managerOnly/);
   await run.view.unmount();
   run = await outOfArea({ intake: S3, outOfRange: false, outOfRangeServer: true });
@@ -805,7 +797,7 @@ test("S3: com o recurso anunciado, 'Entregar mesmo assim' exige delivery.out_of_
   assert.ok(force(), "sem a S3, o gerente perdeu a liberacao");
   await run.view.unmount();
   run = await outOfArea({ outOfRange: false, outOfRangeServer: true });
-  assert.ok(force() === undefined, "sem a S3 anunciada, a chave nova liberou sozinha");
+  assert.equal(force(), undefined, "sem a S3 anunciada, a chave nova liberou sozinha");
   await run.view.unmount();
 });
 

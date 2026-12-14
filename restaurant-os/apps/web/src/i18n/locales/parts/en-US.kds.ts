@@ -323,11 +323,6 @@ const kds: KdsResource = {
       awaitDispatch: "Ready · awaiting dispatch",
       awaitCourier: "Ready · iFood courier picks up",
       awaitPartner: "Ready · iFood completes the order",
-      /* The two strips above on a 99Food order, picked by the order source (2026-11-16). */
-      ninetyNineFood: {
-        awaitCourier: "Ready · 99Food courier picks up",
-        awaitPartner: "Ready · 99Food completes the order",
-      },
       undoReady: "Undo ({{seconds}}s)",
       undoDeliver: "Undo delivery ({{seconds}}s)",
       pendingReady: "Ready confirmed — sending in {{seconds}}s",
@@ -335,7 +330,6 @@ const kds: KdsResource = {
       priority: "Priority order",
       priorityShort: "Priority",
       changed: "Item changed after send",
-      readyDue: "Time is up · confirm it went out",
       cancelledItem: "Cancelled",
       stationsProgress: "{{done}} of {{total}} stations",
       deadlineAt: "Due: {{time}}",
@@ -354,7 +348,6 @@ const kds: KdsResource = {
       source: {
         publicLink: "Store link",
         ifood: "iFood",
-        ninetyNineFood: "99Food",
       },
       sourceTitle: "Order source",
     },
@@ -368,11 +361,6 @@ const kds: KdsResource = {
       channelReady: "Notify iFood",
       channelReadySending: "Notifying…",
       channelReadyDone: "iFood notified",
-      /* The 99Food notice on the pass, picked by the order source (2026-11-15). */
-      ninetyNineFood: {
-        channelReady: "Notify 99Food",
-        channelReadyDone: "99Food notified",
-      },
     },
     calm: {
       body: "No orders waiting for prep.",

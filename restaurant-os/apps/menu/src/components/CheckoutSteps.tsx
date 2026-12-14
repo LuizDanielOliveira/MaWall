@@ -6,12 +6,12 @@ export function CheckoutSteps({ step, disabled, onChange }: {
 }) {
   const labels = [tx.checkout.receive, tx.checkout.pay, tx.checkout.review];
   return <ol className="shop-checkout-steps" aria-label={tx.checkout.title}>
-    {labels.map((label, index) => <li key={label} className={index < step ? "is-reached is-done" : index === step ? "is-reached" : undefined}>
+    {labels.map((label, index) => <li key={label} className={index <= step ? "is-reached" : undefined}>
       <button type="button" disabled={disabled || index > step}
         aria-current={index === step ? "step" : undefined}
         onClick={() => onChange(index as CheckoutStep)}>
         <span className="shop-checkout-steps__bar" aria-hidden="true" />
-        <span>{label}</span>
+        <span>{index + 1}. {label}</span>
       </button>
     </li>)}
   </ol>;

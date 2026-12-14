@@ -53,14 +53,6 @@ export type DeliveryPayInput = Readonly<{
   outboundMeters: number | null;
   /** Taxa de entrega cobrada do cliente naquele pedido, em centavos. */
   deliveryFeeCents: number | null;
-  /**
-   * A taxa COTADA na criacao (`DeliveryOrder.quotedFeeCents`). Decisao do dono
-   * (11/11/2026): "o motoboy ganha a taxa inteira, sai de graca so para o
-   * restaurante" - com a taxa trocada no painel (Gratis, Metade, outro valor),
-   * o "% da taxa" do entregador e calculado sobre a cotada. Nula (pedido antigo
-   * ou de canal) = a cobrada.
-   */
-  quotedFeeCents?: number | null;
 }>;
 
 /**
@@ -216,8 +208,7 @@ export function courierPayForDelivery(
           'Falta informar o percentual da taxa.',
         );
       }
-      // A cotada vence a cobrada: a cortesia na taxa e custo da casa.
-      const taxa = delivery.quotedFeeCents ?? delivery.deliveryFeeCents;
+      const taxa = delivery.deliveryFeeCents;
       if (taxa == null) {
         return naoCalculado(
           'DELIVERY_WITHOUT_FEE',

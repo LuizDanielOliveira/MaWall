@@ -35,15 +35,7 @@ export type FinancialRiskAction =
    * o que se quer provar nao e o papel, e sim que quem esta no teclado agora e a
    * pessoa.
    */
-  | 'payment.account.link'
-  /*
-   * OS AJUSTES DO GERENTE (11/11/2026). Na conta real a equipe inteira opera
-   * com o login do dono: ter a permissao nao prova que e ele no teclado. Trocar
-   * a taxa de entrega e mudar o servico para outro % pela propria permissao
-   * pedem o mesmo step-up recente do desconto alto.
-   */
-  | 'order.delivery_fee.override'
-  | 'bill.service.adjust';
+  | 'payment.account.link';
 
 @Injectable()
 export class FinancialStepUpPolicy {
@@ -52,13 +44,11 @@ export class FinancialStepUpPolicy {
     private readonly mfa: MfaService,
   ) {}
 
-  /** A partir deste valor o desconto e do gerente (anunciado ao painel). */
-  discountApprovalThresholdCents(): number {
-    return this.config.get<number>('FINANCIAL_STEP_UP_DISCOUNT_CENTS', 5_000);
-  }
-
   isHighDiscount(discountCents: number): boolean {
-    const threshold = this.discountApprovalThresholdCents();
+    const threshold = this.config.get<number>(
+      'FINANCIAL_STEP_UP_DISCOUNT_CENTS',
+      5_000,
+    );
     return Number.isInteger(discountCents) && discountCents >= threshold;
   }
 

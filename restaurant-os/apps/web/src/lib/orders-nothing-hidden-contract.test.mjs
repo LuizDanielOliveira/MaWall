@@ -186,56 +186,28 @@ function regras(rel) {
 const declara = (corpo, propriedade) =>
   new RegExp(`(^|[\\s;])${propriedade}\\s*:`).test(corpo);
 
-test("a fila PAGINA (nada corta, nada some) e o painel de detalhe rola", async () => {
-  /*
-   * ONDA 1 (11/11/2026): a lista deixou de rolar. Ela nao clipa: o paginador
-   * da Central so poe na pagina as linhas que cabem INTEIRAS, e toda linha
-   * carregada cai em exatamente uma pagina, a uma seta de distancia.
-   */
-  const bancada = regras("components/orders/orders-workbench.css");
-  const daLista = bancada.filter((regra) =>
-    regra.seletor
-      .split(",")
-      .some((parte) => parte.trim() === ".orders-workbench .orders-list"),
-  );
-  assert.ok(daLista.length > 0, "a regra da lista sumiu da bancada");
-  for (const regra of daLista) {
-    for (const propriedade of ["max-height", "max-block-size", "height", "block-size"]) {
-      // `none` apenas desliga o teto do substrato (styles.css).
-      const valor = new RegExp(`(^|[\\s;])${propriedade}\\s*:\\s*([^;]+);`).exec(regra.corpo);
-      assert.ok(
-        !valor || valor[2].trim() === "none",
-        `a lista ganhou \`${propriedade}\`: altura fixa e o instrumento do clipe`,
-      );
-    }
-  }
-  const central = readFileSync(SRC + "components/orders/OrdersCenter.tsx", "utf8");
-  assert.match(central, /useOrdersQueuePages\(/, "a Central perdeu o paginador");
-  assert.match(central, /visibleIds=\{queue\.visibleIds\}/);
-  assert.match(central, /<div className="orders-pagination">/);
+test("a lista rola e o painel de detalhe rola — as duas rolagens de HOJE", () => {
+  const substrato = regras("styles.css");
+  assert.ok(substrato.length > 100, `leitura vazia: ${substrato.length} regras`);
 
-  const { paginateQueue } = await import("../components/orders/orders-queue.ts");
-  const grupos = [
-    { key: "decidir", orders: [pedido("d1"), pedido("d2")] },
-    { key: "producao", orders: Array.from({ length: 9 }, (_, i) => pedido(`p${i}`)) },
-  ];
-  const paginas = paginateQueue({
-    groups: grupos,
-    rowHeight: () => 64,
-    headHeight: 30,
-    available: 260,
-  });
-  assert.deepEqual(
-    paginas.flat(),
-    grupos.flatMap((grupo) => grupo.orders.map((order) => order.id)),
-    "uma linha carregada ficou fora de todas as paginas",
+  const daLista = substrato.filter((regra) =>
+    regra.seletor.split(",").some((parte) => parte.trim() === ".orders-list"),
+  );
+  assert.ok(daLista.length > 0, "a regra da lista sumiu do substrato");
+  assert.ok(
+    daLista.some((regra) => /overflow-y:\s*auto/.test(regra.corpo)),
+    "a lista deixou de rolar: pedido fora da altura util ficou sem saida",
+  );
+  assert.ok(
+    daLista.some((regra) => declara(regra.corpo, "max-height")),
+    "a lista perdeu o limite de altura: ela volta a empurrar a pagina inteira",
   );
 
   /*
    * A BARRA DE ACAO do detalhe e alcancavel porque o PAINEL rola por dentro.
-   * Esta metade e do detalhe do pedido e continua a de hoje.
+   * Foi exatamente isto que a geometria nova trocou (altura da coluna + barra
+   * `sticky`), e o resultado foi a barra fora de alcance em duas colunas.
    */
-  const substrato = regras("styles.css");
   const doPainel = substrato.filter((regra) =>
     regra.seletor
       .split(",")

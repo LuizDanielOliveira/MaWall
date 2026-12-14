@@ -185,14 +185,6 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
     // §5): carrega depois da aba, e quem abre pelo telefone so a baixa quando
     // pede "Ver como o cliente ve".
     "StorefrontPreview-",
-    // O Pronto do pedido (15/11/2026): as notas, as 4 partes do celular, a
-    // cena e o texto delas chegam por import() dentro da aba da filial.
-    "BranchReadyExtras-",
-    "pt-BR.settingsReady-",
-    "en-US.settingsReady-",
-    // O mapa do ponto de saida (28/11/2026): chega por import() quando o
-    // passo do mapa abre dentro do painel, nunca na abertura da rota.
-    "AddressMiniMap-",
   ],
   // O modal "Novo pedido" (08/11/2026): as duas portas (Pedidos e a Tela de
   // Tudo) importam so a porta leve; o modal e o texto dele chegam no toque em
@@ -201,40 +193,8 @@ const LAZY_ONLY_BY_SECTION = Object.freeze({
   // quando o canal Entrega abre (o modal antigo de entrega e o seletor de
   // endereco sairam do fecho estatico de Pedidos). A mesa (W4) tambem: a
   // grade e a conta da mesa so chegam quando o canal Mesa abre.
-  // Os Ajustes do pedido (desconto, taxa, servico, acrescimo) chegam no toque
-  // em "Ajustes", em pedaco proprio (Comanda viva, 13/11/2026: folha).
-  // A coluna da acao do pedido do link que espera aceite (Onda 2): so no toque.
-  orders: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-", "Montagem-", "Builder-", "Ajustes-", "StorefrontTicketSheet-"],
-  // O Cardapio novo, a casa "Prato" (troca de 01/12/2026): a secao abre o
-  // Cardapio de antes com a faixa "Experimentar" (porta leve); a casa e o
-  // texto dela so chegam por import(), nunca no fecho estatico da rota. Dentro
-  // da casa, os palcos dos 7 destinos, as 4 paginas longas, os 3 blocos
-  // pesados do produto, a loja na coluna, a busca do trilho e o Inicio da
-  // camada 1 do celular sao pedacos proprios (plano de construcao 1.6).
-  menu: [
-    "CardapioScreen-",
-    "pt-BR.cardapio-",
-    "en-US.cardapio-",
-    "ObjetoLoja-",
-    "PalcoInicio-",
-    "PalcoProdutos-",
-    "PalcoSabores-",
-    "PalcoComplementos-",
-    "PalcoCategorias-",
-    "PalcoProducao-",
-    "PalcoCanais-",
-    "PaginaDoProduto-",
-    "PaginaOrdemDosProdutos-",
-    "PaginaDaConexao-",
-    "PaginaTrazerCardapio-",
-    "BlocoComplementosDoProduto-",
-    "BlocoCanaisDoProduto-",
-    "BlocoCustoENota-",
-    "BuscaDoCardapio-",
-    "InicioNaCamadaUm-",
-  ],
-  // O texto do pronto pelo tempo (15/11/2026): so por import().
-  tudo: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-", "Montagem-", "Builder-", "Ajustes-", "pt-BR.tudoReady-", "en-US.tudoReady-", "TudoPanels-"],
+  orders: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-"],
+  tudo: ["NovoPedidoModal-", "pt-BR.novoPedido-", "en-US.novoPedido-", "ClienteEntrega-", "AddressMiniMap-", "MesaPanel-"],
 });
 const partsOf = (section) => {
   const part = SECTION_LOCALE_PART[section];

@@ -2,9 +2,6 @@ import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { AppModule } from './app.module';
 import { AuditModule } from './audit/audit.module';
-import { BillsModule } from './bills/bills.module';
-import { BillsService } from './bills/bills.service';
-import { OrderAmendService } from './orders/order-amend.service';
 import { BackgroundJobProcessor } from './background-jobs/background-job.processor';
 import { CommercialModule } from './commercial/commercial.module';
 import { DatabaseModule } from './database/database.module';
@@ -50,11 +47,6 @@ import { StorefrontBrandsService } from './public-store/storefront-brands.servic
 import { IntegrationConnectionsService } from './integrations/integration-connections.service';
 import { AdapterRegistryService } from './integrations/adapter-registry.service';
 import { IntegrationKillSwitchService } from './integrations/integration-kill-switch.service';
-import { KitchenService } from './kitchen/kitchen.service';
-import { OrderReadyController } from './kitchen/order-ready.controller';
-import { OrderReadyService } from './kitchen/order-ready.service';
-import { ReadyActionAuthorityGuard } from './kitchen/ready-action-authority.guard';
-import { ReadyOverdueWatchService } from './kitchen/ready-overdue-watch.service';
 
 /**
  * O TESTE QUE FALTAVA, e o dia em que a falta apareceu.
@@ -234,20 +226,6 @@ describe('o grafo de injecao monta', () => {
      * posicao; se `InventoryModule` sair dos imports de `DeliveryModule`, a
      * baixa continua funcionando e o insumo nunca sai do inventario.
      */
-    /*
-     * E O "FECHAR SEM RECEBER" RECEBEU O CANCELAMENTO DO PEDIDO (#523).
-     *
-     * `orderCancellation` NAO e `@Optional()` de proposito: ligacao quebrada
-     * tem de derrubar o boot (o deploy reprova e a versao anterior fica no
-     * ar), e nao virar 503 no caixa. O valor padrao do construtor e so para
-     * as specs que constroem por posicao; esta linha prova que o container
-     * injeta o servico de verdade.
-     */
-    const contas = modulo.get(BillsService, { strict: false });
-    expect(
-      (contas as unknown as { orderCancellation?: unknown }).orderCancellation,
-    ).toBeInstanceOf(OrderAmendService);
-
     const delivery = modulo.get(DeliveryService, { strict: false });
     expect((delivery as unknown as { stock?: unknown }).stock).toBeInstanceOf(
       StockService,
@@ -387,33 +365,6 @@ describe('o grafo de injecao monta', () => {
     expect(
       (pedidos as unknown as { intakeContext?: unknown }).intakeContext,
     ).toBeInstanceOf(OrderIntakeContextService);
-    /*
-     * E O PRONTO PELO TEMPO (15/11/2026). O confirmar, o +5 e a hora do
-     * servidor da Tela de Tudo moram no `KitchenModule` (controller, servico
-     * e o guard das acoes, que e provider para esta prova o alcancar). O
-     * servico grava pelo nucleo unico da cozinha, entao ele PRECISA receber o
-     * `KitchenService` de verdade. E o vigia do pronto vencido mora no
-     * `ReadyOverdueModule`, chegando ao processor dos jobs como o ultimo
-     * `@Optional()`: sem ele, o tique `kitchen.ready-overdue.scan` falha com
-     * o boot verde e nenhum aviso nasce na Central.
-     */
-    const pronto = modulo.get(OrderReadyController, { strict: false });
-    expect(
-      (pronto as unknown as { orderReady?: unknown }).orderReady,
-    ).toBeInstanceOf(OrderReadyService);
-    const servicoDoPronto = modulo.get(OrderReadyService, { strict: false });
-    expect(
-      (servicoDoPronto as unknown as { kitchenService?: unknown })
-        .kitchenService,
-    ).toBeInstanceOf(KitchenService);
-    expect(
-      modulo.get(ReadyActionAuthorityGuard, { strict: false }),
-    ).toBeInstanceOf(ReadyActionAuthorityGuard);
-    const processador = modulo.get(BackgroundJobProcessor, { strict: false });
-    expect(
-      (processador as unknown as { readyOverdueWatch?: unknown })
-        .readyOverdueWatch,
-    ).toBeInstanceOf(ReadyOverdueWatchService);
     await modulo.close();
   }, 120_000);
 
@@ -456,8 +407,6 @@ describe('o grafo de injecao monta', () => {
   it.each([
     ['PaymentsModule', PaymentsModule],
     ['CommercialModule', CommercialModule],
-    // O "fechar sem receber" (#523) injeta o cancelamento do pedido.
-    ['BillsModule', BillsModule],
   ])(
     '%s se sustenta sozinho, sem o AppModule por baixo',
     async (_nome, alvo) => {

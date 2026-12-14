@@ -13,9 +13,8 @@ import type { TableProof } from "./state/table-lifecycle";
 import { restoredTableSelection } from "./state/table-navigation";
 import { distanceKm, type Coordinates } from "./state/branches";
 import { prefersReducedMotion } from "./state/motion";
-import { flavorGroupOf, supportsQuickAdd } from "./state/menu-view";
-import { homeEta, homePickupAddress } from "./state/home-view";
-import { homeLocality } from "./state/home-facts";
+import { supportsQuickAdd } from "./state/menu-view";
+import { homePickupAddress } from "./state/home-view";
 import { TabBar } from "./components/TabBar";
 import { NotificationBanner } from "./components/NotificationBanner";
 import { HomeContent } from "./components/HomeContent";
@@ -73,7 +72,6 @@ import { PublicErrorBoundary } from "./components/PublicErrorBoundary";
 import { LazyScreenBoundary, ScreenLoading } from "./components/LazyScreenBoundary";
 import { OfflineBanner, ToastHost } from "./components/Toast";
 import { money,parseMoney,isValidPhone,brazilPhoneDigits } from "./format";
-import { tv } from "./strings-home";
 import { PRIVACY_NOTICE_VERSION } from "./privacy-notice";
 import { afterMotion, preferredScrollBehavior } from "./state/motion";
 import {
@@ -98,7 +96,6 @@ import {
   LoginScreen,
   ProductScreen,
   BuilderScreen,
-  FlavorScreen,
   CartScreen,
   PixScreen,
   TrackingScreen,
@@ -348,7 +345,6 @@ export function App() {
   const [announcement, setAnnouncement] = useState("");
   const [announcementSequence, setAnnouncementSequence] = useState(0);
   const searchRef = useRef<HTMLInputElement | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
   /**
    * O pedido enviado. Guarda o TOTAL e a forma de pagamento devolvidos/usados
    * no envio: a tela de confirmação precisa mostrá-los depois de a sacola ter
@@ -920,21 +916,6 @@ export function App() {
     goTo({ step: item.builderKind === "HALF_AND_HALF" ? "builder" : "product", param: item.id });
   }, [canOrder, submissionLocked, step, goTo]);
 
-  /** Ficha do sabor (Loja 2.0): o trilho e a busca entregam o produto do montador e o NOME do sabor. */
-  const openFlavor = useCallback((productId: string, optionName: string) => {
-    if (!canOrder || submissionLocked) return;
-    const item = (categories ?? []).flatMap((category) => category.items).find((candidate) => candidate.id === productId);
-    const option = item ? flavorGroupOf(item)?.options.find((candidate) => candidate.name === optionName) : undefined;
-    if (!item || !option) { if (item) openItem(item); return; }
-    productReturnRef.current = step;
-    // Mesmo formato de `flavorParam` (state/pizza-builder): sem importar o montador na entrada.
-    goTo({ step: "flavor", param: `${item.id}~${option.id}` });
-  }, [canOrder, submissionLocked, step, goTo, openItem, categories]);
-  const [welcomeGift, setWelcomeGift] = useState(false);
-  const markGiftTaken = useCallback(() => {
-    if (slug && storeStateRef.current?.welcomeCoupon) markWelcomeCouponSeen(slug, storeStateRef.current.welcomeCoupon);
-  }, [slug]);
-
   const placedRef = useRef(false);
   placedRef.current = placed !== null;
 
@@ -1049,7 +1030,7 @@ export function App() {
         return;
       }
     }
-    if (step !== "product" && step !== "builder" && step !== "flavor") productOpenerRef.current = null;
+    if (step !== "product" && step !== "builder") productOpenerRef.current = null;
     // `preventScroll`: sem ele o `focus` rola o titulo para dentro da vista e
     // DESFAZ o `scrollTo` da linha acima — medido, a tela abria em 285px. O
     // efeito seria o defeito de volta, so que por outro caminho.
@@ -2407,7 +2388,7 @@ export function App() {
   useEffect(() => {
     // `accountLoading`: a conta restaurada chega depois da primeira pintura, e
     // decidir antes dela mostraria o presente a quem ja pediu (R3, UX m6).
-    if (!slug || step !== "menu" || accountLoading || !store?.welcomeCoupon || !store.capabilities.coupon || welcomeSeen.current) return;
+    if (!slug || step !== "menu" || modalQueue.length || accountLoading || !store?.welcomeCoupon || !store.capabilities.coupon || welcomeSeen.current) return;
     if (hasSeenWelcomeCoupon(slug, store.welcomeCoupon)) { welcomeSeen.current = true; return; }
     let cancelled = false;
     const coupon = store.welcomeCoupon;
@@ -2418,16 +2399,16 @@ export function App() {
       .then(ready => ready ? welcomeCouponVerdict(slug, account?.token ?? null, coupon.code) : null)
       .then(verdict => {
         if (cancelled || verdict === null || welcomeSeen.current) return;
-        if (verdict === 'show') { setWelcomeGift(true); return; }
+        if (verdict === 'show') { setModalQueue(queue => queue.length ? queue : enqueueModal(queue, 'welcome')); return; }
         // `used` e definitivo para este cupom neste aparelho; `unknown` (falha
         // ou 2 s sem resposta) so poupa esta visita.
         welcomeSeen.current = true;
         if (verdict === 'used') markWelcomeCouponSeen(slug, coupon);
       });
     return () => { cancelled = true; };
-  }, [slug, step, accountLoading, account?.token, store?.welcomeCoupon, store?.capabilities.coupon]);
+  }, [slug, step, modalQueue.length, accountLoading, account?.token, store?.welcomeCoupon, store?.capabilities.coupon]);
   useEffect(() => {
-    if (step === "product" || step === "builder" || step === "flavor") { setModalQueue((queue) => queue.filter((id) => id === "product")); setInfoOpen(false); return; }
+    if (step === "product" || step === "builder") { setModalQueue((queue) => queue.filter((id) => id === "product")); setInfoOpen(false); return; }
     if (step === "menu") { setSheet(null); return; }
     if (step === "cart") { setModalQueue((queue) => queue.filter((id) => id === "cart-address")); setInfoOpen(false); setSheet(null); return; }
     setModalQueue([]); setInfoOpen(false); setSheet(null);
@@ -2588,7 +2569,7 @@ export function App() {
       setAnnouncement(editingIndex === undefined && store ? t.item.added(current.name, money(cartSubtotalCents(projected), store)) : current.name);
       return true;
     },
-    quickAdd, openProduct: openItem, giftWaiting: welcomeGift && Boolean(store?.welcomeCoupon) && couponCode !== store?.welcomeCoupon?.code,
+    quickAdd, openProduct: openItem,
     openCategory: (id) => { if (!submissionLockedRef.current && categories?.some((category) => category.id === id)) { if (step !== "menu") goTo("menu"); setCategoryRequest((previous) => ({ id, sequence: (previous?.sequence ?? 0) + 1 })); } },
     editLine, removeLine, couponCode, setCouponCode: setShellCoupon, applyCoupon, removeCoupon, couponSelection, couponChecking, couponRefusal, dismissCouponRefusal: () => void removeCoupon(), quote, totals: shellTotals,
     feeLabel: tableSelected?ta.table.mode:fulfillment === "DELIVERY" ? ta.home.deliveryFee : ta.home.pickup,
@@ -2786,12 +2767,7 @@ export function App() {
             onOpenInfo={() => openSheet("info")}
             onOpenBranch={store?.capabilities.branches ? () => openSheet("branches") : undefined}
             distance={store?.location && geoLocation ? distanceKm(store.location, geoLocation) : null}
-            onSearch={() => {
-              setSearchOpen(true);
-              window.scrollTo({ top: 0, behavior: preferredScrollBehavior() });
-              afterMotion(() => searchRef.current?.focus(), 220);
-            }}
-            controls={<div className="shop-branch-pill">{store?.capabilities.branches ? <button type="button" aria-haspopup="dialog" onClick={() => openSheet("branches")}><Icon name="pin" /><span>{store.branchLabel ?? store.name}</span><Icon name="chevron-down" /></button> : <span><Icon name="pin" />{homeLocality(store?.addressLabel) ?? store?.branchLabel ?? store?.name ?? ta.home.branch}</span>}</div>}
+            controls={<div className="shop-branch-pill">{store?.capabilities.branches ? <button type="button" aria-haspopup="dialog" onClick={() => openSheet("branches")}><Icon name="pin" /><span>{store.branchLabel ?? store.name}</span><Icon name="chevron-down" /></button> : <span><Icon name="pin" />{store?.branchLabel ?? store?.name ?? ta.home.branch}</span>}</div>}
             side={
               wideViewport ? (
                 <FulfillmentPicker
@@ -2815,7 +2791,6 @@ export function App() {
             itemCount={cart.count}
             compact={compact}
             onSearch={() => {
-              setSearchOpen(true);
               window.scrollTo({
                 top: 0,
                 behavior: preferredScrollBehavior(),
@@ -2927,10 +2902,8 @@ export function App() {
         >
           <MenuScreen
             categoryRequest={categoryRequest}
-            searchOpen={searchOpen}
-            onSearchClose={() => setSearchOpen(false)}
             beforeMode={<HomeContent beforeMode />}
-            afterMode={<HomeContent gift={welcomeGift} onGiftTaken={markGiftTaken} />}
+            afterMode={<HomeContent />}
             recentOrder={step === "menu" && store && (activeOrders.length > 0 || pastOrders.length > 0) ? <>
               {activeOrders.length > 0 ? <ActiveOrderStrips slug={slug} store={store} orders={activeOrders}
                 onOpen={(token) => { setTrackToken(token); goTo("done", { token }); }} onSettled={settleActiveOrder} /> : null}
@@ -2949,7 +2922,7 @@ export function App() {
             // gaveta de Informacoes; com o configurador aberto era igual.
             orderOpen={modal !== null || step === "product" || step === "address"}
             fulfillment={fulfillment}
-            deliveryAddressLabel={addressForm?.postalCode ? (quote?.address?.street ? `${quote.address.street}, ${addressForm.withoutNumber ? "S/N" : addressForm.number}${store && quote.delivery?.withinRange ? ` · ${quote.delivery.feeCents > 0 ? tv.feeLine(money(quote.delivery.feeCents, store)) : tv.feeFree}` : ""}` : `CEP ${addressForm.postalCode.slice(0, 5)}-${addressForm.postalCode.slice(5)} · ${addressForm.withoutNumber ? "S/N" : addressForm.number}`) : null}
+            deliveryAddressLabel={addressForm?.postalCode ? (quote?.address?.street ? `${quote.address.street}, ${addressForm.withoutNumber ? "S/N" : addressForm.number}` : `CEP ${addressForm.postalCode.slice(0, 5)}-${addressForm.postalCode.slice(5)} · ${addressForm.withoutNumber ? "S/N" : addressForm.number}`) : null}
             onFulfillmentChange={changeFulfillment}
             onReselectDelivery={() => { if (!submissionLocked) goTo("address"); }}
             table={{available:tableOffered,selected:tableSelected,label:table.label,failed:table.state==="unavailable"}}
@@ -2957,7 +2930,6 @@ export function App() {
             searchRef={searchRef}
             stickySentinelRef={sentinelRef}
             onPick={openItem}
-            onOpenFlavor={openFlavor}
             onQuickAdd={quickAdd}
             onOpenOrder={() => goTo("cart")}
             onEditLine={editLine}
@@ -2978,7 +2950,7 @@ export function App() {
           onNewAddress={() => { if (submissionLocked) return; closeSheet("cart-address"); setAddressForm(null); setQuote(null); goTo("address"); }}
           addressLabel={addressForm?.postalCode ? `CEP ${addressForm.postalCode.slice(0, 5)}-${addressForm.postalCode.slice(5)} · ${addressForm.withoutNumber ? "S/N" : addressForm.number}` : null} />
         </LazyScreenBoundary>
-      ) : step === "product" || step === "builder" || step === "flavor" ? null : step === "orders" && store ? (
+      ) : step === "product" || step === "builder" ? null : step === "orders" && store ? (
         <LazyScreenBoundary surface="public-orders" resetKey={`orders:${slug}`} contactPhone={store.contactPhone}>
           <OrdersScreen account={account} accountLoading={accountLoading} orders={pastOrders} store={store} activeOrders={activeOrders} disabled={submissionLocked}
             onTrack={trackPastOrder} onOpenActive={(token) => goTo("done", { token })}
@@ -3101,7 +3073,6 @@ export function App() {
             memory={quoteMemory}
             allowMap={store.capabilities.addressMap}
             allowPickup={store.fulfillment.pickup}
-            etaFallback={`${homeEta(store, "DELIVERY").min}–${homeEta(store, "DELIVERY").max} min`}
             // A sacola viaja com a cotacao para o desconto poder ser calculado na
             // MESMA porta que calcula a taxa (D1): cupom nao ganha rota propria.
             cart={{ subtotalCents: cart.subtotalCents, couponCode, items: quoteItems }}
@@ -3158,15 +3129,9 @@ export function App() {
             onClose: () => {
               if (acceptedConfigurationRef.current && reviewQueueRef.current.length) { acceptedConfigurationRef.current = false; openNextReview(); return; }
               acceptedConfigurationRef.current = false; closeSheet("product");
-              goTo(productReturnRef.current === "product" || productReturnRef.current === "builder" || productReturnRef.current === "flavor" ? "menu" : productReturnRef.current, { replace: true });
+              goTo(productReturnRef.current === "product" || productReturnRef.current === "builder" ? "menu" : productReturnRef.current, { replace: true });
             },
           })}
-        </LazyScreenBoundary>
-      ) : null}
-
-      {step === "flavor" && store ? (
-        <LazyScreenBoundary surface="public-product" resetKey={routeParam ?? "flavor"} contactPhone={store.contactPhone}>
-          <FlavorScreen key={routeParam} onClose={() => goTo(productReturnRef.current === "product" || productReturnRef.current === "builder" || productReturnRef.current === "flavor" ? "menu" : productReturnRef.current, { replace: true })} />
         </LazyScreenBoundary>
       ) : null}
 

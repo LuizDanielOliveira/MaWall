@@ -1,4 +1,3 @@
-import { matchRange, searchFlavors } from "./menu-search.ts";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { MenuCategory, MenuItem } from '../api.ts';
@@ -14,11 +13,6 @@ import {
   maximumOrderState,
   minimumOrderState,
   supportsQuickAdd,
-  newBadgeAllowed,
-  offerOf,
-  pizzaRailsOf,
-  shownDescription,
-  wasCentsInText,
 } from './menu-view.ts';
 
 /**
@@ -383,92 +377,4 @@ test('a sugestao usa o preco REAL, nao o base', () => {
   ]);
   // Falta R$ 32: o suco (3500) resolve e e mais barato que a pizza real (5000).
   assert.equal(gapFillers([cat], new Set(), 3200)[0].id, 'suco');
-});
-
-/* ── Loja publica 2.0: o Inicio (grupo A, 17/11/2026) ─────────────────── */
-
-const card = (overrides: Partial<MenuItem> & Record<string, unknown> = {}): MenuItem => ({
-  id: 'combo', name: 'Combo', description: null, priceCents: 6990, imageUrl: null,
-  available: true, modifierGroups: [], ...overrides,
-}) as MenuItem;
-
-test('preco de antes: o cadastro manda, a descricao e reserva, e nunca inventa desconto', () => {
-  assert.deepEqual(offerOf(card({ compareAtCents: 7990 }), 6990), { wasCents: 7990, saveCents: 1000, percent: 13 });
-  assert.deepEqual(offerOf(card({ description: 'Duas pizzas. De R$ 89,90 por R$ 69,90!' }), 6990), { wasCents: 8990, saveCents: 2000, percent: 22 });
-  assert.equal(offerOf(card({ description: 'De R$1.069,90 por R$ 999,00' }), 99900)?.wasCents, 106990);
-  // Ponto decimal: "59.90" é R$ 59,90, não R$ 5.990,00.
-  assert.equal(offerOf(card({ description: 'De R$ 59.90 por R$ 49,90' }), 4990)?.wasCents, 5990);
-  assert.equal(wasCentsInText('De R$ 59,90'), 5990);
-  assert.equal(wasCentsInText('De R$ 59.90.'), 5990);
-  assert.equal(wasCentsInText('De R$ 1.059,90'), 105990);
-  assert.equal(wasCentsInText('De R$ 1.059'), 105900);
-  assert.equal(wasCentsInText('De R$ 59'), 5900);
-  assert.equal(wasCentsInText('Sem promoção'), null);
-  // Menor ou igual ao preco do cartao: sem risco, sem "Economize".
-  assert.equal(offerOf(card({ compareAtCents: 6990 }), 6990), null);
-  assert.equal(offerOf(card({ description: 'De R$ 50,00 por R$ 69,90' }), 6990), null);
-  assert.equal(offerOf(card({ compareAtCents: null, description: 'Sem promoção' }), 6990), null);
-  // O campo do cadastro vence a frase (mesmo quando a frase diria outra coisa).
-  assert.equal(offerOf(card({ compareAtCents: 7490, description: 'De R$ 99,90 por R$ 69,90' }), 6990)?.wasCents, 7490);
-});
-
-test('a descricao exibida perde o "De R$ X por R$ Y" e guarda o resto', () => {
-  assert.equal(shownDescription('Duas pizzas grandes. De R$ 89,90 por R$ 69,90! Escolha até 4 sabores.'), 'Duas pizzas grandes. Escolha até 4 sabores.');
-  assert.equal(shownDescription('De R$79,90 por apenas R$69,90'), null);
-  assert.equal(shownDescription('Molho, muçarela e calabresa.'), 'Molho, muçarela e calabresa.');
-  assert.equal(shownDescription(null), null);
-});
-
-test('o selo NOVO so aparece quando menos da metade do que esta na tela e novo', () => {
-  const section = (items: MenuItem[]) => ({ id: 's', name: 'S', items, total: items.length, featured: false });
-  const fresh = (id: string) => card({ id, isNew: true });
-  const old = (id: string) => card({ id });
-  assert.equal(newBadgeAllowed([section([fresh('a'), old('b'), old('c')])]), true);
-  assert.equal(newBadgeAllowed([section([fresh('a'), old('b')])]), false, 'metade nao e minoria');
-  // O mesmo produto em duas secoes conta uma vez so.
-  assert.equal(newBadgeAllowed([section([fresh('a')]), section([fresh('a'), old('b'), old('c')])]), true);
-  assert.equal(newBadgeAllowed([]), false);
-});
-
-test('o destaque da busca cai nas letras certas, sem acento e sem caixa', () => {
-  assert.deepEqual(matchRange('Frango com Catupiry', 'catupiry'), [11, 19]);
-  assert.deepEqual(matchRange('Açaí na tigela', 'acai'), [0, 4]);
-  assert.deepEqual(matchRange('Molho de tomate, muçarela', 'MUCA'), [17, 21]);
-  assert.equal(matchRange('Calabresa', 'bacon'), null);
-  assert.equal(matchRange('Calabresa', '  '), null);
-});
-
-const flavor = (name: string, priceCents: number, extra: Record<string, unknown> = {}) => ({ id: `${name}-${priceCents}`, name, priceCents, available: true, imageUrl: `https://img.test/${name}.jpg`, description: null, ...extra });
-const flavorsGroup = (id: string, max: number, options: ReturnType<typeof flavor>[]) => ({ id, name: 'Sabores', description: null, minSelected: 1, maxSelected: max, required: true, rule: '', options });
-const borda = { id: 'borda', name: 'Borda', description: null, minSelected: 1, maxSelected: 1, required: true, rule: '', options: [flavor('Sem borda', 0)] };
-
-test('o trilho de sabores junta a pizza do montador e o par broto da mesma categoria', () => {
-  const grande = card({ id: 'g', name: 'Pizza Salgada Grande (até 2 sabores)', priceCents: 0, builderKind: 'HALF_AND_HALF', modifierGroups: [flavorsGroup('gs', 2, [flavor('Calabresa', 5490, { description: 'Molho, calabresa e cebola.' }), flavor('Frango Catupiry', 6290, { description: 'Frango e catupiry.', available: false })]), borda] as never });
-  const broto = card({ id: 'b', name: 'Pizza Salgada Broto', priceCents: 0, modifierGroups: [flavorsGroup('bs', 1, [flavor('Calabresa', 3290), flavor('Frango Catupiry', 3790)]), borda] as never });
-  const bebida = card({ id: 'coca', name: 'Coca-Cola 2 L', priceCents: 2000 });
-  const category = { id: 'pz', name: 'Pizzas salgadas', items: [broto, bebida, grande] };
-  const [rail, ...rest] = pizzaRailsOf(category);
-  assert.equal(rest.length, 0);
-  assert.equal(rail.builder.id, 'g');
-  assert.equal(rail.broto?.id, 'b');
-  assert.equal(rail.halves, true);
-  assert.deepEqual(rail.flavors.map((item) => [item.name, item.fromCents, item.available]), [['Calabresa', 3290, true], ['Frango Catupiry', 3790, false]]);
-  // Sem broto, o "a partir de" e o da propria pizza do montador.
-  assert.deepEqual(pizzaRailsOf({ ...category, items: [grande] })[0].flavors.map((item) => item.fromCents), [5490, 6290]);
-  // Categoria sem montador: sem trilho.
-  assert.deepEqual(pizzaRailsOf({ ...category, items: [broto, bebida] }), []);
-  // O papel HALVES publicado e o tamanho com multiplicador decidem o "a partir de".
-  const sized = card({ id: 's', name: 'Pizza', priceCents: 0, builderKind: 'HALF_AND_HALF', modifierGroups: [
-    { ...flavorsGroup('size', 1, [flavor('Grande', 0, { priceMultiplierBps: 10000 }), flavor('Broto', 0, { priceMultiplierBps: 6000 })]), builderRole: 'SIZE' },
-    { ...flavorsGroup('h', 2, [flavor('Calabresa', 5000)]), builderRole: 'HALVES' },
-  ] as never });
-  assert.equal(pizzaRailsOf({ ...category, items: [sized] })[0].flavors[0].fromCents, 3000);
-
-  const hits = searchFlavors([category], 'catupiry');
-  assert.equal(hits.length, 1);
-  assert.equal(hits[0].label, 'Pizzas salgadas');
-  assert.deepEqual(hits[0].flavors.map((item) => item.name), ['Frango Catupiry']);
-  // Ingrediente acha o sabor que nao tem o termo no nome.
-  assert.deepEqual(searchFlavors([category], 'cebola')[0].flavors.map((item) => item.name), ['Calabresa']);
-  assert.deepEqual(searchFlavors([category], ''), []);
 });

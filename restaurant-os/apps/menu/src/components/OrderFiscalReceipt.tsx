@@ -31,9 +31,6 @@ export function OrderFiscalReceipt({ slug, token, online }: { slug: string; toke
     return () => { active = false; stop(); controller.abort(); };
   }, [slug, token, online, visible, refresh]);
   const doc = receipt?.document;
-  // Loja sem nota para este pedido: o cartao "nao esta disponivel, fale com a loja" so ocupava a tela
-  // de quem nem pediu nota (teste do dono no iPhone, 20/11/2026). Falha de leitura continua aparecendo.
-  if (!failed && !doc && receipt?.available === false) return null;
   return <section className="shop-order__card shop-order__fiscal" aria-label={tf.title}>
     <h2>{tf.title}{doc?.number ? ` · ${doc.number}` : ''}</h2>
     <p role="status">{failed ? tf.readFailed : doc ? tf.states[doc.status] : receipt?.available === false ? tf.unavailable : tf.pending}</p>

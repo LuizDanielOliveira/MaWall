@@ -1,4 +1,3 @@
-import "./sell-locale";
 import { realBrandId, useBrandLens } from "../../lib/brand-lens";
 import { productInBrand } from "../../lib/brand-lens-scope";
 import { DialogPresence } from "../../ui/dialog-presence";

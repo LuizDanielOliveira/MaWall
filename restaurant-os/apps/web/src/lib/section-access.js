@@ -206,8 +206,6 @@ export const SECTION_ACCESS = Object.freeze({
       query("storefront-inbox", {
         allOf: ["order.view", "order.create"],
       }),
-      // A pilula da loja le o turno (sem grade, quem abre a loja e ele).
-      query("shift-current", { allOf: ["shift.view"] }),
     ],
     actions: [
       action("order-create", {
@@ -427,9 +425,6 @@ export const SECTION_ACCESS = Object.freeze({
       action("delivery-dispatch", { allOf: ["delivery.dispatch"] }),
       action("delivery-confirm", { allOf: ["delivery.deliver"] }),
       action("delivery-return", { allOf: ["delivery.return"] }),
-      // Fechar a entrega sem o codigo da porta (a Tela de Tudo faz isso com um
-      // aviso): a mesma chave da liberacao da Central de Rotas.
-      action("delivery-code-waive", { allOf: ["delivery.code.waive"] }),
       action("delivery-courier-manage", {
         allOf: ["delivery.courier.manage"],
       }),

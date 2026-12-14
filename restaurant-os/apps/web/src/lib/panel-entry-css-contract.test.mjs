@@ -234,14 +234,19 @@ test("o caminhador segue folha que so chega por re-export de barril", (t) => {
   );
 });
 
-test("a folha do toast chega ao entry, e o contrato a ve", () => {
-  // Ate 12/11/2026 esta era a prova viva do defeito acima: `toast.css` so
-  // entrava por `ui/components/index.ts` (`export { ToastProvider } from
-  // "./Toast"`). Desde entao `app/providers.tsx` importa `../ui/components/Toast`
-  // direto (o barril prendia componentes de rota na entrada; ver
-  // panel-entry-barrel-contract.test.mjs) e nenhuma folha do entry depende
-  // mais de re-export: a prova de que o caminhador segue barril e a fixture
-  // acima. Aqui fica a folha que o shell monta em toda rota.
+test("a folha do toast so chega ao entry por re-export, e o contrato a ve", () => {
+  // A prova viva do defeito acima, no codigo de verdade: nenhum modulo do
+  // grafo importa `toast.css` com `import ... from`; ela entra por
+  // `ui/components/index.ts` (`export { ToastProvider } from "./Toast"`).
+  const barril = readFileSync(
+    join(src, "ui", "components", "index.ts"),
+    "utf8",
+  );
+  assert.match(
+    barril,
+    /export\s*\{[^}]*\}\s*from\s*["']\.\/Toast["']/,
+    "se o barril passar a importar `./Toast` em vez de re-exportar, esta prova perde o sentido — escolha outra folha que so chegue por re-export",
+  );
   const { folhas } = folhasDoGrafoEstatico();
   assert.ok(
     folhas.has("src/ui/components/toast.css"),

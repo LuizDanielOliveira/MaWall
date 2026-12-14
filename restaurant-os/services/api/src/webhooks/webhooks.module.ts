@@ -14,8 +14,6 @@ import {
 import { IntegrationProviderWebhookService } from './integration-provider-webhook.service';
 import { IfoodPartnerWebhookController } from './ifood-partner-webhook.controller';
 import { IfoodPartnerWebhookService } from './ifood-partner-webhook.service';
-import { NinetyNineFoodWebhookController } from './ninetynine-food-webhook.controller';
-import { NinetyNineFoodWebhookService } from './ninetynine-food-webhook.service';
 import { WebhookEventEffectRegistrar } from './webhook-event-effect.registrar';
 import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
 
@@ -26,7 +24,6 @@ import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
     IntegrationProviderWebhookController,
     IntegrationWebhookManagementController,
     IfoodPartnerWebhookController,
-    NinetyNineFoodWebhookController,
   ],
   providers: [
     ReleaseCapabilityGuard,
@@ -35,7 +32,6 @@ import { ReleaseCapabilityGuard } from '../config/release-capability.guard';
     WebhookHttpClient,
     IntegrationProviderWebhookService,
     IfoodPartnerWebhookService,
-    NinetyNineFoodWebhookService,
     WebhookEventEffectRegistrar,
   ],
   exports: [WebhookDeliveryService],

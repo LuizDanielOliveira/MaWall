@@ -141,8 +141,7 @@ describe('catalog publication durable receipt and complete proof', () => {
   it.each([
     { name: 'Old name' },
     { price: { value: 14 } },
-    { description: 'Other description' },
-    { description: 7 },
+    { description: undefined },
     { imagePath: undefined },
     { productId: 'other' },
     { optionGroups: undefined },
@@ -299,15 +298,17 @@ describe('catalog publication durable receipt and complete proof', () => {
         .kind,
     ).toBe('TRANSIENT');
   });
-  it('a synchronous 200 without batch is confirmed only by a fresh matching snapshot (measured 12/11/2026)', async () => {
-    const h = harness({ putStatus: 200, putBody: {} });
+  it('acceptance without a batch handle is unknown and does not send a second PUT', async () => {
+    const h = harness({ putBody: {} });
     const accepted = jest.fn(() => Promise.resolve());
     expect(
-      await h.adapter.publishPartnerItem(context, payload, {
-        idempotencyKey: 'p',
-        onAccepted: accepted,
-      }),
-    ).toEqual({ kind: 'SUCCESS', providerRef: 'IFOOD_PUT_ITEMS_SYNC:item' });
+      (
+        await h.adapter.publishPartnerItem(context, payload, {
+          idempotencyKey: 'p',
+          onAccepted: accepted,
+        })
+      ).kind,
+    ).toBe('UNKNOWN');
     expect(accepted).toHaveBeenCalledWith([
       expect.objectContaining({
         receipt: expect.objectContaining({
@@ -316,134 +317,6 @@ describe('catalog publication durable receipt and complete proof', () => {
         }) as unknown,
       }),
     ]);
-    expect(h.calls.some((call) => call.url.includes('/batch/'))).toBe(false);
-    expect(h.calls.some((call) => call.url.endsWith('/catalogs'))).toBe(true);
     expect(h.calls.filter((call) => call.method === 'PUT')).toHaveLength(1);
-  });
-  it('the measured iFood read (no description field, CDN photo, 200 without batch) confirms the publication', async () => {
-    // Forma real de 12/11/2026: listagem e GET /items/{id} nao trazem
-    // `description`; a foto volta como URL de CDN terminando no caminho do upload.
-    const h = harness({
-      putStatus: 200,
-      putBody: {},
-      item: {
-        description: undefined,
-        imagePath:
-          'https://static-images.ifood.com.br/pratos/merchant/photo.png',
-        sequence: 0,
-        index: 0,
-        shifts: [],
-        serving: 'NOT_APPLICABLE',
-        hasOptionGroups: false,
-      },
-    });
-    expect(await h.adapter.publishPartnerItem(context, payload)).toEqual({
-      kind: 'SUCCESS',
-      providerRef: 'IFOOD_PUT_ITEMS_SYNC:item',
-    });
-  });
-  it.each([{ name: 'Old name' }, { price: { value: 14 } }, { id: 'other' }])(
-    'acceptance without a batch handle stays unknown when the fresh snapshot diverges (%p)',
-    async (item) => {
-      const h = harness({ putBody: {}, item });
-      expect((await h.adapter.publishPartnerItem(context, payload)).kind).toBe(
-        'UNKNOWN',
-      );
-      expect(h.calls.filter((call) => call.method === 'PUT')).toHaveLength(1);
-    },
-  );
-  it.each([
-    [null, 'SUCCESS'],
-    ['merchant/option.png', 'UNKNOWN'],
-  ] as const)(
-    'the iFood listing omits imagePath on options: absent proves only "no photo" (sent %p)',
-    async (sentPhoto, kind) => {
-      // Forma real de 12/11/2026: opcao sem foto volta SEM o campo imagePath.
-      const listed = {
-        id: 'option',
-        productId: 'option-product',
-        name: 'Extra',
-        price: { value: 3 },
-        status: 'AVAILABLE',
-        sequence: 0,
-        index: 0,
-      };
-      const h = harness({
-        putStatus: 200,
-        putBody: {},
-        item: {
-          description: undefined,
-          optionGroups: [
-            {
-              id: 'group',
-              name: 'Extras',
-              min: 0,
-              max: 2,
-              sequence: 0,
-              status: 'AVAILABLE',
-              options: [listed],
-            },
-          ],
-        },
-      });
-      const full = {
-        ...payload,
-        products: [
-          {
-            ...payload.products[0],
-            optionGroups: [{ id: 'group', min: 0, max: 2, sequence: 0 }],
-          },
-          { id: 'option-product', name: 'Extra', imagePath: sentPhoto },
-        ],
-        optionGroups: [
-          {
-            id: 'group',
-            name: 'Extras',
-            status: 'AVAILABLE',
-            optionIds: ['option'],
-          },
-        ],
-        options: [
-          {
-            ...listed,
-            imagePath: sentPhoto,
-            groupId: 'group',
-          },
-        ],
-      };
-      expect((await h.adapter.publishPartnerItem(context, full)).kind).toBe(
-        kind,
-      );
-    },
-  );
-  it('recovery confirms a stored no-batch publication receipt by fresh snapshot', async () => {
-    const h = harness({ putStatus: 200, putBody: {} });
-    let stored: readonly CatalogCommandReceipt[] = [];
-    await h.adapter.publishPartnerItem(context, payload, {
-      idempotencyKey: 'p',
-      onAccepted: (entries) => {
-        stored = entries;
-        return Promise.resolve();
-      },
-    });
-    const [result] = await h.adapter.reconcileCatalogBatch(context, stored);
-    expect(result.outcome).toEqual({
-      kind: 'SUCCESS',
-      providerRef: 'IFOOD_PUT_ITEMS_SYNC:item',
-    });
-  });
-  it('a no-batch receipt without the expected projection is still invalid', async () => {
-    const h = harness();
-    const [result] = await h.adapter.reconcileCatalogBatch(context, [
-      {
-        idempotencyKey: 'p',
-        receipt: { batchId: null, resourceId: null, wholeBatch: true },
-      },
-    ]);
-    expect(result.outcome).toEqual({
-      kind: 'UNKNOWN',
-      error: 'IFOOD_CATALOG_BATCH_RECEIPT_INVALID',
-    });
-    expect(h.calls).toHaveLength(0);
   });
 });

@@ -3,16 +3,10 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 /** A disclosure, not a command menu: its controls keep their native keyboard behavior. */
 export function OrdersDisclosure({
   label,
-  icon,
   className,
   children,
 }: {
-  label: ReactNode;
-  /**
-   * Gatilho so de icone (o "..." das Ferramentas): o rotulo continua no
-   * gatilho, para o leitor de tela, e sai so da vista.
-   */
-  icon?: ReactNode;
+  label: string;
   className: string;
   children: ReactNode;
 }) {
@@ -60,14 +54,7 @@ export function OrdersDisclosure({
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary aria-controls={id} aria-expanded={open}>
-        {icon ? (
-          <>
-            {icon}
-            <span className="sr-only">{label}</span>
-          </>
-        ) : (
-          label
-        )}
+        {label}
       </summary>
       <div id={id} className={`${className}-popover`} data-operation-reveal>
         {children}

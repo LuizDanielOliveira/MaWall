@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Bike,
@@ -11,10 +10,7 @@ import {
 } from "lucide-react";
 import { dashboardSectionPath } from "../../../../lib/dashboard-route";
 import { formatCurrency } from "../../../../ui/formatters";
-import {
-  StorefrontSegmentField,
-  StorefrontSwitchField,
-} from "../../storefront-v5-fields";
+import { StorefrontSwitchField } from "../../storefront-v5-fields";
 import { RecebeChoices } from "../cards/RecebeChoices";
 import { useStorefrontEngine } from "../engine-context";
 import { useStorefrontShell } from "../shell-context";
@@ -26,13 +22,6 @@ import { fulfillmentSignal } from "../signals";
  * atalho para onde o detalhe mora, e o aceite automatico — que chama o MESMO
  * caminho do aceite humano (preco divergente e item esgotado voltam para a
  * fila).
- *
- * A ENTREGA TEM NIVEL PROPRIO (22/11/2026): com o aceite ligado e a entrega
- * oferecida, a loja escolhe se a entrega entra sozinha nunca, so quando ja
- * foi paga pelo link, ou sempre. "Sempre" inclui quem paga na porta, que e
- * onde um pedido falso manda comida e entregador para a rua; por isso essa
- * escolha pergunta antes, no lugar, com o foco em "Manter" (a mesma gramatica
- * de desligar uma modalidade e do Pix exigido a partir de zero).
  */
 export function RecebePanel() {
   const { t } = useTranslation();
@@ -40,34 +29,6 @@ export function RecebePanel() {
   const shell = useStorefrontShell();
   const { view, data } = engine;
   const delivery = fulfillmentSignal("delivery", data, engine.publishedState);
-  const [askAll, setAskAll] = useState(false);
-  const keep = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (askAll) keep.current?.focus();
-  }, [askAll]);
-  const levelOffered = view.autoAccept === true && view.acceptsDelivery === true;
-  // O seletor some quando o aceite ou a entrega desligam; a pergunta nao
-  // pode ficar guardada para reaparecer aberta quando ele voltar.
-  useEffect(() => {
-    if (!levelOffered) setAskAll(false);
-  }, [levelOffered]);
-  /** Fecha a pergunta e devolve o foco a opcao marcada do seletor. */
-  const closeAsk = (host: Element | null) => {
-    setAskAll(false);
-    window.requestAnimationFrame(() =>
-      host
-        ?.querySelector<HTMLButtonElement>(
-          '[data-field="autoAcceptDelivery"] [role="radio"][aria-checked="true"]',
-        )
-        ?.focus(),
-    );
-  };
-  // "So pagas pelo link" sem nenhum pagamento online ligado nao aceita
-  // nenhuma entrega: a tela diz isso em vez de prometer o que nao acontece.
-  const paysOnline =
-    view.onlinePixMode !== "DISABLED" || view.acceptsOnlineCard === true;
-  // `?? "OFF"`: painel novo falando com um servidor ainda sem o campo.
-  const deliveryLevel = view.autoAcceptDelivery ?? "OFF";
   const rows = [
     {
       key: "pickup",
@@ -158,79 +119,6 @@ export function RecebePanel() {
         })}
         off={t("storefrontV5.cards.recebe.autoOff")}
       />
-      {levelOffered ? (
-        <>
-          <StorefrontSegmentField
-            {...engine.blockProps}
-            field="autoAcceptDelivery"
-            label={t("storefrontV5.ops.labels.autoAcceptDelivery")}
-            options={(["OFF", "PAID_ONLINE", "ALL"] as const).map((value) => ({
-              value,
-              title: t(`storefrontV5.ops.recebe.autoDelivery.option.${value}`),
-            }))}
-            hint={t(
-              deliveryLevel === "PAID_ONLINE" && !paysOnline
-                ? "storefrontV5.ops.recebe.autoDelivery.hint.noOnline"
-                : `storefrontV5.ops.recebe.autoDelivery.hint.${deliveryLevel}`,
-            )}
-            onPick={(value) => {
-              if (value === "ALL") {
-                setAskAll(true);
-                return;
-              }
-              setAskAll(false);
-              void engine.onCommit({ autoAcceptDelivery: value });
-            }}
-          />
-          {askAll ? (
-            <div
-              className="sfx-confirm"
-              role="group"
-              aria-label={t("storefrontV5.ops.recebe.autoDelivery.ask")}
-              // Esc e "Manter" e fecha so a pergunta; sem isto ele sobe e
-              // fecha a gaveta inteira (a mesma regra de `RecebeChoices`).
-              onKeyDown={(event) => {
-                if (event.key !== "Escape") return;
-                event.preventDefault();
-                event.stopPropagation();
-                closeAsk(event.currentTarget.closest(".sfx-pbody"));
-              }}
-            >
-              <p className="sfx-confirm__question">
-                <TriangleAlert size={16} aria-hidden="true" />
-                {t("storefrontV5.ops.recebe.autoDelivery.ask")}
-              </p>
-              <p className="sfx-confirm__text">
-                {t("storefrontV5.ops.recebe.autoDelivery.askBody", {
-                  count: data.autoAcceptHourlyCap,
-                })}
-              </p>
-              <div className="sfx-confirm__actions">
-                <button
-                  ref={keep}
-                  type="button"
-                  className="sfx-btn"
-                  onClick={(event) =>
-                    closeAsk(event.currentTarget.closest(".sfx-pbody"))
-                  }
-                >
-                  {t("storefrontV5.ops.recebe.autoDelivery.askNo")}
-                </button>
-                <button
-                  type="button"
-                  className="sfx-btn sfx-btn--danger"
-                  onClick={(event) => {
-                    closeAsk(event.currentTarget.closest(".sfx-pbody"));
-                    void engine.onCommit({ autoAcceptDelivery: "ALL" });
-                  }}
-                >
-                  {t("storefrontV5.ops.recebe.autoDelivery.askYes")}
-                </button>
-              </div>
-            </div>
-          ) : null}
-        </>
-      ) : null}
       {/* Localizacao pronta e um lembrete de uma linha; faltando, vira
           alerta em caixa (a entrega ligada nao aparece para o cliente). */}
       {view.acceptsDelivery && delivery !== "unavailable" ? (

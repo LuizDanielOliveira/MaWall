@@ -15,7 +15,6 @@ import { MfaService } from './mfa.service';
 import { TotpProviderService } from './totp-provider.service';
 import { IdentityActionService } from './identity-action.service';
 import { FinancialStepUpPolicy } from './financial-step-up-policy.service';
-import { ApprovalGrantService } from './approval-grant.service';
 import { PlatformAuthorityRosterService } from './platform-authority-roster.service';
 
 @Global()
@@ -66,7 +65,6 @@ import { PlatformAuthorityRosterService } from './platform-authority-roster.serv
     SuperAdminGuard,
     StepUpGuard,
     FinancialStepUpPolicy,
-    ApprovalGrantService,
     /*
      * Registrado como provider para que o `onModuleInit` REALMENTE rode. Um
      * censo que ninguem instancia e uma folha morta: o arquivo existe, o teste
@@ -81,7 +79,6 @@ import { PlatformAuthorityRosterService } from './platform-authority-roster.serv
     PermissionGuard,
     StepUpGuard,
     FinancialStepUpPolicy,
-    ApprovalGrantService,
     JwtModule,
     UsersModule,
     IdentityActionService,

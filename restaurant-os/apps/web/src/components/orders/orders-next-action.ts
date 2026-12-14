@@ -1,4 +1,4 @@
-import type { ChannelCancellationState, Order } from "../../lib/api";
+import type { Order } from "../../lib/api";
 import {
   channelReadySignalApplies,
   passReleaseConcludes,
@@ -9,7 +9,6 @@ import {
   channelOrderClosedByPartner,
   channelOrderDispatched,
 } from "./channel-dispatch-gate";
-import { isMarketplaceOrigin } from "../../lib/channel-origin.js";
 
 /**
  * A TABELA UNICA DO PROXIMO PASSO — grupo da lista, rotulo, tom e relogio.
@@ -86,15 +85,6 @@ export type NextActionKind =
   | "consumerCancellation"
   /** O parceiro cancelou e o pedido daqui continua vivo: decidir agora. */
   | "cancelledByPartner"
-  /**
-   * Cancelado AQUI e o iFood negou, nao respondeu ou nem foi avisado: o pedido
-   * pode estar vivo la, com o cliente esperando.
-   */
-  | "cancellationProblem"
-  /** Cancelado aqui e pedido ao iFood; a resposta ainda nao veio. */
-  | "cancellationPending"
-  /** Pedido do link que ainda espera aceite (ticket, nao `Order`). */
-  | "ticket"
   | "draft"
   | "serveTable"
   | "handToCustomer"
@@ -106,8 +96,6 @@ export type NextActionKind =
   /** iFood de ENTREGA sem `deliveredBy` na resposta: pronto, sem verbo. */
   | "awaitUnknown"
   | "late"
-  /** Entrega da loja online na cozinha SEM corrida viva: ninguem vai levar. */
-  | "noRun"
   | "inProduction"
   | "enRoute"
   | "scheduled"
@@ -174,23 +162,6 @@ export type OrderNextAction = {
 };
 
 /**
- * Os rotulos desta tabela que DIZEM O NOME DO PARCEIRO ("Avisar o iFood",
- * "Cancelado no iFood"). Num pedido da 99Food a linha da fila troca a chave
- * pela da 99Food, com o artigo dela (`partnerNoticeKey`, em
- * `orders-queue-locale.ts`, que le esta lista).
- *
- * A lista mora AQUI porque so a tabela escreve chave de proximo passo
- * (`lib/orders-next-action-binding.test.mjs`): quem precisa saber quais
- * rotulos citam o parceiro le daqui, e nao copia a chave. Rotulo novo que cite
- * o parceiro sem entrar aqui reprova na varredura de
- * `lib/aviso-parceiro-artigo.contract.test.mjs`.
- */
-export const NEXT_ACTION_PARTNER_LABEL_KEYS = [
-  "orders.nextAction.notifyPartner",
-  "orders.nextAction.cancelledByPartner",
-] as const;
-
-/**
  * Status do vinculo em que o parceiro JA FOI AVISADO de que o pedido esta
  * pronto — e qualquer estado posterior.
  *
@@ -253,107 +224,6 @@ export function orderDisputeOf(
   };
 }
 
-/** O cancelamento pedido pelo CLIENTE, como a lista o descreve. */
-export type ConsumerCancellationEntry = {
-  pending: boolean;
-  expiresAt: string | null;
-};
-
-/**
- * O CANCELAMENTO DO CLIENTE DESTE PEDIDO, LIDO UMA VEZ SO -- a irma de
- * `orderDisputeOf`, e pela mesma razao: o agrupador, a linha, a ordem do
- * grupo e o ponto da aba perguntam a MESMA funcao, e nao podem discordar
- * sobre um pedido que pede decisao agora.
- *
- * A LISTA traz o estado (Onda 2, PR B): `channelLink.consumerCancellation`,
- * com o `pending` igual ao `canDecide` da logistica. Ausente (API antiga) ou
- * `null` (nunca houve) e "sem cancelamento do cliente". O detalhe continua
- * lendo a logistica, que traz o motivo e o comando.
- */
-export function orderConsumerCancellationOf(order: {
-  channelLink?: {
-    consumerCancellation?: {
-      pending?: boolean;
-      expiresAt?: string | null;
-    } | null;
-  } | null;
-}): Pick<OrderNextActionInput, "consumerCancellation"> {
-  const entry = order.channelLink?.consumerCancellation;
-  return {
-    consumerCancellation: entry
-      ? { pending: entry.pending === true, expiresAt: entry.expiresAt ?? null }
-      : null,
-  };
-}
-
-/**
- * O ESTADO DO CANCELAMENTO DE CANAL, so de pedido CANCELLED -- a anotacao que
- * a lista ja traz (`channelLink.cancellation`), sem chamada extra.
- */
-function channelCancellationOf(
-  order: OrderNextActionInput["order"],
-): ChannelCancellationState | null {
-  if (order.status !== "CANCELLED") return null;
-  return order.channelLink?.cancellation ?? null;
-}
-
-/**
- * CANCELADO AQUI, E O iFOOD NAO FECHOU A CONTA. Negou, nao respondeu ou nem
- * foi avisado: o pedido pode estar VIVO la, com o cliente esperando a comida.
- * Ate a Onda 2 ele ia para "Concluidos" -- o grupo recolhido -- com um selo; a
- * aba Agora nem o via.
- *
- * O rotulo e o texto do prototipo aprovado; o tom tambem: a recusa e perigo
- * (o iFood disse NAO), o silencio e o nao-aviso sao alerta.
- */
-const CANCELLATION_PROBLEM: Partial<
-  Record<
-    ChannelCancellationState,
-    { labelKey: string; tone: Extract<NextActionTone, "danger" | "warning"> }
-  >
-> = {
-  REFUSED_BY_PARTNER: {
-    labelKey: "orders.queueRow.cancelRefused",
-    tone: "danger",
-  },
-  UNCONFIRMED_BY_PARTNER: {
-    labelKey: "orders.queueRow.cancelUnconfirmed",
-    tone: "warning",
-  },
-  NOT_DELIVERED_TO_PARTNER: {
-    labelKey: "orders.queueRow.cancelNotDelivered",
-    tone: "warning",
-  },
-};
-
-function cancellationProblemOf(order: OrderNextActionInput["order"]) {
-  const state = channelCancellationOf(order);
-  return state ? (CANCELLATION_PROBLEM[state] ?? null) : null;
-}
-
-/**
- * ENTREGA DA LOJA ONLINE SEM CORRIDA VIVA. O aceite pode ter criado o pedido
- * sem corrida (`deliveryCreated: false`), ou a corrida foi cancelada depois. A
- * comida esta sendo feita e ninguem foi designado para leva-la.
- *
- * A regra de "sem corrida" e a do passe (`passReleaseOf`: corrida CANCELADA
- * conta como nenhuma), nunca escrita de novo aqui. Antes, so quem CLICOU no
- * aceite via o aviso, e ele morava no estado local da caixa do link.
- */
-function storefrontDeliveryWithoutRun(
-  order: OrderNextActionInput["order"],
-): boolean {
-  return (
-    order.origin === "PUBLIC_LINK" &&
-    order.channel === "DELIVERY" &&
-    passReleaseOf({
-      origin: order.origin,
-      channel: order.channel,
-      deliveryStatus: order.delivery?.status,
-    }) === "customerHandoff"
-  );
-}
-
 /**
  * O PEDIDO 6374 DA HOMOLOGACAO. iFood de entrega que o passe antigo gravou
  * como DELIVERED sem despacho nenhum: o parceiro nunca recebeu DISPATCH_ORDER.
@@ -367,7 +237,7 @@ function isUndispatchedChannelDelivery(
   order: OrderNextActionInput["order"],
 ): boolean {
   return (
-    isMarketplaceOrigin(order.origin) &&
+    order.origin === "IFOOD" &&
     order.channel === "DELIVERY" &&
     !channelOrderDispatched(order) &&
     !channelOrderClosedByPartner(order)
@@ -386,24 +256,14 @@ export function orderGroup(input: OrderNextActionInput): OrderGroupKey {
   // 2. Esperando aceite.
   if (order.status === "DRAFT") return "decidir";
 
-  // 3. Terminais — com duas excecoes: o cancelamento que o iFood nao fechou
-  //    (o pedido pode estar vivo la) e o 6374.
-  if (order.status === "CANCELLED") {
-    // A SAIDA E UM FATO DO PARCEIRO: enquanto o iFood nao encerra o pedido
-    // (concluiu ou cancelou), ele pode estar vivo la e pede voce. Encerrado,
-    // nao ha mais o que tratar -- sem esta saida o "iFood nao avisado", que o
-    // servidor nao deixa reabrir (`canReopen` so vale para comando recusado),
-    // ficava em "Precisa de voce" ate o periodo virar, com o ponto aceso.
-    return cancellationProblemOf(order) && !channelOrderClosedByPartner(order)
-      ? "decidir"
-      : "concluidos";
-  }
+  // 3. Terminais — com a excecao do 6374.
+  if (order.status === "CANCELLED") return "concluidos";
   if (order.status === "DELIVERED") {
     if (isUndispatchedChannelDelivery(order)) return "prontos";
     // O passe legado encerrou so a producao local. DSP ainda espera a
     // entrega/conclusao no parceiro, portanto continua na fila visivel.
     if (
-      isMarketplaceOrigin(order.origin) && order.channel === "DELIVERY" &&
+      order.origin === "IFOOD" && order.channel === "DELIVERY" &&
       !channelOrderClosedByPartner(order) && channelOrderDispatched(order)
     ) return "rota";
     return "concluidos";
@@ -472,7 +332,7 @@ function readyAction(input: OrderNextActionInput): ReadyAction {
    * passar a viajar na lista, este ramo se apaga sozinho.
    */
   if (
-    isMarketplaceOrigin(order.origin) &&
+    order.origin === "IFOOD" &&
     order.channel === "DELIVERY" &&
     (input.deliveredBy === undefined || input.deliveredBy === null)
   ) {
@@ -578,103 +438,6 @@ function readyAction(input: OrderNextActionInput): ReadyAction {
   }
 }
 
-/**
- * COMO O ATRASO FALA -- UMA REGRA SO, para a linha da fila e para a coluna do
- * detalhe (Onda 3, A5). Antes eram duas: a linha isentava "Sem corrida",
- * "Falta despachar" e o pedido em rota; o detalhe isentava so o grupo em rota.
- * O mesmo pedido dizia "Atrasado" de um lado e "Falta despachar" do outro.
- *
- * - `silent`: nao esta atrasado, ou JA SAIU da loja. "Atrasado" e palavra de
- *   quem ainda esta na loja; como o atraso conta 20 min desde o envio, quase
- *   toda entrega em rota ja passou dele, e "saiu ha" nunca aparecia.
- * - `situation`: atrasado, mas a SITUACAO fala no lugar da palavra, porque diz
- *   o que falta (prototipo aprovado, `rowInfo`): "Sem corrida", o "Falta
- *   despachar" da loja online e o pronto com o relogio de "pronto ha". Com
- *   "Atrasado" por cima, o pedido que ninguem vai levar parecia so atrasado,
- *   e o pronto escondia ha quanto tempo esta no balcao. Tambem quem pede
- *   decisao sem prazo de dinheiro (o cancelado no iFood vivo aqui, o
- *   cancelamento que o iFood nao fechou): diz a situacao, sempre.
- * - `word`: "Atrasado" (ou "Critico"), com a idade ao lado.
- *
- * QUEM esta atrasado nao se decide aqui: `late` vem do chamador
- * (`isOrderLate`, os limiares de `orders.utils.ts`). Aqui so se decide que
- * palavra aparece.
- *
- * A DECISAO DO iFOOD NAO CONTA. A disputa e o cancelamento do cliente nao
- * dizem nada sobre a cozinha: a regra le o passo do pedido SEM eles, o mesmo
- * que o detalhe usa para dizer se o pedido esta pronto para sair. Onde a
- * decisao ocupa o lugar da palavra (a linha), isso e do lugar, nao da regra.
- */
-export type DelaySpeech = "silent" | "situation" | "word";
-
-export function delaySpeechOf(input: OrderNextActionInput): DelaySpeech {
-  if (!input.late) return "silent";
-  const kitchen = orderNextAction({
-    ...input,
-    disputeOpen: false,
-    disputeExpiresAt: null,
-    consumerCancellation: null,
-  });
-  if (kitchen.group === "rota") return "silent";
-  if (
-    // Quem pede decisao diz a situacao ("Cancelado no iFood", "iFood negou",
-    // "Aceitar", "Rascunho"), nunca "Atrasado" (prototipo, `pc-partner`): o
-    // pedido cancelado la e vivo aqui nao se resolve correndo com a cozinha.
-    kitchen.group === "decidir" ||
-    kitchen.kind === "noRun" ||
-    (kitchen.kind === "awaitDispatch" && input.order.origin === "PUBLIC_LINK") ||
-    (kitchen.group === "prontos" && kitchen.clock?.kind === "readySince")
-  ) {
-    return "situation";
-  }
-  return "word";
-}
-
-/**
- * A LINHA DA FILA DIZ "ATRASADO" (OU "CRITICO")? A regra unica, menos o que e
- * do LUGAR: na linha, a decisao de dinheiro com prazo ("Negociacao · 12:30",
- * "Cancelamento · 04:10") ocupa o lugar da palavra. A palavra e a idade ao
- * lado perguntam aqui. A COR nao: ela segue `isOrderLate` (`orderRowState`).
- */
-export function rowSaysLate(input: OrderNextActionInput): boolean {
-  if (delaySpeechOf(input) !== "word") return false;
-  const kind = orderNextAction(input).kind;
-  return kind !== "dispute" && kind !== "consumerCancellation";
-}
-
-/**
- * O TOM QUE O ATRASO IMPOE ao que fala no lugar dele (Onda 3, A5), o MESMO
- * na linha e no detalhe: a palavra "Atrasado" e perigo; a situacao no lugar
- * dela fica no tom DELA, e pelo menos em ALERTA -- "Sem corrida" e "Cancelado
- * no iFood" sao perigo, "pronto ha 12:40" e "Falta despachar" sao alerta.
- * Nunca rebaixa um perigo. Em silencio, nada.
- */
-export function delayToneOf(
-  input: OrderNextActionInput,
-): "danger" | "warning" | null {
-  const speech = delaySpeechOf(input);
-  if (speech === "word") return "danger";
-  if (speech === "silent") return null;
-  const situation = orderNextAction({
-    ...input,
-    disputeOpen: false,
-    disputeExpiresAt: null,
-    consumerCancellation: null,
-  });
-  return situation.tone === "danger" ? "danger" : "warning";
-}
-
-const TONE_WEIGHT = { plain: 0, warning: 1, danger: 2 } as const;
-
-/** O tom mais forte entre o do proprio relogio e o piso do atraso. */
-export function atLeastTone<T extends keyof typeof TONE_WEIGHT>(
-  tone: T,
-  floor: "danger" | "warning" | null,
-): T | "danger" | "warning" {
-  if (!floor) return tone;
-  return TONE_WEIGHT[floor] > TONE_WEIGHT[tone] ? floor : tone;
-}
-
 export function orderNextAction(
   input: OrderNextActionInput,
 ): OrderNextAction {
@@ -686,8 +449,7 @@ export function orderNextAction(
       return {
         group,
         kind: "dispute",
-        // "Negociacao": o nome que o prototipo aprovado da a disputa na linha.
-        labelKey: "orders.queueRow.negotiation",
+        labelKey: "orders.nextAction.dispute",
         tone: "danger",
         clock: input.disputeExpiresAt
           ? { kind: "countdown", at: input.disputeExpiresAt }
@@ -704,18 +466,6 @@ export function orderNextAction(
         tone: "danger",
         // O prazo so existe se o parceiro o publicou. Sem ele, sem relogio.
         clock: expiresAt ? { kind: "countdown", at: expiresAt } : null,
-        concludes: false,
-      };
-    }
-    // Cancelado aqui e o iFood nao fechou: sem prazo publicado, sem relogio.
-    const problem = cancellationProblemOf(order);
-    if (problem) {
-      return {
-        group,
-        kind: "cancellationProblem",
-        labelKey: problem.labelKey,
-        tone: problem.tone,
-        clock: null,
         concludes: false,
       };
     }
@@ -738,7 +488,7 @@ export function orderNextAction(
     // Rascunho da CASA nao tem parceiro para aceitar: ele so precisa ser
     // concluido no balcao/mesa. "Aceitar" ali mandaria procurar um botao que
     // nao existe.
-    if (!isMarketplaceOrigin(order.origin) && order.origin !== "PUBLIC_LINK") {
+    if (order.origin !== "IFOOD" && order.origin !== "PUBLIC_LINK") {
       return {
         group,
         kind: "draft",
@@ -766,21 +516,6 @@ export function orderNextAction(
 
   if (group === "prontos") {
     const action = readyAction(input);
-    /*
-     * FALTA DESPACHAR (decisao D6, prototipo `lj-despacho`): a entrega da loja
-     * online com a corrida pronta e sem despacho. A linha diz o que falta no
-     * lugar de "pronto ha", em tom de alerta; o iFood de frota propria
-     * continua com "pronto ha". O detalhe mostra "Pronto ha" no numero grande
-     * com o `readyAt` da propria entrada (o mesmo da fila).
-     */
-    if (action.kind === "awaitDispatch" && order.origin === "PUBLIC_LINK") {
-      return {
-        group,
-        ...action,
-        labelKey: "orders.queueRow.awaitDispatch",
-        clock: null,
-      };
-    }
     return {
       group,
       ...action,
@@ -789,21 +524,6 @@ export function orderNextAction(
   }
 
   if (group === "producao") {
-    /*
-     * SEM CORRIDA VENCE O ATRASO, como no prototipo: atrasado o pedido ainda
-     * sai; sem corrida, ninguem o leva. Sem relogio de proposito: a situacao
-     * fala no lugar do tempo, e a linha mostra a idade ao lado.
-     */
-    if (storefrontDeliveryWithoutRun(order)) {
-      return {
-        group,
-        kind: "noRun",
-        labelKey: "orders.queueRow.noRun",
-        tone: "danger",
-        clock: null,
-        concludes: false,
-      };
-    }
     if (input.late) {
       return {
         group,
@@ -850,38 +570,6 @@ export function orderNextAction(
     };
   }
 
-  const cancellation = channelCancellationOf(order);
-  /*
-   * CANCELAMENTO PEDIDO AO iFOOD, sem resposta ainda. O pedido parou aqui e
-   * mora em Concluidos (como no prototipo), mas a linha nao diz "Cancelado"
-   * como fato consumado: diz que espera o iFood, em tom de alerta.
-   */
-  if (cancellation === "REQUESTED") {
-    return {
-      group,
-      kind: "cancellationPending",
-      labelKey: "orders.queueRow.cancelPending",
-      tone: "warning",
-      clock: null,
-      concludes: false,
-    };
-  }
-  /*
-   * CANCELADO PELO iFOOD. Fica em Concluidos ate o dono decidir se ele pede
-   * decisao (pergunta D3 aberta): a acao nao tem botao e nao ha regra de
-   * saida. O texto da direita vai em tom de perigo, para nao parecer um
-   * cancelamento da casa.
-   */
-  if (cancellation === "CANCELLED_BY_PARTNER") {
-    return {
-      group,
-      kind: "cancelled",
-      labelKey: "orders.nextAction.cancelledByPartner",
-      tone: "danger",
-      clock: null,
-      concludes: false,
-    };
-  }
   return {
     group,
     kind: order.status === "CANCELLED" ? "cancelled" : "done",
@@ -895,85 +583,12 @@ export function orderNextAction(
   };
 }
 
-/** O que a tabela le de um ticket do link (o tipo da API, so os campos). */
-export type TicketNextActionInput = {
-  ticket: { createdAt: string; scheduledFor?: string | null };
-  /** O ticket veio da fila de AGENDADOS do servidor (`queue=scheduled`). */
-  scheduled: boolean;
-  /**
-   * Quando o servidor promove o agendado para a fila de agora. Ainda nao vem
-   * na resposta (decisao D5): sem ele, sem relogio -- a linha diz a hora
-   * combinada com o texto que ja existe.
-   */
-  promotesAt?: string | null;
-};
-
-/**
- * O PROXIMO PASSO DE UM PEDIDO DO LINK QUE AINDA NAO E PEDIDO.
- *
- * O ticket do link (`PublicOrderTicket`) so vira `Order` no aceite. Ate la ele
- * espera decisao: "Precisa de voce", com o tempo de espera do cliente
- * correndo desde a chegada. O agendado mora em Agendados. Nunca conclui: o
- * aceite e a recusa sao da coluna de acao, nunca da linha.
- *
- * Mesma tabela dos pedidos de proposito: o rotulo, o grupo e o tom do ticket
- * nao podem nascer numa segunda regra da tela.
- */
-export function ticketNextAction(input: TicketNextActionInput): OrderNextAction {
-  if (input.scheduled) {
-    return {
-      group: "agendados",
-      kind: "scheduled",
-      labelKey: "orders.nextAction.scheduled",
-      tone: "neutral",
-      clock: input.promotesAt
-        ? { kind: "opensAt", at: input.promotesAt }
-        : null,
-      concludes: false,
-    };
-  }
-  /*
-   * O AGENDADO QUE JA ENTROU NA FILA DE AGORA (o servidor o promove quando
-   * falta o tempo de preparo) continua com HORA MARCADA. "ha N min" contado da
-   * criacao (que pode ser de dias atras) seria falso, e um pedido para outra
-   * hora no meio da fila de agora sem a hora a vista e o que faz a cozinha
-   * produzir cedo demais. Sem relogio aqui: a linha e a coluna dizem a hora
-   * marcada.
-   */
-  if (input.ticket.scheduledFor) {
-    return {
-      group: "decidir",
-      kind: "ticket",
-      labelKey: "orders.nextAction.accept",
-      tone: "brand",
-      clock: null,
-      concludes: false,
-    };
-  }
-  return {
-    group: "decidir",
-    kind: "ticket",
-    labelKey: "orders.nextAction.accept",
-    // "ha 3 min" na cor da marca, como no prototipo: e o cliente esperando.
-    tone: "brand",
-    clock: { kind: "since", at: input.ticket.createdAt },
-    concludes: false,
-  };
-}
-
 /** Estado da borda esquerda da linha — a mesma cor de estado das duas telas. */
 export type OrderRowState = "new" | "prep" | "ready" | "late" | "done" | "plain";
 
 export function orderRowState(input: OrderNextActionInput): OrderRowState {
   const group = orderGroup(input);
   if (group === "concluidos") return "done";
-  /*
-   * A COR DIZ QUE O PEDIDO ESTA ATRASADO (`isOrderLate`), diga a linha o que
-   * disser: o chip "Atrasados N" e o filtro contam pela mesma regra, e clicar
-   * nele tem de achar as linhas pintadas. A palavra e outra pergunta
-   * (`rowSaysLate`); onde ela nao aparece, a linha escreve "Atrasado" so para
-   * o leitor de tela -- o atraso nunca fica so na cor.
-   */
   if (input.late) return "late";
   if (group === "prontos") return "ready";
   if (group === "producao") {

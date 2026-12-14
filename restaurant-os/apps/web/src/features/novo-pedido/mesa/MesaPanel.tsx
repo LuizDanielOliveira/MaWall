@@ -32,27 +32,18 @@ import { filterTables, PEOPLE_MAX, PEOPLE_MIN, type SessionLine, type TableView 
  * itens, como "Ir para os itens". O toque so escolhe. Esc no filtro com texto
  * so limpa o filtro.
  *
- * Na Comanda viva (>= 1280 px) este passo mora na folha "Qual mesa?"
- * (`ClientSheet` no modal): os ladrilhos crescem, a conta fica na coluna da
- * direita e o "Lancar nesta mesa" vai ao rodape da folha.
- *
  * Comentario sem acento (catraca de i18n).
  */
 
+const GAP = 6;
 const MIN_W = 64;
 const MIN_H = 52;
+const MAX_W = 150;
+const MAX_H = 104;
 const MANY = 16;
-const GAP = 6;
-/**
- * O teto do ladrilho. Na folha da Comanda viva (>= 1280 px) os ladrilhos
- * crescem como no prototipo (~150 px, o numero de 30 px); abaixo, os de hoje.
- * O espaco entre eles e o mesmo (a paginacao nao muda com o desenho).
- */
-const SIZES = { small: { maxW: 150, maxH: 104 }, big: { maxW: 180, maxH: 150 } } as const;
 
 /** Mesas do tamanho que a caixa comporta (o mesmo calculo do prototipo). */
-function fitTables(count: number, width: number, height: number, big = false) {
-  const { maxW: MAX_W, maxH: MAX_H } = big ? SIZES.big : SIZES.small;
+function fitTables(count: number, width: number, height: number) {
   let best: { cols: number; rows: number; w: number; h: number; score: number } | null = null;
   for (let cols = 1; cols <= 12; cols += 1) {
     const w = (width - (cols - 1) * GAP) / cols;
@@ -75,7 +66,7 @@ export default function MesaPanel() {
   const np = useNp();
   const wide = np.mode === "wide";
   return (
-    <div className={`np-mesa np-client${wide ? "" : " np-mesa-one"}${np.desenhoNovo ? " npt" : ""}`} data-step="client">
+    <div className={`np-mesa np-client${wide ? "" : " np-mesa-one"}`} data-step="client">
       <Tables />
       <Detail />
     </div>
@@ -170,7 +161,7 @@ function TableGrid() {
   const list = useMemo(() => filterTables(mesa.tables, query), [mesa.tables, query]);
   // A grade tem 2 px de folga de cada lado (o anel do foco): fora da conta, a
   // ultima coluna saia cortada.
-  const fit = fitTables(Math.max(1, list.length), Math.max(0, box.w - 4), Math.max(0, box.h - 4), np.desenhoNovo);
+  const fit = fitTables(Math.max(1, list.length), Math.max(0, box.w - 4), Math.max(0, box.h - 4));
   const per = Math.max(1, fit.cols * fit.rows);
   const pages = Math.max(1, Math.ceil(list.length / per));
   const selectedAt = list.findIndex((table) => table.id === draft.table?.tableId);

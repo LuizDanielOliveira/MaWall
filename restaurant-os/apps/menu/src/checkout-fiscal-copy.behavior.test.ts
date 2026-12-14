@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import * as api from './api.ts';
 import { tf } from './strings-fiscal.ts';
 import { createCheckoutDraft } from './state/checkout-draft.ts';
-import { click, loadComponent, mount } from '../../web/src/lib/test-support/component-harness.mjs';
+import { loadComponent, mount } from '../../web/src/lib/test-support/component-harness.mjs';
 
 const noop = () => {};
 window.matchMedia = (media: string) => ({ media, matches: false, onchange: null,
@@ -31,10 +31,6 @@ const props = {
 test('entrega explica que a emissao aguarda CPF/CNPJ; retirada preserva documento opcional', async () => {
   const view = await mount(CheckoutScreen, props);
   try {
-    // Por etapas o CPF mora numa folha: a linha "CPF na nota" abre o campo com a explicacao.
-    const row = [...view.element.querySelectorAll('.shop-checkout-extras__row')].find((item) => /CPF na nota/.test(item.textContent ?? ''));
-    assert.ok(row);
-    await click(row);
     assert.equal(view.element.querySelector('#checkout-fiscal-hint')?.textContent, tf.hint);
     await view.render({ ...props, fulfillment: 'DELIVERY' });
     const field = view.element.querySelector('[aria-describedby="checkout-fiscal-hint"]') as HTMLInputElement;

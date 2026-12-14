@@ -51,8 +51,6 @@ function montar(
     ownedProducts?: number;
     mediaBase?: string;
     settings?: Record<string, unknown> | null;
-    /** A faixa de preparo gravada, lida com a linha travada (H3b-3). */
-    band?: { min: number; max: number };
     freeCoupon?: {
       id: string;
       active: boolean;
@@ -123,10 +121,6 @@ function montar(
     $transaction: jest
       .fn()
       .mockImplementation((cb: (tx: unknown) => unknown) => cb(prisma)),
-    // A trava da linha de BranchSettings (16/11/2026), que devolve a faixa.
-    $queryRaw: jest
-      .fn()
-      .mockResolvedValue([input.band ?? { min: 20, max: 40 }]),
   };
   const audit = {
     create: jest.fn((row: Record<string, unknown>) => {
@@ -270,17 +264,6 @@ describe('UpdateStorefrontDto v5', () => {
     ).toEqual(['upsellProductIds']);
     expect(await validar({ iconUrl: 'https://x' })).toEqual(['iconUrl']);
   });
-
-  it('recusa `null` nos tres numeros do relogio do pronto (H3b-2)', async () => {
-    for (const campo of [
-      'prepMinutesMin',
-      'prepMinutesMax',
-      'deliveryExtraMinutes',
-    ]) {
-      expect(await validar({ [campo]: null })).toEqual([campo]);
-      expect(await validar({ [campo]: 30 })).toEqual([]);
-    }
-  });
 });
 
 describe('StorefrontAdminService — branch Club presentation', () => {
@@ -371,21 +354,6 @@ describe('StorefrontAdminService — regras cruzadas (§3.3)', () => {
     expect(ok.prisma.branchSettings.upsert).toHaveBeenCalledWith(
       expect.objectContaining({ update: { publicOrderAcceptsTable: true } }),
     );
-  });
-
-  it('faixa de preparo com um campo so vale contra o gravado (H3b-3)', async () => {
-    for (const corpo of [{ prepMinutesMin: 90 }, { prepMinutesMax: 5 }]) {
-      const h = montar({ band: { min: 20, max: 40 } });
-      expect(await mensagemDaRecusa(() => h.service.update(DONO, corpo))).toBe(
-        'O tempo minimo nao pode ser maior que o maximo',
-      );
-      expect(h.prisma.branchSettings.upsert).not.toHaveBeenCalled();
-    }
-    // Igual ao outro extremo passa; o corpo com os dois continua mandando.
-    const ok = montar({ band: { min: 20, max: 40 } });
-    await ok.service.update(DONO, { prepMinutesMin: 40 });
-    await ok.service.update(DONO, { prepMinutesMin: 90, prepMinutesMax: 120 });
-    expect(ok.prisma.branchSettings.upsert).toHaveBeenCalledTimes(2);
   });
 
   it('distancia exige coordenada', async () => {
@@ -530,7 +498,7 @@ describe('StorefrontAdminService.get — D20 e os defaults v5', () => {
       paymentFirst: true,
       homeVariant: 'CAPA',
       productVariant: 'PAGE',
-      checkoutVariant: 'STEPS',
+      checkoutVariant: 'SINGLE',
       // Agendamento desligado por padrao desde 03/10/2026 (R4).
       scheduleEnabled: false,
       scheduleMinLeadMinutes: 30,

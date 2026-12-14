@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { loadTurnstile, type CaptchaDescriptor } from '../state/turnstile';
 import { tcap } from '../strings-captcha';
-import { Icon } from './Icon';
 
 /** Transient proof. Closing, expiry and a failed script never authorize a command. */
 export function CaptchaDialog({ descriptor, onProof, onCancel, action = 'checkout' }: {
@@ -34,15 +33,13 @@ export function CaptchaDialog({ descriptor, onProof, onCancel, action = 'checkou
     }).catch(() => { if (active) setStatus('failed'); });
     return () => { active = false; dispose?.(); };
   }, [descriptor.provider, descriptor.siteKey, attempt, action]);
-  const bad = status === 'failed' || descriptor.provider !== 'turnstile';
-  return <div className={`shop-info__block shop-captcha${bad ? ' is-bad' : ''}`} data-status={status}>
-      <span className="shop-captcha__mark" aria-hidden="true"><Icon name={bad ? 'alert' : 'shield'} /></span>
-      <p className="shop-captcha__hint">{descriptor.provider === 'turnstile' ? action === 'customer-login' ? 'Confirme para continuar com segurança.' : tcap.hint : tcap.unsupported}</p>
+  return <div className="shop-info__block">
+      <p>{descriptor.provider === 'turnstile' ? action === 'customer-login' ? 'Confirme para continuar com segurança.' : tcap.hint : tcap.unsupported}</p>
       {descriptor.provider === 'turnstile' ? <>
-        <div ref={host} className="shop-captcha__frame" aria-label={tcap.frame} />
-        {status === 'loading' ? <p className="shop-captcha__wait" role="status">{tcap.loading}</p> : null}
-        {status === 'failed' ? <><p className="shop-captcha__fail" role="alert">{tcap.failed}</p><button type="button" className="shop-btn shop-btn--primary" onClick={() => setAttempt(value => value + 1)}>{tcap.retry}</button></> : null}
+        <div ref={host} aria-label={tcap.frame} />
+        {status === 'loading' ? <p role="status">{tcap.loading}</p> : null}
+        {status === 'failed' ? <><p role="alert">{tcap.failed}</p><button type="button" onClick={() => setAttempt(value => value + 1)}>{tcap.retry}</button></> : null}
       </> : null}
-      <button type="button" className="shop-btn shop-btn--ghost" onClick={onCancel}>{action === 'customer-login' ? 'Voltar ao login' : tcap.cancel}</button>
+      <button type="button" onClick={onCancel}>{action === 'customer-login' ? 'Voltar ao login' : tcap.cancel}</button>
     </div>;
 }

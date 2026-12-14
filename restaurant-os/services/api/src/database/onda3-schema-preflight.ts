@@ -2,34 +2,6 @@ import { Client } from 'pg';
 
 export const ONDA3_REQUIRED_MIGRATIONS = [
   {
-    // Aceite automatico na entrega (22/11/2026): a coluna
-    // `publicOrderAutoAcceptDelivery` de `BranchSettings`. Mesma barreira do
-    // pronto pelo tempo, logo abaixo: o client novo pede a coluna em toda
-    // leitura de `BranchSettings` sem `select` explicito, e um worker que
-    // suba antes da migracao quebraria nelas.
-    name: '20261122120000_aceite_automatico_na_entrega',
-    checksum:
-      'a677f617866855cdbc75208255c0cc7229a6eb5bfb47ba4cb283b62457a17fe4',
-  },
-  {
-    // Pronto pelo tempo (15/11/2026), passo 1: os tres campos da filial
-    // (`readyAuthority`, `readyClockCounter`, `readyOverdueAlert`). Barreira
-    // para os workers: o client novo le as colunas em todo SELECT de
-    // `BranchSettings` sem `select` explicito, e o worker critico (o tique do
-    // agendado, o encalhado e o vigia do pronto) nao pode subir antes delas.
-    name: '20261115120000_pronto_pelo_tempo_filial',
-    checksum:
-      '72a5387c15b1250ee6ddbb20a79c072d62f0a6d12869b1025f692efef48f2669',
-  },
-  {
-    // Pronto pelo tempo, passo 2: o relogio congelado na comanda
-    // (`KitchenTicket.ready*`). Mesma barreira: toda comanda nova grava as
-    // colunas, e uma leitura sem `select` as pede.
-    name: '20261115120100_pronto_pelo_tempo_comanda',
-    checksum:
-      '446fef402e2bc43974a587b066a311d97596da4a26fc7e3eb188e66c87c6ed23',
-  },
-  {
     // Onda R1 (02/10/2026): ponto focal da capa, link de redefinir acesso
     // emitido pela equipe e aviso de inatividade. Barreira para os workers: o
     // client novo le as tres colunas em todo SELECT sem `select` explicito.
@@ -311,18 +283,6 @@ export const ONDA3_REQUIRED_ENUMS = [
 ] as const;
 
 export const ONDA3_REQUIRED_COLUMNS = [
-  // Aceite automatico na entrega (22/11/2026).
-  ['BranchSettings', 'publicOrderAutoAcceptDelivery'],
-  // Pronto pelo tempo (15/11/2026): as nove colunas das duas migracoes acima.
-  ['BranchSettings', 'readyAuthority'],
-  ['BranchSettings', 'readyClockCounter'],
-  ['BranchSettings', 'readyOverdueAlert'],
-  ['KitchenTicket', 'readyDueAt'],
-  ['KitchenTicket', 'readyDeadlineAt'],
-  ['KitchenTicket', 'readyHow'],
-  ['KitchenTicket', 'readyById'],
-  ['KitchenTicket', 'readySnoozedAt'],
-  ['KitchenTicket', 'readySnoozedFromAt'],
   ['BranchSettings', 'publicLoyaltyTeaser'],
   ['BranchSettings', 'publicRequireCustomerAccountBeforePayment'],
   ['BranchSettings', 'publicCustomerSavedCardsEnabled'],

@@ -42,7 +42,6 @@ export function TabBar({ desktop = false }: { desktop?: boolean }) {
       onClick={() => shell.goTo({ step: tab.step })}>
       <span className="shop-tabbar__icon"><Icon name={tab.icon} />
         {tab.step === "orders" && shell.activeOrders.length > 0 ? <span className="shop-tabbar__badge">{shell.activeOrders.length}</span> : null}
-        {tab.step === "coupons" && shell.giftWaiting ? <span className="shop-tabbar__badge" aria-hidden="true">1</span> : null}
       </span><span>{tab.label}</span>
     </button>)}
   </nav>;

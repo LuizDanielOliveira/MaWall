@@ -21,7 +21,7 @@ export const CATALOG_REASON_MIN: number;
 export const CATALOG_REASON_MAX: number;
 export const CATALOG_PLAN_TTL_MS: number;
 
-export { providerSupportsCatalogPublication } from "./catalog-publication-providers";
+export function providerSupportsCatalogPublication(provider: string): boolean;
 export function publishedPriceCents(
   item: Pick<CatalogPublicationItemPlan, "priceCents" | "priceDeltaCents">,
 ): number | null;

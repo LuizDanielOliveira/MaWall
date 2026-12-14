@@ -138,8 +138,6 @@ const ptBRIntegrations = {
         fiscalBody:
           "Consulte a conexão fiscal e os recursos disponíveis para sua loja.",
         csvBody: "Importe dados do seu sistema por arquivo.",
-        ninetyNineFoodBody:
-          "Receba, aceite e despache os pedidos da 99Food no MaWall. A conexão usa o aplicativo do MaWall: a loja só autoriza.",
         configure: "Configurar iFood",
         open: "Abrir integração",
         paymentAction: "Configurar recebimento",
@@ -541,33 +539,6 @@ const ptBRIntegrations = {
             "Este produto já não tem vínculo com o iFood. Recarregue a lista.",
           INTEGRATION_CONNECTION_TERMINAL:
             "Esta conexão está encerrada e não aceita vínculos.",
-          INTEGRATION_PRODUCT_LINK_CATEGORY_INVALID:
-            "Essa categoria não é do cardápio desta marca. Escolha outra.",
-          INTEGRATION_PRODUCT_LINK_ISSUE_NOT_FOUND:
-            "Este item não está mais retido. Recarregue a lista.",
-          INTEGRATION_PRODUCT_LINK_PRICE_INVALID:
-            "Informe um preço válido para o produto.",
-        },
-        // "Criar produto e vincular" (07/11/2026): o item retido que não existe
-        // aqui vira produto com o nome exato do iFood e já sai vinculado.
-        // Erros cabem em 2 linhas a 360 px.
-        create: {
-          open: "Criar produto e vincular",
-          aria: "Criar o produto “{{name}}” e vincular",
-          lead: "“{{name}}” entra no cardápio da marca com este nome e já sai vinculado.",
-          category: "Categoria",
-          categoryPlaceholder: "Escolha a categoria",
-          price: "Preço",
-          submit: "Criar e vincular",
-          submitting: "Criando…",
-          cancel: "Cancelar",
-          done: "“{{name}}” criado e vinculado. O pedido entra na fila na próxima leitura do iFood.",
-          noCategories:
-            "Para criar o produto aqui, cadastre uma categoria desta marca no cardápio.",
-          nameTaken:
-            "Já existe um produto com este nome. Escolha-o em “Produto daqui” e vincule.",
-          forbidden: "Seu acesso não permite cadastrar produtos.",
-          generic: "Não foi possível criar o produto. Tente de novo.",
         },
       },
       hub: {
@@ -1295,43 +1266,7 @@ const ptBRIntegrations = {
           saturday: "Sábado",
           sunday: "Domingo",
         },
-        storeAuthorization: {
-          title: "Autorizar a loja na 99Food",
-          appShopId:
-            "Código desta loja no MaWall (AppShopID): {{id}}. Se o link não ligar a loja, vincule pelo portal da 99Food com este código.",
-          hint: "Para a 99Food mandar os pedidos de uma loja real para cá, o administrador da loja na 99Food precisa autorizar o MaWall. Gere o link, abra com o login de administrador da loja e escolha a loja certa (escolher a errada liga os pedidos da loja errada).",
-          generate: "Gerar link de autorização",
-          generating: "Gerando…",
-          open: "Abrir o link",
-          copy: "Copiar link",
-          copied: "Link copiado.",
-        },
-        menuUpload: {
-          title: "Cardápio na 99Food",
-          hint: "Envia o cardápio inteiro desta filial. Cada item vai com o código do produto daqui, e os pedidos passam a casar sozinhos com os produtos. Foto não vai (a 99Food só aceita imagem enviada por ela).",
-          preview: "{{items}} itens em {{categories}} categorias vão subir.",
-          skipped: "{{count}} produtos ficam de fora:",
-          send: "Enviar cardápio para a 99Food",
-          sending: "Enviando…",
-          sent: "Cardápio enviado. A 99Food está processando.",
-          status0: "Na fila da 99Food…",
-          status1: "Cardápio publicado na 99Food.",
-          status2: "A 99Food recusou o cardápio: {{message}}",
-          status3: "A 99Food vai tentar de novo…",
-          status4: "A 99Food está processando…",
-        },
-        customerRequests: {
-          title: "Pedidos do cliente pelo app",
-          hint: "Desligado (padrão da 99Food), o atendimento dela decide sozinho. Ligado, os pedidos de cancelamento e de reembolso do cliente chegam em Pedidos para a loja aceitar ou negar. Sem resposta, o cancelamento é negado em 5 minutos e o reembolso é aceito.",
-          cancel: "Receber pedidos de cancelamento",
-          refund: "Receber pedidos de reembolso",
-          save: "Salvar na 99Food",
-          saving: "Salvando…",
-          saved: "Preferência salva na 99Food.",
-        },
         pause: {
-          untilReopened:
-            "Na 99Food a loja fica fechada até você reabrir aqui (ela não reabre sozinha).",
           notReopenable:
             "Pausa aplicada pelo iFood — só o Portal do Parceiro reabre.",
           activeNow: "Loja pausada agora, até {{end}}.",
@@ -1466,9 +1401,6 @@ const ptBRIntegrations = {
         title: "Nenhuma conexão configurada",
         body: "Comece pela fixture para validar o fluxo sem atribuir capacidade produtiva.",
         cta: "Configurar primeira conexão",
-        ninetyNineFoodBody:
-          "Conecte a 99Food em um clique. Depois, gere na aba Loja o link para o administrador da loja autorizar.",
-        ninetyNineFoodCta: "Conectar 99Food",
       },
       detail: {
         shadowReadOnly: "sombra, somente leitura",
@@ -1540,16 +1472,6 @@ const ptBRIntegrations = {
         sourceRefLabel: "sourceRef gerenciado pelo servidor",
         sourceRefHint:
           "Não há upload no navegador. Sem CSV_SOURCE_LOADER no backend, o teste falhará fechado.",
-        ninetyNineFood: {
-          managed:
-            "O aplicativo da 99Food já está no MaWall: não precisa digitar nada. Depois de conectar, gere na aba Loja o link para o administrador da loja autorizar.",
-          store:
-            "Loja que será conectada: {{name}}. Cada marca tem a sua loja na 99Food — para outra marca, troque a marca no topo antes de conectar.",
-          appShopId: "AppShopID",
-          appShopIdHint: "O ID da loja que você cadastrou no portal da 99Food.",
-          appId: "APP ID",
-          appSecret: "Secret do aplicativo",
-        },
         sandboxSecret: "Credencial do sandbox",
         secretHint:
           "A credencial é protegida no servidor e não será exibida novamente.",
@@ -1617,14 +1539,6 @@ const ptBRIntegrations = {
             "Espelho dos pedidos do marketplace pela Merchant API. Não aceita, não despacha e não cancela pedido no iFood.",
           readiness:
             "Use as credenciais do aplicativo autorizado nesta loja. O cadastro prepara o vínculo; a operação depende da liberação indicada no diagnóstico.",
-        },
-        ninetyNineFood: {
-          title: "99Food",
-          badge: "Pedidos",
-          description:
-            "Pedidos da 99Food no MaWall: aceitar, despachar, cancelar e fechar a loja pelo painel.",
-          readiness:
-            "Usa o aplicativo do MaWall. Depois de conectar, o administrador da loja autoriza pelo link da aba Loja.",
         },
       },
       health: {
@@ -2080,8 +1994,7 @@ const ptBRIntegrations = {
           help: "Produto sem praça cai na praça padrão da filial. Escolha uma para todos os produtos novos agora; dá para trocar depois, produto a produto, no cardápio.",
           noneTitle: "Esta filial não tem praça de produção cadastrada",
           noneBody:
-            "Os produtos vão nascer sem praça, e o pedido do iFood não vai aparecer na cozinha. Cadastre as praças em Cardápio › Produção.",
-          openProduction: "Abrir Cardápio › Produção",
+            "Os produtos vão nascer sem praça, e o pedido do iFood não vai aparecer na cozinha. Cadastre as praças em Configurações e defina a praça de cada produto no cardápio.",
         },
         permissionTitle: "Você não tem permissão para alterar o cardápio",
         permissionBody:

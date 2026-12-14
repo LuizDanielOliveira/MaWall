@@ -263,11 +263,6 @@ const MenuCenter = retryableLazyComponent(
   ),
 );
 import { StorefrontAlert } from "../features/commerce/StorefrontAlert";
-// O Cardapio novo: a porta e uma preferencia deste aparelho; a tela de antes
-// segue sendo o padrao. A tela nova chega num pedaco proprio (cardapio-entry).
-import { CardapioNovo } from "../features/cardapio/cardapio-entry";
-import { CardapioDoor } from "../features/cardapio/CardapioDoor";
-import { useCardapioExperience } from "../features/cardapio/use-cardapio-experience";
 
 const OrdersCenter = retryableLazyComponent(() =>
   loadSectionModule<typeof OrdersCenterModule>("orders").then(
@@ -386,7 +381,6 @@ export function OperationalDashboard() {
   useWorkspaceHistoryTracking();
   const { t } = useTranslation();
   const { token, user, logout, sessionVersion, authorizationIdentity } = useAuth();
-  const cardapioExperience = useCardapioExperience();
   // A troca de fuso, moeda ou idioma remonta a arvore regional. O rascunho
   // fica apenas em memoria, vinculado a conta/filial e epoca desta sessao.
   const draftScope = settingsDraftScope(user, sessionVersion);
@@ -736,13 +730,6 @@ export function OperationalDashboard() {
   const [helpDrawerOpen, setHelpDrawerOpen] = useState(false);
   const [operationTarget, setOperationTarget] =
     useState<OperationalAlertTarget | null>(null);
-  // O alvo da Central na Tela de Tudo vale por UMA visita: ela remonta a cada
-  // volta (fora de KEEP_ALIVE_SECTIONS) e reabria a folha do pedido (R2-1).
-  // So a troca de secao limpa: o alvo chega antes da navegacao (transicao).
-  useEffect(() => {
-    if (activeSection !== "tudo")
-      setOperationTarget((target) => (target?.section === "tudo" ? null : target));
-  }, [activeSection]);
 
   // Troca de seção como TRANSIÇÃO: o React mantém a tela atual visível
   // enquanto o chunk lazy da próxima carrega — sem flash branco do Suspense.
@@ -767,9 +754,6 @@ export function OperationalDashboard() {
         replace?: boolean;
         settingsPanel?: "users" | "financial";
         handoffTarget?: HandoffDestination;
-        // A busca do endereco que a tela de destino le ao montar (o lugar do
-        // Cardapio, `lib/cardapio-entradas.ts`). Com "?" na frente.
-        search?: string;
       } = {},
     ) => {
       if (
@@ -786,9 +770,9 @@ export function OperationalDashboard() {
           ? dashboardSettingsPath(options.settingsPanel)
         : dashboardSectionPath(section);
       const proceed = () => {
-      if (window.location.pathname !== nextPath || (options.search && window.location.search !== options.search)) {
+      if (window.location.pathname !== nextPath) {
         const method = options.replace ? "replaceState" : "pushState";
-        window.history[method]({ restaurantOsDashboard: true }, "", `${nextPath}${options.search ?? ""}`);
+        window.history[method]({ restaurantOsDashboard: true }, "", nextPath);
         // A trava de largura depende da secao (V3-UX10): abaixo de 768 px a
         // Central abre com zoom e Pedidos nao. O `pushState` nao avisa
         // ninguem; este evento faz o App reavaliar a trava.
@@ -2011,11 +1995,6 @@ export function OperationalDashboard() {
               onGoToKitchen={() => setActiveSection("kitchen")}
               onGoToBar={() => setActiveSection("bar")}
               onGoToBilling={() => setActiveSection("billing")}
-              onGoToDelivery={
-                visibleSections.includes("delivery")
-                  ? () => setActiveSection("delivery")
-                  : undefined
-              }
               onOpenBill={openBill}
               onRefreshOperation={refreshOperationalData}
               onRemoteStateChange={reportOrdersRemoteState}
@@ -2029,7 +2008,6 @@ export function OperationalDashboard() {
         // bytes no caminho comum de toda rota.
         return (
           <TudoSection
-            focusOrderId={operationTarget?.section === "tudo" ? operationTarget.entityId : null}
             accessContext={sectionAccessContext}
             onOpenTable={focusTableInFloor}
             onGoTo={setActiveSection}
@@ -2100,8 +2078,8 @@ export function OperationalDashboard() {
           />
         );
 
-      case "menu": {
-        const menuCenter = (
+      case "menu":
+        return (
           <MenuCenter
             token={token}
             canView={sectionAllowsQuery(
@@ -2133,16 +2111,6 @@ export function OperationalDashboard() {
             onRemoteStateChange={reportMenuRemoteState}
           />
         );
-        // As mesmas props nas duas telas; a faixa so aparece sobre a de antes.
-        if (cardapioExperience === "novo")
-          return <CardapioNovo {...menuCenter.props} />;
-        return (
-          <>
-            <CardapioDoor />
-            {menuCenter}
-          </>
-        );
-      }
 
       case "inventory":
         return (
@@ -2237,10 +2205,7 @@ export function OperationalDashboard() {
             canImport={sectionAllowsAction("marketing", "catalog-import", sectionAccessContext)}
             canViewResults={sectionAllowsQuery("marketing", "results", sectionAccessContext)}
             onRemoteStateChange={reportMarketingRemoteState}
-            /* Os importados chegam desligados: o Cardapio abre em Produtos, fora do cardapio, novos primeiro.
-               A busca e a de `buscaDoCardapio("importados")` (lib/cardapio-entradas.ts), escrita aqui para
-               o painel nao levar mais um pedaco a toda rota (cardapio-entradas.test.mjs confere). */
-            onReviewMenu={visibleSections.includes("menu") ? () => navigateDashboard("menu", { search: "?area=produtos&filtro=fora&ordem=novos" }) : undefined}
+            onReviewMenu={visibleSections.includes("menu") ? () => setActiveSection("menu") : undefined}
             onOpenSinapse={visibleSections.includes("ai") ? (prompt) => {
               sinapseDraft.current = createChatDraftHandoff(prompt, sinapseDraftScope.current, () => sinapseDraftScope.current);
               setActiveSection("ai");
@@ -2440,7 +2405,7 @@ export function OperationalDashboard() {
               const context = { scope: keepAliveIdentity, runId, stepKey, createdAt: Date.now() };
               setOnboardingReturn(context);
               try { sessionStorage.setItem(ONBOARDING_RETURN_KEY, JSON.stringify(context)); } catch { /* only this mounted session retains it */ }
-              navigateDashboard(destination.target.section, { settingsPanel: destination.target.panel, search: destination.target.search });
+              navigateDashboard(destination.target.section, { settingsPanel: destination.target.panel });
             }}
             canManage={sectionAllowsAction(
               "onboarding",

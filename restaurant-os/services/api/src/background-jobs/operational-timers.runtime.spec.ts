@@ -1,7 +1,5 @@
 import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { TenantContextService } from '../database/tenant-context.service';
-import { ReadyOverdueMonitor } from '../kitchen/ready-overdue.monitor';
 import { AlertsEngineService } from '../operational-alerts/alerts-engine.service';
 import { LoadMonitor } from '../operational-load/load-monitor';
 
@@ -167,81 +165,5 @@ describe('operational timer ownership', () => {
     );
 
     services.alertsEngine.onModuleDestroy();
-  });
-
-  /*
-   * O VIGIA DO PRONTO VENCIDO (pronto pelo tempo, 15/11/2026): o timer inline
-   * so existe em desenvolvimento sem fila. Na API de producao (modo fila)
-   * quem roda e o job `kitchen.ready-overdue.scan`, e o timer nem nasce; no
-   * inline local, cada tique entra no escopo de sistema proprio
-   * (`ready-overdue-inline`), sem o qual a eleicao global morreria sob
-   * `enforce`.
-   */
-  function buildReadyOverdueMonitor(runtimeConfig: ConfigService) {
-    const scopes: Array<string | null> = [];
-    const tenantContext = new TenantContextService();
-    const watch = {
-      scan: jest.fn(() => {
-        const scope = tenantContext.current()?.scope;
-        scopes.push(scope?.kind === 'system' ? scope.name : null);
-        return Promise.resolve({});
-      }),
-    };
-    const monitor = new ReadyOverdueMonitor(
-      runtimeConfig,
-      watch as never,
-      tenantContext,
-    );
-    return { monitor, watch, scopes };
-  }
-
-  it('o vigia do pronto vencido nao cria timer na API de producao em fila', () => {
-    const { monitor, watch } = buildReadyOverdueMonitor(
-      config({
-        NODE_ENV: 'production',
-        REDIS_URL: 'redis://redis:6379',
-        BACKGROUND_JOBS_MODE: 'queue',
-        BACKGROUND_JOBS_ROLE: 'api',
-      }),
-    );
-
-    monitor.onModuleInit();
-
-    expect(jest.getTimerCount()).toBe(0);
-    expect(watch.scan).not.toHaveBeenCalled();
-  });
-
-  it('o vigia do pronto vencido respeita READY_OVERDUE_SCAN_ENABLED=false no inline', () => {
-    const { monitor } = buildReadyOverdueMonitor(
-      config({
-        NODE_ENV: 'development',
-        READY_OVERDUE_SCAN_ENABLED: 'false',
-      }),
-    );
-
-    monitor.onModuleInit();
-
-    expect(jest.getTimerCount()).toBe(0);
-  });
-
-  it('o vigia do pronto vencido roda no inline local dentro do escopo proprio', async () => {
-    const { monitor, watch, scopes } = buildReadyOverdueMonitor(
-      config({
-        NODE_ENV: 'development',
-        READY_OVERDUE_SCAN_INTERVAL_MS: 30_000,
-      }),
-    );
-
-    monitor.onModuleInit();
-    expect(jest.getTimerCount()).toBe(1);
-
-    await jest.advanceTimersByTimeAsync(29_999);
-    expect(watch.scan).not.toHaveBeenCalled();
-    await jest.advanceTimersByTimeAsync(1);
-    expect(watch.scan).toHaveBeenCalledTimes(1);
-    expect(scopes).toEqual(['ready-overdue-inline']);
-
-    monitor.onModuleDestroy();
-    expect(jest.getTimerCount()).toBe(0);
   });
 });

@@ -337,8 +337,6 @@ export type SessionBill = {
   serviceFeeCents: number;
   discountCents: number;
   totalCents: number;
-  /** O servico desta conta (contrato 5): `null` = o da casa. */
-  serviceFeeOverridePercent?: number | null;
   paidCents?: number;
   items?: Array<{ id: string; nameSnapshot: string; quantity: number; totalCents: number }>;
   splits?: unknown[];
@@ -382,15 +380,6 @@ export function serviceFeeOf(subtotalCents: number, percent: number) {
   return Math.round(subtotalCents * (percent / 100));
 }
 
-/** A conta da mesa depois de lancar: total, servico, subtotal (itens) e desconto. */
-export type TableProjection = { totalCents: number; serviceCents: number; subtotalCents: number; discountCents: number };
-
-function discountWithin(discountOf: ((subtotalCents: number) => number) | null | undefined, subtotal: number, kept: number): number {
-  if (!discountOf) return kept;
-  const cents = discountOf(subtotal);
-  return cents > subtotal ? 0 : cents;
-}
-
 /**
  * O QUE A CONTA DA MESA FICA DEPOIS DE LANCAR, pela regra do servidor
  * (`recalculateBill` em `orders.service` e `bills.service`):
@@ -404,43 +393,27 @@ function discountWithin(discountOf: ((subtotalCents: number) => number) | null |
  * nao ha projecao exata: `null`, e a tela mostra so os fatos.
  */
 export function projectBill(input: {
-  bill: Pick<SessionBill, "status" | "subtotalCents" | "serviceFeeCents" | "discountCents" | "serviceFeeOverridePercent"> | null;
+  bill: Pick<SessionBill, "status" | "subtotalCents" | "serviceFeeCents" | "discountCents"> | null;
   free: boolean;
   percent: number | null;
   reopening: boolean;
   addCents: number | null;
-  /**
-   * O servico DESTA conta (Ajustes, `PATCH /bills/:id/service`): vence o da
-   * filial e vale tambem com a conta pedida (`recalculateBill` do servidor).
-   */
-  servicePct?: number | null;
-  /**
-   * O desconto DESTA conta (Ajustes, `PATCH /bills/:id/discount`), sobre o
-   * subtotal depois de lancar; troca o que a conta tem. Maior que o subtotal
-   * nao entra (o envio trava com o Falta).
-   */
-  discountOf?: ((subtotalCents: number) => number) | null;
-}): TableProjection | null {
+}): { totalCents: number; serviceCents: number } | null {
   if (input.addCents == null) return null;
-  // O servico desta conta: o do ajuste; sem ajuste, o que a conta JA tem
-  // (`serviceFeeOverridePercent`); sem nenhum, o da casa.
-  const override = input.servicePct ?? input.bill?.serviceFeeOverridePercent ?? null;
-  const percent = override ?? input.percent;
+  const percent = input.percent;
   if (input.free) {
     // Mesa livre: a conta nasce no envio, aberta e sem desconto.
     if (percent == null) return null;
     const service = serviceFeeOf(input.addCents, percent);
-    const discount = discountWithin(input.discountOf, input.addCents, 0);
-    return { totalCents: Math.max(input.addCents + service - discount, 0), serviceCents: service, subtotalCents: input.addCents, discountCents: discount };
+    return { totalCents: Math.max(input.addCents + service, 0), serviceCents: service };
   }
   const bill = input.bill;
   if (!bill) return null;
-  const open = bill.status === "OPEN" || input.reopening || override !== null;
+  const open = bill.status === "OPEN" || input.reopening;
   if (open && percent == null) return null;
   const subtotal = bill.subtotalCents + input.addCents;
   const service = open ? serviceFeeOf(subtotal, percent as number) : bill.serviceFeeCents;
-  const discount = discountWithin(input.discountOf, subtotal, bill.discountCents);
-  return { totalCents: Math.max(subtotal + service - discount, 0), serviceCents: service, subtotalCents: subtotal, discountCents: discount };
+  return { totalCents: Math.max(subtotal + service - bill.discountCents, 0), serviceCents: service };
 }
 
 /** Os itens vivos (nao cancelados) dos rascunhos de pedido da sessao. */
@@ -651,7 +624,7 @@ export function tableSendBody(draft: Pick<Draft, "note">): { note?: string } {
  * (a sessao velha fechou): abrir de novo e outro comando, nunca o recibo velho.
  */
 export function mesaIdentity(
-  step: "open" | "resume" | "order" | "item" | "send" | "service" | "discount",
+  step: "open" | "resume" | "order" | "item" | "send",
   draft: Pick<Draft, "key">,
   detail: unknown,
   round = 0,

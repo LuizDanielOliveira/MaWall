@@ -90,16 +90,6 @@ type IfoodMerchantCapable = {
     context: AdapterContext,
     id: string,
   ) => Promise<void | { removed?: boolean }>;
-  /**
-   * Pedidos de cancelamento/reembolso do CLIENTE chegam para a loja decidir
-   * (ligado) ou ficam com o atendimento do parceiro (desligado). 99Food.
-   */
-  /** Link para a loja autorizar o aplicativo no parceiro (99Food). */
-  authorizationUrl?: (context: AdapterContext) => Promise<{ url: string }>;
-  setCustomerRequests?: (
-    context: AdapterContext,
-    input: { cancel: boolean; refund: boolean },
-  ) => Promise<void>;
   fetchOpeningHours?: (context: AdapterContext) => Promise<{
     storeId?: string;
     shifts: Array<{ dayOfWeek: string; start: string; duration: number }>;
@@ -694,78 +684,6 @@ export class ChannelMerchantService {
   }
 
   /**
-   * Link de autorizacao da loja no parceiro. Leitura: nao muda nada no
-   * parceiro ate o dono da loja autorizar la.
-   */
-  async authorizationUrl(
-    user: JwtPayload,
-    publicId: string,
-  ): Promise<{ url: string }> {
-    const { partner } = await this.partner(user, publicId);
-    if (!partner || typeof partner.adapter.authorizationUrl !== 'function') {
-      throw merchantUnavailableError();
-    }
-    try {
-      return await partner.adapter.authorizationUrl(partner.context);
-    } catch (error) {
-      throw new BadRequestException({
-        code: reasonOf(error),
-        message:
-          error instanceof Error && error.message
-            ? error.message.slice(0, 300)
-            : 'O parceiro nao devolveu o link agora.',
-      });
-    }
-  }
-
-  /**
-   * Liga/desliga o recebimento dos pedidos de cancelamento e reembolso do
-   * cliente no parceiro. E comando no provedor: mesma trava da pausa.
-   */
-  async setCustomerRequests(
-    user: JwtPayload,
-    publicId: string,
-    input: { cancel: boolean; refund: boolean },
-  ): Promise<{ cancel: boolean; refund: boolean }> {
-    const { branchId, connection, partner } = await this.partner(
-      user,
-      publicId,
-    );
-    if (!partner || typeof partner.adapter.setCustomerRequests !== 'function') {
-      throw merchantUnavailableError();
-    }
-    await this.killSwitch.assert(
-      { tenantId: user.tenantId, connectionId: connection.id },
-      'COMMAND_PROVIDER',
-    );
-    const value = {
-      cancel: input.cancel === true,
-      refund: input.refund === true,
-    };
-    try {
-      await partner.adapter.setCustomerRequests(partner.context, value);
-    } catch (error) {
-      throw new BadRequestException({
-        code: 'CHANNEL_MERCHANT_CUSTOMER_REQUESTS_FAILED',
-        message:
-          'O parceiro nao confirmou a mudanca. Confira no portal antes de tentar de novo.',
-        detail: reasonOf(error),
-      });
-    }
-    await this.audit.create({
-      tenantId: user.tenantId,
-      branchId,
-      userId: user.sub,
-      action: 'channel_merchant.customer_requests_set',
-      entity: 'IntegrationConnection',
-      entityId: connection.id,
-      after: value,
-      metadata: { provider: connection.provider, publicId },
-    });
-    return value;
-  }
-
-  /**
    * "Reabrir agora": remove a pausa no parceiro (204 reabre na hora).
    *
    * O 404 do parceiro (`InterruptionNotFound`) NAO e uma reabertura: a pausa
@@ -1159,13 +1077,6 @@ function merchantWriteError(error: unknown) {
       code: 'IFOOD_INTERRUPTION_OVERLAP',
       message:
         'Ja existe uma pausa cobrindo este periodo no iFood; reabra a pausa atual antes de criar outra.',
-    });
-  }
-  if (code === 'NINETYNINE_FOOD_RATE_LIMIT') {
-    return new BadRequestException({
-      code,
-      message:
-        'A 99Food permite uma mudanca da loja por minuto. Tente de novo em 1 minuto.',
     });
   }
   return new BadRequestException({

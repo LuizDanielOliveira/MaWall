@@ -32,7 +32,6 @@ import { readBranchRegionalization } from '../settings/branch-regionalization';
 import { caixaEsperadoCents } from './caixa-esperado';
 import { readPaymentReversals } from '../payments/payment-reversal-report';
 import { BrandReportQueryDto, ReportQueryDto } from './dto/report-query.dto';
-import { CHANNEL_ORDER_ORIGINS } from '../orders/channel-origin';
 
 type Range = {
   start: Date;
@@ -125,84 +124,6 @@ export class ReportsService {
       { tenantId, branchId },
       this.between(range),
     );
-  }
-
-  // ---- Descontos por motivo e por quem aprovou (10/11/2026) --------------
-
-  /**
-   * OS DESCONTOS DO PERIODO, POR MOTIVO E POR GERENTE. Contas FECHADAS no
-   * periodo (a mesma regua do `overview`), so as que tiveram desconto. Conta
-   * sem motivo (anterior aos ajustes, ou desconto de cupom) aparece como
-   * `reason: null`; desconto do proprio caixa (sem gerente), como
-   * `approverName: null`.
-   */
-  async discounts(user: JwtPayload, query: ReportQueryDto) {
-    const branchId = this.getBranchId(user);
-    const range = await this.resolveRange(user, query);
-    const rows = await this.prisma.bill.groupBy({
-      by: [
-        'discountReason',
-        'discountApprovedById',
-        'discountApprovedByName',
-        'discountOverLimit',
-      ],
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-        ...CLOSED_BILL,
-        closedAt: this.between(range),
-        discountCents: { gt: 0 },
-      },
-      _sum: { discountCents: true },
-      _count: { _all: true },
-    });
-    const sum = <K extends string | null>(
-      key: (row: (typeof rows)[number]) => K,
-    ) => {
-      const totals = new Map<K, { cents: number; count: number }>();
-      for (const row of rows) {
-        const current = totals.get(key(row)) ?? { cents: 0, count: 0 };
-        current.cents += row._sum.discountCents ?? 0;
-        current.count += row._count._all;
-        totals.set(key(row), current);
-      }
-      return [...totals.entries()]
-        .map(([value, total]) => ({ value, ...total }))
-        .sort((a, b) => b.cents - a.cents);
-    };
-    return {
-      period: { from: range.from, to: range.to },
-      totalCents: rows.reduce(
-        (total, row) => total + (row._sum.discountCents ?? 0),
-        0,
-      ),
-      billsCount: rows.reduce((total, row) => total + row._count._all, 0),
-      byReason: sum((row) => row.discountReason).map(({ value, ...rest }) => ({
-        reason: value,
-        ...rest,
-      })),
-      // Pelo ID do gerente (revisao do #527): dois "Marcos" nao viram um, e o
-      // gerente que trocou de nome nao vira dois. O nome mostrado e o gravado.
-      byApprover: sum((row) => row.discountApprovedById).map(
-        ({ value, ...rest }) => ({
-          approverId: value,
-          approverName:
-            rows.find((row) => row.discountApprovedById === value)
-              ?.discountApprovedByName ?? null,
-          ...rest,
-        }),
-      ),
-      // Os que passaram do limite % da filial com o gerente (11/11/2026).
-      overLimit: rows
-        .filter((row) => row.discountOverLimit)
-        .reduce(
-          (total, row) => ({
-            cents: total.cents + (row._sum.discountCents ?? 0),
-            count: total.count + row._count._all,
-          }),
-          { cents: 0, count: 0 },
-        ),
-    };
   }
 
   // ---- Overview ----------------------------------------------------------
@@ -1233,22 +1154,9 @@ export class ReportsService {
         startedAt: true,
         readyAt: true,
         deliveredAt: true,
-        readyHow: true,
         kitchenStation: { select: { name: true } },
       },
     });
-
-    // Pronto pelo tempo (15/11/2026): a media de preparo e o tempo de cozinha
-    // medido, entao so conta o pronto que a cozinha deu (`KITCHEN`) e o de
-    // antes da coluna (NULL, legado). O pronto confirmado pelo tempo
-    // (`TIME_CONFIRMED`) e o marcado antes do tempo (`EARLY`) dizem quando
-    // alguem confirmou, nao quando a comida ficou pronta: ficam fora das duas
-    // medias do pronto e aparecem so em `readyHowCounts`. A entrega
-    // (`deliveredAt`) e um toque proprio e segue contando todas.
-    const kitchenTimed = tickets.filter(
-      (ticket) =>
-        (ticket.readyHow ?? null) === null || ticket.readyHow === 'KITCHEN',
-    );
 
     // Creation cohort, observed only through the selected period's end.
     const observedUntil = new Date(
@@ -1275,32 +1183,15 @@ export class ReportsService {
       };
     };
     const prep = timing(
-      kitchenTimed.map((ticket) =>
+      tickets.map((ticket) =>
         diff(eventWithin(ticket.readyAt), ticket.startedAt),
       ),
     );
     const toReady = timing(
-      kitchenTimed.map((ticket) =>
+      tickets.map((ticket) =>
         diff(eventWithin(ticket.readyAt), ticket.createdAt),
       ),
     );
-    // O tamanho de cada amostra do pronto, entre as comandas que ficaram
-    // prontas dentro da janela observada: comanda ainda em preparo tem
-    // `readyHow` NULL e nao e "legado".
-    const readyHowCounts = {
-      kitchen: 0,
-      timeConfirmed: 0,
-      early: 0,
-      legacy: 0,
-    };
-    for (const ticket of tickets) {
-      if (!eventWithin(ticket.readyAt)) continue;
-      if (ticket.readyHow === 'KITCHEN') readyHowCounts.kitchen += 1;
-      else if (ticket.readyHow === 'TIME_CONFIRMED')
-        readyHowCounts.timeConfirmed += 1;
-      else if (ticket.readyHow === 'EARLY') readyHowCounts.early += 1;
-      else if ((ticket.readyHow ?? null) === null) readyHowCounts.legacy += 1;
-    }
     const toDeliver = timing(
       tickets.map((ticket) =>
         diff(eventWithin(ticket.deliveredAt), ticket.createdAt),
@@ -1332,7 +1223,6 @@ export class ReportsService {
         toDeliverSampleCount: toDeliver.sampleCount,
         toDeliverExcludedCount: toDeliver.excludedCount,
       },
-      readyHowCounts,
       stations: [...byStation.entries()].map(([station, values]) => {
         const sample = timing(values);
         return {
@@ -2400,11 +2290,11 @@ export class ReportsService {
     return {
       OR: [
         {
-          origin: { notIn: [...CHANNEL_ORDER_ORIGINS] },
+          origin: { not: OrderOrigin.IFOOD },
           ...this.billedOrderWhere(range),
         },
         {
-          origin: { in: [...CHANNEL_ORDER_ORIGINS] },
+          origin: OrderOrigin.IFOOD,
           createdAt: this.between(range),
           status: { notIn: [OrderStatus.DRAFT, OrderStatus.CANCELLED] },
         },

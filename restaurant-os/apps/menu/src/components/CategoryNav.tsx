@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { shortCategoryName, type MenuSection } from '../state/menu-view';
+import type { MenuSection } from '../state/menu-view';
 import { preferredScrollBehavior, prefersReducedMotion } from '../state/motion';
 
 /**
@@ -118,9 +118,7 @@ export function CategoryNav({
               onClick={() => onPick(section.id)}
               aria-current={active ? 'true' : undefined}
             >
-              {/* Na aba vai o nome curto ("Salgadas"); o leitor de tela ouve o inteiro. */}
-              <span aria-hidden={shortCategoryName(section.name) !== section.name ? true : undefined}>{shortCategoryName(section.name)}</span>
-              {shortCategoryName(section.name) !== section.name ? <span className="shop-sr">{section.name}</span> : null}
+              <span>{section.name}</span>
               <em>{section.total}</em>
             </button>
           );

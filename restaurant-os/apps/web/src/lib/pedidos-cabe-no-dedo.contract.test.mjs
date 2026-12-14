@@ -60,11 +60,9 @@ const ALVOS = [
   { folha: "bancada", sel: ".orders-workbench .orders-chip {", via: "caixa" },
   {
     folha: "bancada",
-    sel: ".orders-workbench :is(.orders-tools, .orders-store) > summary {",
+    sel: ".orders-workbench :is(.orders-tools, .sfi__pause-options) > summary {",
     via: "caixa",
   },
-  { folha: "bancada", sel: ".orders-workbench .orders-store-option {", via: "caixa" },
-  { folha: "bancada", sel: ".orders-workbench .orders-tab {", via: "caixa" },
   { folha: "bancada", sel: ".orders-workbench .orders-active-filters button {", via: "sangra" },
   { folha: "v3", sel: ".orders-center .orders-filters-button {", via: "caixa" },
   { folha: "v3", sel: ".orders-center .order-detail-links button {", via: "sangra" },
@@ -241,12 +239,10 @@ test("o vermelho da marca aparece na lista em UM lugar so", () => {
     /:where\(\.order-card\)\.is-selected \{[^}]*var\(--ros-brand/,
     "o fundo de marca voltou ao pedido aberto",
   );
-  /* O pedido aberto e a SUPERFICIE (prototipo da Onda 1), sem anel de
-     marca; o foco do teclado tem o anel do sistema. */
+  /* E o anel de FOCO continua: ele diz "voce esta olhando este". */
   assert.match(
     v3,
-    /\.order-row\[data-selected="true"\],\s*\.orders-center \.order-row\[data-selected="true"\]:hover \{\s*background:\s*var\(--ros-surface\);/,
-    "o pedido aberto perdeu a superficie",
+    /\[data-selected="true"\][\s\S]{0,260}inset 0 0 0 2px var\(--ros-brand\)/,
+    "o anel do pedido aberto sumiu",
   );
-  assert.doesNotMatch(v3, /inset 0 0 0 2px var\(--ros-brand\)[^;]*;\s*\}\s*\n\s*\/\* ABERTO/);
 });

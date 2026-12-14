@@ -1,5 +1,4 @@
 import { resolveScheduledPreparationStart } from '../integrations/channel-order-materializer';
-import { isPartnerDelivery } from '../orders/channel-origin';
 
 /**
  * PRONTIDAO DA COZINHA, AGENDAMENTO E LOGISTICA DO PARCEIRO — as tres
@@ -165,7 +164,7 @@ export function dispatchNotBeforeOf(input: {
 export function isPartnerLogistics(
   link: { deliveredBy?: string | null } | null | undefined,
 ): boolean {
-  return isPartnerDelivery(link?.deliveredBy);
+  return link?.deliveredBy === 'IFOOD';
 }
 
 /** O pedido saiu da cozinha para o despacho: `Order.status` READY ou DELIVERED. */

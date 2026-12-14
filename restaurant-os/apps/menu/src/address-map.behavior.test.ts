@@ -388,7 +388,7 @@ test("an approximate house requires explicit review and never claims a confirmed
   });
   try {
     await settleQuote();
-    assert.match(required(app.element, ".shop-resolved").textContent ?? "", /Rua Teste,\s31B/);
+    assert.match(required(app.element, ".shop-resolved").textContent ?? "", /Rua Teste, 31B/);
     const review = [...app.element.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(node => node.parentElement?.textContent?.includes(t.address.approximateReview));
     assert.ok(review);
     review.parentElement!.parentElement!.scrollIntoView = noop;
@@ -431,8 +431,6 @@ test("a location permission answered after changing the house cannot replace the
   Object.defineProperty(navigator, "geolocation", { configurable: true, value: { getCurrentPosition(callback: (position: unknown) => void) { success = callback; } } });
   const app = await address();
   try {
-    // Endereco achado: o CEP e os atalhos voltam pelo "Trocar" (folha igual ao prototipo, 19/11/2026).
-    await click(button(app.element, "Trocar"));
     await click(button(app.element, t.address.useLocation));
     await app.recenter();
     const count = app.quoteCalls();

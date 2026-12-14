@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { rolagensProibidas } from "./test-support/novo-pedido-rolagem.mjs";
 
 const read = (relativePath) =>
   readFile(new URL(relativePath, import.meta.url), "utf8");
@@ -34,9 +33,7 @@ const [
   read("../documents.print.css"),
   read("../features/novo-pedido/novo-pedido.css"),
   read("../features/novo-pedido/ui/Catalog.tsx"),
-  // A Sacola e as linhas dela (`SacolaLinha.tsx`, separadas em 68c3d23b1): um
-  // texto so, para a varredura nao encolher quando um pedaco muda de arquivo.
-  Promise.all([read("../features/novo-pedido/ui/Sacola.tsx"), read("../features/novo-pedido/ui/SacolaLinha.tsx")]).then((parts) => parts.join("\n")),
+  read("../features/novo-pedido/ui/Sacola.tsx"),
 ]);
 
 /*
@@ -86,7 +83,7 @@ test("cash and inventory dialogs keep chrome fixed around a scroll region", () =
   );
 });
 
-test("order intake and delivery have an initial target and viewport-safe body", async () => {
+test("order intake and delivery have an initial target and viewport-safe body", () => {
   // Entrega (W3): o passo 1 abre no telefone (o cliente salvo aparece ali).
   assert.match(delivery, /id="np-phone"[\s\S]{0,120}data-autofocus=""/);
   // O "Novo pedido" (08/11/2026) abre na busca do cardapio (balcao) ou no
@@ -103,28 +100,16 @@ test("order intake and delivery have an initial target and viewport-safe body", 
   );
   assert.match(appStyles, /\.ndl-foot\s*\{[^}]*flex:\s*0 0 auto/);
   /*
-   * O "Novo pedido" NAO rola por dentro (regra do dono): a moldura ocupa a
-   * janela toda com 16 px de margem (Quadro do cardapio, o dono em
-   * 11/11/2026; teto de 1560 x 940 so em tela muito alta) e o corpo esconde
-   * o que sobra. Vale para TODA folha do modal (o quadro, o cardapio, a
-   * entrega, a mesa), com a lista branca da Comanda viva (decisao 1 do dono,
-   * 13/11/2026): so o cardapio, o trilho, os sabores e as linhas da comanda
-   * rolam, e so na vertical (`test-support/novo-pedido-rolagem.mjs`).
+   * O "Novo pedido" NAO rola por dentro (regra do dono): a moldura tem um
+   * tamanho so que acompanha a tela (nunca maior que a janela) e o corpo
+   * esconde o que sobra, porque tudo la dentro pagina.
    */
   assert.match(
     intakeStyles,
-    /\.np-modal\.ds-modal\s*\{[^}]*width:\s*calc\(100vw - 32px\)[^}]*height:\s*calc\(100dvh - 32px\)[^}]*overflow:\s*hidden/,
-  );
-  assert.match(
-    intakeStyles,
-    /@media \(min-height: 1200px\)\s*\{\s*\.np-modal\.ds-modal\[data-mode="wide"\]\s*\{[^}]*width:\s*min\(calc\(100vw - 32px\), 1560px\)[^}]*height:\s*min\(calc\(100dvh - 32px\), 940px\)/,
+    /\.np-modal\.ds-modal\s*\{[^}]*width:\s*min\(clamp\(1040px, 80vw, 1240px\), calc\(100vw - 64px\)\)[^}]*height:\s*min\(clamp\(680px, 85vh, 760px\), calc\(100dvh - 64px\)\)[^}]*overflow:\s*hidden/,
   );
   assert.match(intakeStyles, /\.np-col\s*\{[^}]*min-height:\s*0[^}]*overflow:\s*hidden/);
-  const sheets = (await readdir(new URL("../features/novo-pedido/", import.meta.url), { recursive: true })).filter((name) => name.endsWith(".css"));
-  assert.ok(sheets.length >= 4, "as folhas do modal: " + sheets.join(", "));
-  for (const sheet of sheets) {
-    assert.deepEqual(rolagensProibidas(await read(`../features/novo-pedido/${sheet.replaceAll("\\", "/")}`)), [], sheet);
-  }
+  assert.doesNotMatch(intakeStyles, /overflow(?:-y)?:\s*(?:auto|scroll)/);
 });
 
 test("document preview owns Escape above the table-operation layer", () => {

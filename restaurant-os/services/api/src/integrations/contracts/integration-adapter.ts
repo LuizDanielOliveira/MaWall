@@ -149,19 +149,7 @@ export interface CatalogRemoteReceipt {
   expectedResourceIds?: string[];
   /** JSON projection of the actual PUT, never of its later PATCH children. */
   expectedPublication?: CatalogPublicationExpectation;
-  /**
-   * O valor que um PATCH de preco/status pediu para UM recurso. So serve de
-   * prova quando o parceiro respondeu 2xx sem lote: ai a confirmacao e uma
-   * leitura nova do catalogo com exatamente este valor.
-   */
-  expectedValue?: CatalogValueExpectation;
 }
-
-export type CatalogValueExpectation = {
-  target: 'ITEM' | 'OPTION';
-  priceCents?: number;
-  status?: 'AVAILABLE' | 'UNAVAILABLE';
-};
 
 export type CatalogPublicationExpectation = {
   itemId: string;
@@ -207,12 +195,6 @@ export interface IntegrationAdapter {
   readonly contractVersion: number;
   readonly mode: 'SHADOW_READ_ONLY' | 'READ_ONLY';
   readonly streams: readonly string[];
-  /**
-   * `true` = os eventos so chegam por webhook e nao ha o que buscar: o
-   * agendador nao cria execucao de polling (ela sairia vazia a cada ciclo).
-   * O stream continua declarado porque o registro exige ao menos um.
-   */
-  readonly webhookOnly?: boolean;
   readonly baselineStreams: readonly string[];
   readonly streamContracts: readonly {
     stream: string;

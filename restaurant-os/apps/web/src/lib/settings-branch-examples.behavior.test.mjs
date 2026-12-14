@@ -5,7 +5,6 @@ import {
   input,
   loadComponent,
   mount,
-  waitFor,
 } from "./test-support/component-harness.mjs";
 
 const { settingGroups } = loadComponent(
@@ -19,13 +18,6 @@ const catalogs = Object.fromEntries(
     locale,
     loadComponent(`i18n/locales/parts/${locale}.settings-branch-examples.ts`)
       .branchExampleLabels,
-  ]),
-);
-// A cena do Pronto do pedido chega com o pedaco preguicoso e o texto dele.
-const readyCatalogs = Object.fromEntries(
-  ["pt-BR", "en-US"].map((locale) => [
-    locale,
-    loadComponent(`i18n/locales/parts/${locale}.settingsReady.ts`).default,
   ]),
 );
 const amount = (cents) => `¤${(cents / 100).toFixed(2)}`;
@@ -48,10 +40,6 @@ function baseline() {
     defaultReservationDurationMinutes: 120,
     reservationArrivalToleranceMinutes: 15,
     reservationNoShowAfterMinutes: 30,
-    // O tempo de preparo da Loja, que a cena do Pronto do pedido le.
-    publicStorePrepMinutesMin: 40,
-    publicStorePrepMinutesMax: 60,
-    publicDeliveryExtraMinutes: 15,
   };
 }
 async function scene(group, props = {}, values = {}, locale = "pt-BR") {
@@ -67,14 +55,10 @@ async function scene(group, props = {}, values = {}, locale = "pt-BR") {
   };
   const t = (path, variables = {}) => {
     if (path === "settings.branches.common.previewDraft") return "Rascunho";
-    const found = (
-      path.startsWith("settingsReady.")
-        ? path.split(".")
-        : path.replace(/^settings\.branchExamples\./, "").split(".")
-    ).reduce(
-      (value, part) => value?.[part],
-      path.startsWith("settingsReady.") ? readyCatalogs[locale] : catalog,
-    );
+    const found = path
+      .replace(/^settings\.branchExamples\./, "")
+      .split(".")
+      .reduce((value, part) => value?.[part], catalog);
     return typeof found === "string"
       ? found.replace(/\{\{(\w+)\}\}/g, (_match, name) =>
           String(variables[name]),
@@ -87,30 +71,17 @@ async function scene(group, props = {}, values = {}, locale = "pt-BR") {
       "react-i18next": { useTranslation: () => ({ t }) },
       "./branch-context": { useBranchTab: () => context },
       "../../../ui/formatters": { formatCurrency: amount },
-      // O pedaco do Pronto do pedido registra o texto na instancia padrao.
-      i18next: { addResourceBundle: () => {} },
     },
   );
   return { ...(await mount(BranchScenario, props)), calls, context, catalog };
 }
 
 for (const locale of ["pt-BR", "en-US"]) {
-  // 27 de antes + o Pronto do pedido, cuja cena chega por import(): o teste
-  // espera o pedaco e confere o texto dele tambem.
-  test(`as 28 tarefas possuem exemplo resolvido em ${locale}, sem operacao nem rascunho por abrir`, async () => {
-    let count = 0;
+  test(`as 27 tarefas possuem exemplo resolvido em ${locale}, sem operacao nem rascunho por abrir`, async () => {
     for (const [group, tasks] of Object.entries(BRANCH_TASKS)) {
       for (const task of tasks) {
-        count++;
         const view = await scene(group, { task: task.id }, {}, locale);
         try {
-          if (task.id === "ready")
-            await waitFor(() => view.element.querySelector(".bex-ready"));
-          assert.equal(
-            view.element.textContent.includes("settingsReady."),
-            false,
-            `${group}.${task.id}`,
-          );
           assert.equal(
             view.element
               .querySelector(".bex-scene")
@@ -130,7 +101,6 @@ for (const locale of ["pt-BR", "en-US"]) {
         }
       }
     }
-    assert.equal(count, 28);
   });
 }
 

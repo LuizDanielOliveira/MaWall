@@ -94,10 +94,6 @@ import { TableQrAdminService } from './tables/table-qr-admin.service';
 // Onda R1 (c4): as recusas de cupom contadas por cupom, lidas pelo dono.
 import { CouponRefusalCountsService } from './coupon-refusal-counts.service';
 import { CouponRefusalsController } from './coupon-refusals.controller';
-// Loja publica 2.0 (prototipo v7): o convite do meio a meio a dois, efemero
-// no Redis (nada no banco).
-import { HalfInviteController } from './half-invite.controller';
-import { HalfInviteService } from './half-invite.service';
 
 /**
  * Storefront público: a superfície anônima e o seu contrapeso autenticado.
@@ -189,9 +185,6 @@ import { HalfInviteService } from './half-invite.service';
     TableQrAdminController,
     // Onda R1 (c4): "por que o cupom nao pegou" — so leitura, branch.manage.
     CouponRefusalsController,
-    // Loja publica 2.0 (prototipo v7): o meio a meio a dois — criar, ler e
-    // responder o convite. Anonimo atras do PublicStoreGuard.
-    HalfInviteController,
   ],
   providers: [
     PublicOrderFiscalService,
@@ -356,9 +349,6 @@ import { HalfInviteService } from './half-invite.service';
      * `CouponsService` no boot e conta no MESMO `QUOTE_QUOTA_STORE` acima.
      */
     CouponRefusalCountsService,
-    // O convite do meio a meio a dois: Redis com prazo de 30 minutos (memoria
-    // so sem Redis configurado). Abre e fecha a propria conexao.
-    HalfInviteService,
   ],
   // A varredura de expiração roda no worker, e o worker vive em
   // `BackgroundJobsModule`. É o único provider exportado: o resto do módulo

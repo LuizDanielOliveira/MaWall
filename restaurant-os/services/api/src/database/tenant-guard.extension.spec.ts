@@ -1123,15 +1123,6 @@ describe('tenant-guard', () => {
             query,
           }),
         ).resolves.toEqual([]);
-
-        // O SAVEPOINT do pedido de canal (H-1) passa em TenantScope.
-        await expect(
-          guard({
-            operation: '$executeRaw',
-            args: [Prisma.sql`SAVEPOINT channel_order_materialization`],
-            query,
-          }),
-        ).resolves.toEqual([]);
       });
     });
 
@@ -1287,51 +1278,6 @@ describe('tenant-guard', () => {
         resolveTenantRawSqlIntent(
           '$queryRaw',
           [Prisma.sql`SELECT set_config('lock_timeout', ${'1000ms'}, false)`],
-          'tenant-a',
-        ),
-      ).toBeNull();
-    });
-
-    /*
-     * H-1 (16/11/2026): o pedido de canal grava num SAVEPOINT para que a falha
-     * de UM nao derrube o lote, e o webhook do parceiro chega em TenantScope.
-     */
-    it('permite somente SAVEPOINT, RELEASE SAVEPOINT e ROLLBACK TO SAVEPOINT com nome literal', () => {
-      for (const sql of [
-        Prisma.sql`SAVEPOINT channel_order_materialization`,
-        Prisma.sql`RELEASE SAVEPOINT channel_order_materialization`,
-        Prisma.sql`ROLLBACK TO SAVEPOINT channel_order_materialization`,
-      ]) {
-        expect(
-          resolveTenantRawSqlIntent('$executeRaw', [sql], 'tenant-a'),
-        ).toBe('savepoint');
-      }
-      expect(
-        resolveTenantRawSqlIntent(
-          '$executeRawUnsafe',
-          ['savepoint ponto_1'],
-          'tenant-a',
-        ),
-      ).toBe('savepoint');
-      for (const sql of [
-        'ROLLBACK',
-        'COMMIT',
-        'ROLLBACK TO channel_order_materialization',
-        'RELEASE channel_order_materialization',
-        'SAVEPOINT "ponto"',
-        'SAVEPOINT ponto; DELETE FROM "User"',
-        'SAVEPOINT ponto\nDELETE FROM "User"',
-        'SAVEPOINT 1ponto',
-      ]) {
-        expect(
-          resolveTenantRawSqlIntent('$executeRawUnsafe', [sql], 'tenant-a'),
-        ).toBeNull();
-      }
-      // Nome por parametro nao e literal: recusado.
-      expect(
-        resolveTenantRawSqlIntent(
-          '$executeRaw',
-          [Prisma.sql`SAVEPOINT ${'ponto'}`],
           'tenant-a',
         ),
       ).toBeNull();

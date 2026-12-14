@@ -703,10 +703,6 @@ const enUSReports: ReportsResource = {
       avgToDeliver: "Created to delivered",
       noSample: "No sample",
       samples: "{{count}} samples · {{excluded}} without completed timing",
-      onTudo: "Confirmed on Everything screen",
-      onTudoHint: "Outside the prep average",
-      onTudoHintEarly_one: "Outside the average · {{count}} marked early",
-      onTudoHintEarly_other: "Outside the average · {{count}} marked early",
       empty: "No production ticket in this period.",
     },
     inventory: {

@@ -237,24 +237,12 @@ test("o card da lista da UM chip so: o de aceite ganha a vaga do de atraso", () 
     new URL("../components/orders/OrderCard.tsx", import.meta.url),
     "utf8",
   ).replace(/\r\n/g, "\n");
-  // Um unico rodape, um unico ternario: SLA -> decisao de dinheiro com prazo
-  // (disputa, cancelamento do cliente; Onda 2) -> critico -> atrasado -> nada.
+  // Um unico rodape, um unico ternario: SLA -> critico -> atrasado -> nada.
   assert.match(
     card,
-    /\{acceptanceSla \? \([\s\S]*?\) : moneyDecision \? \([\s\S]*?\) : showCritical \? \([\s\S]*?\) : showLate \? \([\s\S]*?\) : null\}/,
+    /\{acceptanceSla \? \([\s\S]*?\) : critical \? \([\s\S]*?\) : late \? \([\s\S]*?\) : null\}/,
     "o rodape do card precisa continuar excludente entre aceite e atraso",
   );
-  // O critico e o atrasado da palavra sao os do pedido, menos quando a
-  // situacao diz o que falta ("Sem corrida", "Falta despachar", "pronto ha")
-  // ou ja saiu: ai ela fala. Desde a Onda 3 quem decide e a regra unica da
-  // linha (`rowSaysLate`, sobre `delaySpeechOf`), a mesma da cor da linha.
-  assert.match(card, /const showLate = rowSaysLate\(nextInput\);/);
-  assert.match(card, /const showCritical = critical && showLate;/);
   // E o cronometro de aceite so existe enquanto o pedido esta em DRAFT.
-  // Desde 13/11/2026 a pergunta e "e de marketplace?" (iFood ou 99Food); que
-  // o iFood continua dentro dela esta AVALIADO em `channel-origin.test.mjs`.
-  assert.match(
-    card,
-    /isMarketplaceOrigin\(order\.origin\) && order\.status === "DRAFT"/,
-  );
+  assert.match(card, /order\.origin === "IFOOD" && order\.status === "DRAFT"/);
 });

@@ -254,18 +254,6 @@ export const SYSTEM_SCOPE_ALLOWLIST = {
    * tenant. Sob enforce, cada escrita seria recusada uma a uma.
    */
   'tenant-lifecycle': ['TenantLifecycleService'],
-  /*
-   * O VIGIA DO PRONTO VENCIDO NO TIMER INLINE (pronto pelo tempo, 15/11/2026).
-   *
-   * Em producao o vigia so roda pela fila, dentro do escopo do job
-   * (`background-job-execution`, assunto `kitchen.ready-overdue.scan`). Sem
-   * Redis, em desenvolvimento, o MESMO trabalho roda num timer do processo
-   * (`legacyTimers`), e ali nao existe job para emprestar o escopo: sob
-   * `enforce` a eleicao global morreria na primeira consulta. Nome proprio, e
-   * nao o do job, para o log dizer qual relogio passou; o trabalho e o mesmo
-   * (duas leituras globais e efeitos por filial so no aviso da Central).
-   */
-  'ready-overdue-inline': ['ReadyOverdueMonitor.tick'],
   'test-fixture': ['TenantIsolationTestHarness'],
 } as const satisfies Record<string, readonly string[]>;
 
@@ -347,12 +335,6 @@ const BACKGROUND_SYSTEM_SCOPE_SUBJECTS = new Set([
   // tenant da filial fixado; so a passada agendada le a lista das filiais
   // ligadas da frota (SQL cru, so as chaves) e entra em cada uma.
   'fiscal.issue',
-  // Pronto pelo tempo (15/11/2026): o vigia do pronto vencido. Duas leituras
-  // globais em SQL cru (a eleicao das comandas vencidas e os avisos
-  // `ORDER_READY_OVERDUE` abertos, so chaves e prazos); todo efeito depois
-  // disso e por filial, com `tenantId` e `branchId` explicitos, e so no aviso
-  // da Central (nunca em status de pedido, comanda ou item).
-  'kitchen.ready-overdue.scan',
   'sinapse.pattern.refresh',
   'sinapse.outcome.evaluate',
   'sinapse.consolidation.run',

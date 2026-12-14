@@ -722,11 +722,6 @@ const ptBRReports = {
       avgToDeliver: "Criação até entrega",
       noSample: "Sem amostra",
       samples: "{{count}} amostras · {{excluded}} sem tempo concluído",
-      // Pronto pelo tempo (R4-3): confirmados na Tela de Tudo, fora da média.
-      onTudo: "Confirmados na Tela de Tudo",
-      onTudoHint: "Fora da média de preparo",
-      onTudoHintEarly_one: "Fora da média · {{count}} marcado antes",
-      onTudoHintEarly_other: "Fora da média · {{count}} marcados antes",
       empty: "Nenhum ticket de produção neste período.",
     },
     inventory: {

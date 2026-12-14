@@ -47,9 +47,7 @@ describe('plano de encerramento de conta', () => {
     // no relatorio de encerramento.
     // +1 inutilizacao: emitente, autoria e motivo preservados como prova fiscal.
     // +4 revisoes/ativacoes/calculo/dispatch privados: evidencia fiscal preservada.
-    // +2 em 11/11/2026 (ajustes do pedido): o comprovante da aprovacao e a
-    // conta (nome copiado de quem aprovou e motivo escrito), os dois REDACT.
-    expect(decided).toHaveLength(44);
+    expect(decided).toHaveLength(42);
   });
 
   it('decide sobre TODA coluna pessoal declarada — tratada ou preservada, nunca esquecida', () => {
@@ -119,8 +117,6 @@ describe('plano de encerramento de conta', () => {
     ).toEqual([
       'AiChatAttachment',
       'AiRestaurantMemory',
-      'ApprovalGrant',
-      'Bill',
       'ChannelDriverRequest',
       'ChannelOrderLink',
       'ChannelReview',

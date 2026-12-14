@@ -26,8 +26,7 @@
 .shop-story-viewer__touch button { width: 33.333%; border: 0; background: transparent; color: var(--store-hero-on); opacity: .35; display: flex; align-items: center; justify-content: flex-start; padding: 1rem; }
 .shop-story-viewer__touch button + button { width: 66.667%; justify-content: flex-end; }
 .shop-story-viewer__touch button:disabled { opacity: 0; }
-.shop-story-viewer__touch button:focus-visible { opacity: 1; }
-@media (hover: hover) and (pointer: fine) { .shop-story-viewer__touch button:hover { opacity: 1; } }
+.shop-story-viewer__touch button:hover, .shop-story-viewer__touch button:focus-visible { opacity: 1; }
 .shop-story-viewer__copy { position: absolute; bottom: 0; inset-inline: 0; z-index: 3; padding: 1.5rem 1.25rem calc(1rem + env(safe-area-inset-bottom, 0px)); display: flex; align-items: flex-start; flex-direction: column; gap: .625rem; max-height: 48%; overflow-y: auto; overscroll-behavior: contain; background: linear-gradient(transparent, var(--store-hero-a) 32%); }
 .shop-story-viewer__copy.is-changing { animation: shop-story-copy 360ms cubic-bezier(.22, .68, 0, 1) both; }
 .shop-story-viewer__eyebrow { text-transform: uppercase; font-weight: 800; letter-spacing: .1em; font-size: var(--store-text-label); }

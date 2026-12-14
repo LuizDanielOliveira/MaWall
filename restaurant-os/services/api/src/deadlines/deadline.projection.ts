@@ -67,12 +67,6 @@ export class DeadlineProjection implements Projection, OnModuleInit {
 
       const prep = item.prepMinutes ?? DEFAULT_PREP_MINUTES;
       const expectedAt = new Date(event.occurredAt.getTime() + prep * 60_000);
-      // Pronto pelo tempo (15/11/2026): o item nasceu numa comanda com prazo
-      // da loja, e `prepMinutes` ja e esse prazo. O prazo continua aqui (a
-      // carga e o historico leem PENDING/BREACHED), mas quem avisa a Central
-      // e o vigia do pronto (`ORDER_READY_OVERDUE`): a marca `readyClock` diz
-      // ao `DeadlineService` para nao abrir o `DEADLINE_BREACHED` deste item.
-      const readyClock = item.readyClock === true;
 
       // upsert idempotente: unique [streamType, streamId, eventType, triggeredBy].
       await tx.operationalDeadline.upsert({
@@ -93,11 +87,7 @@ export class DeadlineProjection implements Projection, OnModuleInit {
           triggeredBy: event.id,
           expectedAt,
           status: DeadlineStatus.PENDING,
-          metadata: {
-            orderId: payload.orderId,
-            prepMinutes: prep,
-            ...(readyClock ? { readyClock: true } : {}),
-          },
+          metadata: { orderId: payload.orderId, prepMinutes: prep },
         },
         update: { expectedAt },
       });

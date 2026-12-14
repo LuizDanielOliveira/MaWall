@@ -14,8 +14,7 @@ import type { ChannelLogisticsEvent } from './channel-order-materializer';
  * por decurso de prazo e a loja era penalizada. Este modulo e a UNICA leitura
  * desse estado (painel do pedido e rota de decisao leem a mesma funcao).
  *
- * Fonte de verdade: o ultimo CONSUMER_CANCELLATION_REQUESTED da linha do tempo
- * (com os lembretes do mesmo CANCEL_CODE contados desde o primeiro),
+ * Fonte de verdade: o ultimo CONSUMER_CANCELLATION_REQUESTED da linha do tempo,
  * o que veio DEPOIS dele (ACCEPTED/DENIED/CANCELLED) e a ultima linha
  * ACCEPT_/DENY_CONSUMER_CANCELLATION do diario para o pedido.
  */
@@ -113,24 +112,6 @@ export function resolveConsumerCancellation(input: {
     }
   }
   if (requestIndex < 0) return null;
-  // O LEMBRETE nao e pedido novo (H2-1, 16/11/2026). A 99Food reenvia o
-  // orderCancelApply a cada 2 minutos com o MESMO apply_id (CANCEL_CODE) e
-  // outro timestamp, e o corpo diferente vira evento novo na linha do tempo.
-  // Lido como "o ultimo", ele reabria um pedido ja negado (a negativa ficava
-  // antes dele) e o aviso de pronto ficava segurado para sempre. O pedido e
-  // o PRIMEIRO da sequencia com o mesmo codigo; um desfecho do parceiro no
-  // meio ou outro codigo encerram a sequencia (o iFood repete o codigo do
-  // MOTIVO em pedidos diferentes, sempre com o desfecho entre eles).
-  const requestCode = ordered[requestIndex].metadata?.CANCEL_CODE;
-  if (requestCode) {
-    for (let index = requestIndex - 1; index >= 0; index -= 1) {
-      const event = ordered[index];
-      if (SETTLED_BY_PARTNER.has(event.fullCode)) break;
-      if (event.fullCode !== 'CONSUMER_CANCELLATION_REQUESTED') continue;
-      if (event.metadata?.CANCEL_CODE !== requestCode) break;
-      requestIndex = index;
-    }
-  }
   const request = ordered[requestIndex];
   const base = {
     requestedAt: request.at,
@@ -251,98 +232,4 @@ export async function loadConsumerCancellationCommands(
       abandonReason: true,
     },
   });
-}
-
-/**
- * A linha do tempo GUARDADA no vinculo (`ChannelOrderLink.logisticsEvents`,
- * um Json), saneada: so entra evento com `fullCode` e `at` em texto. Mesma
- * leitura para a logistica (`ChannelOrderReviewService`) e para a LISTA de
- * pedidos, que resolve o cancelamento do cliente sem passar pelo servico de
- * revisao.
- */
-export function storedLogisticsTimeline(
-  stored: unknown,
-): ChannelLogisticsEvent[] {
-  if (!Array.isArray(stored)) return [];
-  return stored.flatMap((entry) => {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-      return [];
-    }
-    const event = entry as Record<string, unknown>;
-    if (typeof event.fullCode !== 'string' || typeof event.at !== 'string') {
-      return [];
-    }
-    const metadata =
-      event.metadata &&
-      typeof event.metadata === 'object' &&
-      !Array.isArray(event.metadata)
-        ? (event.metadata as Record<string, string>)
-        : undefined;
-    return [
-      {
-        fullCode: event.fullCode,
-        at: event.at,
-        ...(metadata ? { metadata } : {}),
-      },
-    ];
-  });
-}
-
-/**
- * As linhas de decisao do diario para VARIOS pedidos externos, numa consulta
- * so — a versao em lote de `loadConsumerCancellationCommands`, para a lista.
- * Chave: `connectionId:externalId`.
- */
-export async function loadConsumerCancellationCommandsByTarget(
-  prisma: {
-    providerCommandJournal: {
-      findMany: (args: Prisma.ProviderCommandJournalFindManyArgs) => Promise<
-        Array<
-          ConsumerCancellationCommandRow & {
-            connectionId: string;
-            externalId: string;
-          }
-        >
-      >;
-    };
-  },
-  scope: { tenantId: string; branchId: string },
-  targets: ReadonlyArray<{ connectionId: string; externalId: string }>,
-): Promise<Map<string, ConsumerCancellationCommandRow[]>> {
-  const byTarget = new Map<string, ConsumerCancellationCommandRow[]>();
-  if (targets.length === 0) return byTarget;
-  const rows = await prisma.providerCommandJournal.findMany({
-    where: {
-      tenantId: scope.tenantId,
-      branchId: scope.branchId,
-      type: {
-        in: [
-          ACCEPT_CONSUMER_CANCELLATION_COMMAND,
-          DENY_CONSUMER_CANCELLATION_COMMAND,
-        ],
-      },
-      OR: targets.map((target) => ({
-        connectionId: target.connectionId,
-        externalId: target.externalId,
-      })),
-    },
-    orderBy: [{ createdAt: 'desc' }, { sequence: 'desc' }],
-    select: {
-      id: true,
-      connectionId: true,
-      externalId: true,
-      type: true,
-      status: true,
-      createdAt: true,
-      lastError: true,
-      abandonReason: true,
-    },
-  });
-  for (const { connectionId, externalId, ...row } of rows) {
-    const key = `${connectionId}:${externalId}`;
-    const list = byTarget.get(key) ?? [];
-    list.push(row);
-    byTarget.set(key, list);
-  }
-  return byTarget;
 }

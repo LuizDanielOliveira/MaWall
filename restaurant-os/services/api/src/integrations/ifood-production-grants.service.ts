@@ -5,8 +5,6 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
-import { ninetyNineFoodProductionOpen } from './ninetynine-food-production';
-import { NINETYNINE_FOOD_PROVIDER } from './adapters/ninetynine-food.protocol';
 import { ConfigService } from '@nestjs/config';
 import {
   IntegrationSyncRunStatus,
@@ -651,23 +649,6 @@ export class IfoodProductionGrantsService implements IfoodProductionAuthorizatio
     merchantRef?: string;
   }): Promise<boolean> {
     if (this.config.get<string>('NODE_ENV') !== 'production') return true;
-    // 99Food com a chave propria de producao: o pedido dela nao passa pela
-    // concessao do iFood (que nao existe para ela).
-    if (
-      ninetyNineFoodProductionOpen(
-        (key) => this.config.get<string>(key) ?? process.env[key],
-      ) &&
-      (await this.prisma.integrationConnection.count({
-        where: {
-          id: input.connectionId,
-          tenantId: input.tenantId,
-          branchId: input.branchId,
-          provider: NINETYNINE_FOOD_PROVIDER,
-          status: { in: ['ACTIVE', 'DEGRADED'] },
-        },
-      })) === 1
-    )
-      return true;
     if (
       !resolveReleaseCapabilitiesFrom((key) => this.config.get(key))
         .IFOOD_ORDERS_ENABLED

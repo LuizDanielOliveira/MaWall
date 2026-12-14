@@ -18,9 +18,7 @@ import {
 } from "../lib/api";
 import { safeAuthErrorMessage } from "../lib/async-auth-error-message";
 import { readAuthenticationTransition } from "../lib/authorization-session";
-// Do arquivo, nao do barril: o provider e da entrada, e o barril arrastaria
-// para ela todo componente que alguma rota usa.
-import { Modal } from "../ui/components/Modal";
+import { Modal } from "../ui/components";
 import { retryableLazyComponent } from "../lib/retryable-lazy";
 // O modal abre sem clique anterior em qualquer rota autenticada, entao esta
 // folha tem de estar no CSS do entry — o resto de `mfa.css` viaja com o chunk

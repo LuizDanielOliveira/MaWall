@@ -8,7 +8,6 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { kdsPartnerTranslator } from "../lib/channel-origin.js";
 import { emberPointerDown } from "../ui/press-ember";
 import { useKdsNow } from "./kds-clock";
 import { KdsStatusRing } from "./KdsFocusBits";
@@ -89,20 +88,6 @@ type KdsFocusViewProps = {
 
 /** A SEGUIR keeps its count across content changes (no FILA row remounts). */
 const FOCUS_WARM_BOXES = ["next"] as const;
-
-/*
- * O AVISO AO PARCEIRO COM O ARTIGO DELE (15/11/2026): "Avisar a 99Food" e
- * "99Food avisada", pela fonte do pedido. Fora da 99Food e a chave de sempre:
- * o iFood le exatamente as frases de antes. O mesmo em `KdsPassView`.
- */
-function passNoticeKey(
-  source: KdsPassOrder["source"],
-  key: "channelReady" | "channelReadyDone",
-): string {
-  return source === "ninetyNineFood"
-    ? `kds.pass.ninetyNineFood.${key}`
-    : `kds.pass.${key}`;
-}
 
 function px(value: string): number {
   const parsed = Number.parseFloat(value);
@@ -625,8 +610,7 @@ function FocusQueueRow({
         >
           <Undo2 size={15} aria-hidden="true" />
           {t("kds.card.undoReady", {
-            // O desfazer e do aparelho; `now` e a hora do servidor (H3a-1).
-            seconds: undoProgress(pending, Date.now()).secondsLeft,
+            seconds: undoProgress(pending, now).secondsLeft,
           })}
         </button>
       ) : (
@@ -768,10 +752,10 @@ function FocusPassOrder({
               >
                 <BellRing size={16} aria-hidden="true" />
                 {signalled
-                  ? t(passNoticeKey(order.source, "channelReadyDone"))
+                  ? t("kds.pass.channelReadyDone")
                   : signalling
                     ? t("kds.pass.channelReadySending")
-                    : t(passNoticeKey(order.source, "channelReady"))}
+                    : t("kds.pass.channelReady")}
               </button>
             )}
             {/* Homologacao do iFood, 11/09/2026: o pedido 6374 chegou aqui com
@@ -788,12 +772,12 @@ function FocusPassOrder({
                 onClick={() => onRelease(order)}
               >
                 <PackageCheck size={16} aria-hidden="true" />
-                {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release, "card", order.source))}
+                {t(passReleaseLabelKey(release))}
               </button>
             ) : (
               <span className="kds-pass-awaiting" role="status">
                 <CheckCircle2 size={14} aria-hidden="true" />
-                {kdsPartnerTranslator(t, order.source)(passReleaseLabelKey(release, "card", order.source))}
+                {t(passReleaseLabelKey(release))}
               </span>
             )}
           </>

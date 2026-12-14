@@ -12,7 +12,6 @@ import { BackgroundJobName } from '../background-jobs/background-jobs.types';
 import { BillEventType } from '../bills/bill-events';
 import { BillsController } from '../bills/bills.controller';
 import { BillsService } from '../bills/bills.service';
-import { OrderAmendService } from '../orders/order-amend.service';
 import { CashWalletService } from '../cash-registers/cash-wallet.service';
 import { PrismaService } from '../database/prisma.service';
 import { DomainEventsService } from '../domain-events/domain-events.service';
@@ -1009,9 +1008,6 @@ describe('a emissao da nota (integracao, nota fiscal F3)', () => {
           BillsService,
           IdempotencyService,
           DomainEventsService,
-          // O "fechar sem receber" (#523) cancela o pedido pelo OrderAmend; esta
-          // prova de fechamento fiscal nao passa por ele.
-          { provide: OrderAmendService, useValue: {} },
           { provide: PrismaService, useValue: prisma },
           { provide: ConfigService, useValue: configService(OPEN_CEILING) },
           {

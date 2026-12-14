@@ -1,6 +1,5 @@
 import type { Order } from "../../lib/api";
 import { addCartLine, type DirectCartLine } from "./direct-cart.js";
-import { isMarketplaceOrigin } from "../../lib/channel-origin.js";
 
 /**
  * EDITAR E CANCELAR O PEDIDO JA FEITO — o espelho da regra do servidor
@@ -31,7 +30,7 @@ function orderAccepts(
   deliveryStatuses: ReadonlySet<string>,
 ): boolean {
   if (!order) return false;
-  if (isMarketplaceOrigin(order.origin)) return false;
+  if (order.origin === "IFOOD") return false;
   if (order.tableSessionId || order.channel === "DINE_IN") return false;
   if (!EDITABLE_STATUSES.has(order.status)) return false;
   const bill = order.bill;

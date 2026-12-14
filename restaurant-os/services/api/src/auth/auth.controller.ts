@@ -7,10 +7,8 @@ import {
   Ip,
   NotFoundException,
   Post,
-  Query,
   Req,
   Res,
-  ServiceUnavailableException,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
@@ -38,16 +36,9 @@ import {
   VerifyMfaFactorDto,
 } from './dto/mfa.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { PermissionGuard } from './guards/permission.guard';
-import { RequirePermissions } from './decorators/require-permissions.decorator';
 import { StepUpGuard } from './guards/step-up.guard';
 import { SuperAdminGuard } from './guards/super-admin.guard';
 import { MfaService } from './mfa.service';
-import {
-  APPROVAL_REQUESTER_PERMISSION,
-  ApprovalGrantService,
-} from './approval-grant.service';
-import { ApproveAdjustmentDto } from './dto/approval.dto';
 import { IdentityActionService } from './identity-action.service';
 import { parseDurationMs } from './duration.util';
 import {
@@ -75,7 +66,6 @@ export class AuthController {
     private readonly configService: ConfigService,
     private readonly mfaService: MfaService,
     private readonly identityActions: IdentityActionService,
-    private readonly approvals?: ApprovalGrantService,
   ) {}
 
   @PublicRoute(
@@ -338,59 +328,6 @@ export class AuthController {
       req.cookies?.[PERSISTENCE_COOKIE] === '1',
     );
     return { success: true, verifiedAt };
-  }
-
-  /**
-   * O GERENTE APROVA NA TELA DO CAIXA: codigo do app dele, acao e valor.
-   * Devolve um comprovante de uso unico (300 s) para o pedido que vai usa-lo.
-   * Mesmo teto do step-up (5/min). O codigo errado NAO toca o login do
-   * gerente: conta so na trava das APROVACOES (5 por caixa x gerente, 10 por
-   * gerente, em 15 min; 429 `APPROVALS_TEMPORARILY_LOCKED`). Codigo valido ja
-   * usado responde `MFA_CODE_ALREADY_USED` e nao conta. Sem receipt de
-   * idempotencia: a resposta e um segredo de uso unico.
-   */
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  @Header('Cache-Control', 'no-store')
-  // So quem mexe em conta pede aprovacao (revisao do #527): o garcom nao chama.
-  @RequirePermissions(APPROVAL_REQUESTER_PERMISSION)
-  @UseGuards(JwtAuthGuard, PermissionGuard)
-  @SkipHttpIdempotency({
-    reason: 'ONE_TIME_SECRET',
-    justification:
-      'A aprovacao devolve um comprovante de uso unico que nao pode ficar gravado no receipt.',
-  })
-  @Post('step-up/approve')
-  approveAdjustment(
-    @CurrentUser() user: JwtPayload,
-    @Body() dto: ApproveAdjustmentDto,
-  ) {
-    if (!this.approvals) {
-      throw new ServiceUnavailableException({
-        statusCode: 503,
-        code: 'APPROVAL_UNAVAILABLE',
-        message: 'Aprovação indisponível.',
-      });
-    }
-    return this.approvals.approve(user, dto);
-  }
-
-  /** Quem pode aprovar esta acao nesta loja (nome e cargo, sem mais nada). */
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  @RequirePermissions(APPROVAL_REQUESTER_PERMISSION)
-  @UseGuards(JwtAuthGuard, PermissionGuard)
-  @Get('step-up/approvers')
-  listApprovers(
-    @CurrentUser() user: JwtPayload,
-    @Query('action') action: string,
-  ) {
-    if (!this.approvals) {
-      throw new ServiceUnavailableException({
-        statusCode: 503,
-        code: 'APPROVAL_UNAVAILABLE',
-        message: 'Aprovação indisponível.',
-      });
-    }
-    return this.approvals.listApprovers(user, action);
   }
 
   @Throttle({ default: { limit: 3, ttl: 60_000 } })

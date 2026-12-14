@@ -37,7 +37,6 @@
     "changeHourlyCapCents": 30000,
     "quoteHourlyCap": 240,
     "autoAcceptHourlyCap": 20,
-    "autoAcceptDelivery": "OFF",
     "quoteQuota": {
       "limit": 240,
       "used": 12,

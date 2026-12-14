@@ -1,4 +1,3 @@
-import { toIfoodAcceptedImage } from './ifood-image-format';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { captureIfoodFiscalSnapshot } from './ifood-fiscal-snapshot';
 import {
@@ -980,28 +979,11 @@ export const CATALOG_BATCH_POLL_BACKOFF_MS: readonly number[] = [
 ];
 export const CATALOG_BATCH_POLL_MAX_WAIT_MS =
   CATALOG_BATCH_POLL_BACKOFF_MS.reduce((total, ms) => total + ms, 0);
-/**
- * Esperas entre as releituras do catalogo quando a escrita foi aceita SEM
- * lote. O parceiro reflete a escrita com atraso (medido em 12/11/2026: uma
- * pausa aceita com 2xx so apareceu na listagem segundos depois). Quatro
- * leituras e ate 4,5 s por recurso; o que nao fechar aqui fica para a
- * releitura duravel do diario, nunca vira sucesso por decurso de prazo.
- */
-export const CATALOG_NO_BATCH_PROOF_BACKOFF_MS: readonly number[] = [
-  500, 1500, 2500,
-];
 /** O lote existe e RECUSOU o nosso recurso: repetir daria a mesma recusa. */
 export const IFOOD_CATALOG_BATCH_FAILED_CODE = 'IFOOD_CATALOG_BATCH_FAILED';
 /** O lote saiu e o desfecho e DESCONHECIDO — nunca "aplicado". */
 export const IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE =
   'IFOOD_CATALOG_BATCH_UNCONFIRMED';
-/**
- * Referencia de uma publicacao `PUT /items` que o parceiro aplicou sem lote,
- * confirmada por leitura nova do catalogo (nao ha `batchId` para guardar).
- */
-export const IFOOD_CATALOG_SYNC_PUBLICATION_REF = 'IFOOD_PUT_ITEMS_SYNC';
-/** Idem para um PATCH de preco/status aplicado sem lote. */
-export const IFOOD_CATALOG_SYNC_PATCH_REF = 'IFOOD_PATCH_ITEM_SYNC';
 
 /** O que o PATCH devolveu como identificador do lote, ou null. */
 function readCatalogBatchId(body: unknown): string | null {
@@ -2945,11 +2927,6 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     input: { base64: string; contentType: string },
   ): Promise<{ imagePath: string }> {
     const merchantId = this.merchantId(context);
-    // O parceiro so aceita JPG/PNG; a foto enviada do aparelho chega em WebP.
-    // Converte ANTES de pedir token: foto inconvertivel nao gasta chamada.
-    const image = await toIfoodAcceptedImage(
-      Buffer.from(input.base64, 'base64'),
-    );
     const accessToken = await this.accessToken(context);
     const response = await this.http(context).request({
       method: 'POST',
@@ -2959,7 +2936,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        image: `data:${image.contentType};base64,${image.bytes.toString('base64')}`,
+        image: `data:${input.contentType};base64,${input.base64}`,
       }),
     });
     if (response.status < 200 || response.status >= 300) {
@@ -3322,9 +3299,7 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
           });
           continue;
         }
-        // O recurso e SEMPRE o item do parceiro: o PATCH real valida `itemId`
-        // (ver o envio abaixo) e e por esse id que o lote responde.
-        const resourceId = item.id;
+        const resourceId = isPrice ? item.productId : item.id;
         if (!resourceId) {
           outcomes.set(command.idempotencyKey, {
             kind: 'PERMANENT',
@@ -3355,102 +3330,79 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         return true;
       });
       if (!changed.length) return finish();
-      // UM PATCH POR ITEM, no formato que a API real valida.
-      //
-      // Medido em 12/11/2026 na loja de teste: o corpo em lista do guia
-      // publico (`{ prices: [{ productId }] }` / `{ items: [{ id }] }`) volta
-      // 400 "PatchItemPriceDto.itemId itemId must be a UUID" — o mesmo contrato
-      // que `patchItemStatus` ja registrava como provado. O lote do NOSSO lado
-      // continua existindo (uma reserva, um resultado por recurso); o que muda
-      // e que cada recurso sai na propria chamada, com o proprio recibo.
-      for (const entry of changed) {
-        writeStarted = true;
-        const response = await this.withFreshTokenOn401(context, (token) =>
-          this.http(context).request({
-            method: 'PATCH',
-            url: `${IFOOD_BASE_URL}${isPrice ? ITEM_PRICE_PATH(merchantId) : ITEM_STATUS_PATH(merchantId)}`,
-            headers: {
-              Authorization: `Bearer ${token}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(
-              isPrice
-                ? {
-                    itemId: entry.resourceId,
-                    price: { value: entry.priceCents / 100 },
-                  }
-                : { itemId: entry.resourceId, status },
-            ),
-          }),
-        );
-        if (response.status < 200 || response.status >= 300) {
-          outcomes.set(entry.command.idempotencyKey, {
-            kind:
-              response.status >= 500
-                ? 'UNKNOWN'
-                : response.status === 429
-                  ? 'TRANSIENT'
-                  : 'PERMANENT',
-            error: describePartnerRejection(response.status, response.body),
-          });
-          // 5xx/429 dizem respeito ao parceiro, nao a este item: parar aqui
-          // evita repetir a mesma falha em cada recurso restante.
-          if (response.status >= 500 || response.status === 429)
-            return settleRemaining({
-              kind: 'TRANSIENT',
-              error: `HTTP ${response.status}`,
-            });
-          continue;
-        }
-        accepted = true;
-        const batchId = readCatalogBatchId(response.body);
-        const receipt: CatalogRemoteReceipt = {
+      writeStarted = true;
+      const response = await this.withFreshTokenOn401(context, (token) =>
+        this.http(context).request({
+          method: 'PATCH',
+          url: `${IFOOD_BASE_URL}${isPrice ? ITEM_PRICE_PATH(merchantId) : ITEM_STATUS_PATH(merchantId)}`,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(
+            isPrice
+              ? {
+                  prices: changed.map((entry) => ({
+                    productId: entry.resourceId,
+                    price: entry.priceCents / 100,
+                  })),
+                }
+              : {
+                  items: changed.map((entry) => ({
+                    id: entry.resourceId,
+                    status,
+                  })),
+                },
+          ),
+        }),
+      );
+      if (response.status < 200 || response.status >= 300)
+        return settleRemaining({
+          kind:
+            response.status >= 500
+              ? 'UNKNOWN'
+              : response.status === 429
+                ? 'TRANSIENT'
+                : 'PERMANENT',
+          error: describePartnerRejection(response.status, response.body),
+        });
+      accepted = true;
+      const batchId = readCatalogBatchId(response.body);
+      for (const entry of changed)
+        receipts.set(entry.command.idempotencyKey, {
           batchId,
           resourceId: entry.resourceId,
-          expectedValue: isPrice
-            ? { target: 'ITEM', priceCents: entry.priceCents }
-            : { target: 'ITEM', status },
-        };
-        receipts.set(entry.command.idempotencyKey, receipt);
-        await hooks?.onAccepted([
-          { idempotencyKey: entry.command.idempotencyKey, receipt },
-        ]);
-        const applied = () => {
-          if (isPrice) entry.item.priceCents = entry.priceCents;
-          else entry.item.status = status;
-        };
-        if (!batchId) {
-          // 2xx SEM lote: o parceiro aplicou na hora (mesmo comportamento
-          // medido no `PUT /items`). Quem prova e a leitura nova do catalogo.
-          const [confirmed] = await this.reconcileCatalogBatch(context, [
-            { idempotencyKey: entry.command.idempotencyKey, receipt },
-          ]);
-          if (confirmed.outcome.kind === 'SUCCESS') applied();
-          outcomes.set(entry.command.idempotencyKey, confirmed.outcome);
-          continue;
-        }
+        });
+      await hooks?.onAccepted(
+        changed.map((entry) => ({
+          idempotencyKey: entry.command.idempotencyKey,
+          receipt: receipts.get(entry.command.idempotencyKey)!,
+        })),
+      );
+      if (!batchId)
+        return settleRemaining({
+          kind: 'UNKNOWN',
+          error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:missing batchId`,
+        });
 
-        // One immediate read. A still-running batch is resumed by the durable
-        // GET-only scheduler, avoiding a burst of polls or another PATCH.
-        // A consulta de UM recurso que falha nao pode travar os demais: o
-        // PATCH dele ja foi aceito e fica em duvida ate a reconciliacao.
-        const result = await this.withFreshTokenOn401(context, (token) =>
-          this.http(context).request({
-            method: 'GET',
-            url: `${IFOOD_BASE_URL}${CATALOG_BATCH_PATH(merchantId, batchId)}`,
-            headers: { Authorization: `Bearer ${token}` },
-          }),
-        ).catch(() => null);
-        if (!result || result.status < 200 || result.status >= 300) {
-          outcomes.set(entry.command.idempotencyKey, {
-            kind: 'UNKNOWN',
-            error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId} ${result ? `HTTP ${result.status}` : 'confirmation unavailable'}`,
-          });
-          continue;
-        }
-        const view = readCatalogBatchView(result.body);
+      // One immediate read. A still-running batch is resumed by the durable
+      // GET-only scheduler, avoiding a burst of polls or another PATCH.
+      const result = await this.withFreshTokenOn401(context, (token) =>
+        this.http(context).request({
+          method: 'GET',
+          url: `${IFOOD_BASE_URL}${CATALOG_BATCH_PATH(merchantId, batchId)}`,
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      );
+      if (result.status < 200 || result.status >= 300)
+        return settleRemaining({
+          kind: 'UNKNOWN',
+          error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:${batchId} HTTP ${result.status}`,
+        });
+      const view = readCatalogBatchView(result.body);
+      for (const entry of changed) {
         const results = view.results.filter(
-          (row) => row.resourceId === entry.resourceId,
+          (result) => result.resourceId === entry.resourceId,
         );
         let outcome: CommandOutcome;
         if (
@@ -3469,7 +3421,8 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
           };
         } else {
           outcome = { kind: 'SUCCESS', providerRef: batchId };
-          applied();
+          if (isPrice) entry.item.priceCents = entry.priceCents;
+          else entry.item.status = status;
         }
         outcomes.set(entry.command.idempotencyKey, outcome);
       }
@@ -3492,34 +3445,6 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
     }
   }
 
-  /**
-   * Le o catalogo ate a prova fechar ou o orcamento curto acabar. Cada leitura
-   * e NOVA (o cache nunca prova uma escrita). Devolve o ultimo veredito: quem
-   * nao fechou continua em duvida.
-   */
-  private async proveWithoutBatch(
-    context: AdapterContext,
-    judge: (
-      snapshot: Awaited<ReturnType<IfoodAdapter['fetchPartnerCatalog']>>,
-    ) => CatalogCommandOutcome[],
-  ): Promise<CatalogCommandOutcome[]> {
-    // Em teste nao ha parceiro com atraso para esperar: uma leitura basta.
-    const waits =
-      (this.config?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) === 'test'
-        ? []
-        : CATALOG_NO_BATCH_PROOF_BACKOFF_MS;
-    for (let attempt = 0; ; attempt++) {
-      const verdict = judge(await this.fetchPartnerCatalog(context));
-      if (
-        verdict.every((entry) => entry.outcome.kind === 'SUCCESS') ||
-        attempt >= waits.length
-      )
-        return verdict;
-      await sleep(waits[attempt]);
-      this.forgetCatalogSnapshot(context);
-    }
-  }
-
   async reconcileCatalogBatch(
     context: AdapterContext,
     receipts: readonly CatalogCommandReceipt[],
@@ -3531,105 +3456,6 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         ...entry,
         outcome: { kind: 'UNKNOWN', error },
       }));
-    // `PUT /items` SEM lote (medido na homologacao em 12/11/2026): o parceiro
-    // respondeu 200 sem `batchId` e o item ja estava publicado. Nao ha lote a
-    // consultar, entao a unica prova aceitavel e a mesma do lote concluido sem
-    // linha por recurso: uma leitura NOVA do catalogo que bata, campo a campo,
-    // com a projecao enviada. Sem isso a duvida continua.
-    if (
-      !batchId &&
-      receipts.length > 0 &&
-      receipts.every(
-        (entry) =>
-          !entry.receipt.batchId &&
-          entry.receipt.wholeBatch === true &&
-          entry.receipt.resourceId === null &&
-          !!entry.receipt.expectedPublication,
-      )
-    ) {
-      try {
-        if (!preserveSnapshot) this.forgetCatalogSnapshot(context);
-        return await this.proveWithoutBatch(context, (snapshot) =>
-          receipts.map((entry) => ({
-            ...entry,
-            outcome: matchesCatalogPublication(
-              entry.receipt.expectedPublication!,
-              snapshot,
-            )
-              ? {
-                  kind: 'SUCCESS' as const,
-                  providerRef: `${IFOOD_CATALOG_SYNC_PUBLICATION_REF}:${entry.receipt.expectedPublication!.itemId}`,
-                }
-              : {
-                  kind: 'UNKNOWN' as const,
-                  error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:no batch:snapshot diverges`,
-                },
-          })),
-        );
-      } catch {
-        return unknown(
-          `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:no batch:confirmation unavailable`,
-        );
-      }
-    }
-    // PATCH de preco/status SEM lote (medido em 12/11/2026): o parceiro
-    // respondeu 2xx sem `batchId`. A prova e a leitura nova do catalogo com o
-    // valor pedido para aquele recurso; qualquer diferenca mantem a duvida.
-    if (
-      !batchId &&
-      receipts.length > 0 &&
-      receipts.every(
-        (entry) =>
-          !entry.receipt.batchId &&
-          entry.receipt.wholeBatch !== true &&
-          !!entry.receipt.resourceId &&
-          !!entry.receipt.expectedValue,
-      )
-    ) {
-      try {
-        if (!preserveSnapshot) this.forgetCatalogSnapshot(context);
-        return await this.proveWithoutBatch(context, (snapshot) =>
-          receipts.map((entry) => {
-            const expected = entry.receipt.expectedValue!;
-            const resourceId = entry.receipt.resourceId!;
-            const observed =
-              expected.target === 'ITEM'
-                ? snapshot.items
-                    .filter((item) => item.id === resourceId)
-                    .filter((item) => item.publicationStateVerified !== false)
-                : this.partnerOptionsById(snapshot, resourceId);
-            const proven =
-              observed.length > 0 &&
-              (expected.target === 'OPTION' || observed.length === 1) &&
-              (expected.priceCents !== undefined ||
-                expected.status !== undefined) &&
-              observed.every(
-                (row) =>
-                  (expected.priceCents === undefined ||
-                    row.priceCents === expected.priceCents) &&
-                  (expected.status === undefined ||
-                    row.status === expected.status),
-              );
-            return {
-              ...entry,
-              outcome: proven
-                ? {
-                    kind: 'SUCCESS' as const,
-                    providerRef: `${IFOOD_CATALOG_SYNC_PATCH_REF}:${resourceId}`,
-                  }
-                : {
-                    kind: 'UNKNOWN' as const,
-                    error: `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:no batch:${resourceId}`,
-                  },
-            };
-          }),
-        );
-      } catch {
-        return unknown(
-          `${IFOOD_CATALOG_BATCH_UNCONFIRMED_CODE}:no batch:confirmation unavailable`,
-        );
-      }
-    }
     if (
       !batchId ||
       receipts.some(
@@ -4048,14 +3874,12 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         const receipt = {
           batchId: readCatalogBatchId(response.body),
           resourceId: optionId,
-          expectedValue: { target: 'OPTION', status },
-        } satisfies CatalogRemoteReceipt;
+        };
         await hooks?.onAccepted([{ idempotencyKey, receipt }]);
         const [result] = await this.reconcileCatalogBatch(
           context,
           [{ idempotencyKey, receipt }],
-          // Sem lote a prova e uma leitura NOVA: o cache nao serve.
-          !!receipt.batchId,
+          true,
         );
         if (result.outcome.kind === 'SUCCESS') {
           for (const option of options) option.status = status;
@@ -4143,13 +3967,12 @@ export class IfoodAdapter implements IntegrationAdapter, OnModuleDestroy {
         const receipt = {
           batchId: readCatalogBatchId(response.body),
           resourceId: optionId,
-          expectedValue: { target: 'OPTION', priceCents: targetCents },
-        } satisfies CatalogRemoteReceipt;
+        };
         await hooks?.onAccepted([{ idempotencyKey, receipt }]);
         const [result] = await this.reconcileCatalogBatch(
           context,
           [{ idempotencyKey, receipt }],
-          !!receipt.batchId,
+          true,
         );
         if (result.outcome.kind === 'SUCCESS') {
           for (const option of options) option.priceCents = targetCents;

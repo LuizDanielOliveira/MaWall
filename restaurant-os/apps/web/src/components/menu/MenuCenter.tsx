@@ -17,7 +17,6 @@ import {
   ChefHat,
   ListFilter,
   PackageSearch,
-  Pizza,
   Plus,
   RefreshCw,
   Search,
@@ -40,7 +39,6 @@ import {
   ModifierGroupsCenter,
   type ModifierGroupsCenterActions,
 } from "../modifiers/ModifierGroupsCenter";
-import { FlavorsCenter } from "./FlavorsCenter";
 import { StationsCenter, type StationsCenterActions } from "./StationsCenter";
 import { CategoryForm } from "./CategoryForm";
 import { CategoryRail } from "./CategoryRail";
@@ -76,7 +74,7 @@ import { useTabList } from "../../ui/use-tab-list";
 import { MenuResizeDraftContext } from "../../app/menu-resize-draft";
 import "./menu-workspace.css";
 
-type Tab = "products" | "flavors" | "modifiers" | "production";
+type Tab = "products" | "modifiers" | "production";
 /**
  * Tres leituras da MESMA lista, e nao tres telas.
  *
@@ -136,7 +134,7 @@ function MenuWorkspace({
   );
   const [mode, setMode] = useState<Mode>("catalog");
   const workspaceTabs = useTabList<Tab>({
-    items: ["products", "flavors", "modifiers", "production"],
+    items: ["products", "modifiers", "production"],
     active: tab,
     onChange: next => navigate(() => setTab(next)),
   });
@@ -714,7 +712,6 @@ function MenuWorkspace({
           {(
             [
               ["products", PackageSearch, health.total],
-              ["flavors", Pizza, null],
               ["modifiers", Settings2, null],
               ["production", ChefHat, stations.length],
             ] as const
@@ -739,14 +736,6 @@ function MenuWorkspace({
                 token={token}
                 canManage={canManage}
                 createActionRef={stationCreateAction}
-              />
-            )
-          ) : tab === "flavors" ? (
-            token && (
-              <FlavorsCenter
-                token={token}
-                canManage={canManage}
-                realtimeActive={realtimeActive}
               />
             )
           ) : tab === "modifiers" ? (

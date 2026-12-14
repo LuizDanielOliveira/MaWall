@@ -1,8 +1,7 @@
 import type { Store } from '../api';
+import { formatStoreDateTime, money } from '../format';
 import type { PastOrder } from '../state/order-history';
-import { useOptionalShopShell } from '../state/shop-shell';
-import { Suspense } from 'react';
-import { ReorderCard } from '../state/lazy-screens';
+import { t } from '../strings';
 
 /**
  * "PEDIR DE NOVO", SEM CONTA E SEM OCUPAR O CARDÁPIO.
@@ -23,32 +22,49 @@ import { ReorderCard } from '../state/lazy-screens';
  * mesma correção ficar para trás.
  */
 
-/**
- * LOJA PUBLICA 2.0 (17/11/2026): a faixa virou o cartao "Oi de novo" do
- * prototipo v6 (`ReorderCard`) — o mesmo pedido, o mesmo `onReorder`, agora
- * com as fotos e os sabores do que a pessoa pediu e o nome que o aparelho
- * lembra. O "Acompanhar" mora na aba Pedidos (e na faixa de pedido ativo, que
- * continua acima desta quando ha pedido em andamento): `onTrack` segue aceito
- * para o App nao mudar de assinatura.
- */
+function whenOf(order: PastOrder, store: Store): string {
+  return formatStoreDateTime(new Date(order.placedAt), store);
+}
+
 export function RecentOrderStrip({
   order,
   store,
+  onTrack,
   onReorder,
 }: {
   order: PastOrder;
   store: Store;
-  onTrack?: (order: PastOrder) => void;
+  onTrack: (order: PastOrder) => void;
   onReorder: (order: PastOrder) => void;
 }) {
-  const shell = useOptionalShopShell();
   return (
-    <Suspense fallback={null}><ReorderCard
-      order={order}
-      store={store}
-      categories={shell?.categories ?? null}
-      name={shell?.customer?.name ?? null}
-      onReorder={onReorder}
-    /></Suspense>
+    <section className="shop-recent">
+      <div className="shop-recent__facts">
+        <p className="shop-recent__title">{t.orders.lastOrder}</p>
+        <p className="shop-recent__meta">
+          <strong>{money(order.totalCents, store)}</strong>
+          {' · '}
+          {whenOf(order, store)}
+          {' · '}
+          {t.orders.items(order.lines.length)}
+        </p>
+      </div>
+      <div className="shop-recent__actions">
+        <button
+          type="button"
+          className="shop-btn shop-btn--ghost"
+          onClick={() => onTrack(order)}
+        >
+          {t.orders.track}
+        </button>
+        <button
+          type="button"
+          className="shop-btn shop-btn--primary"
+          onClick={() => onReorder(order)}
+        >
+          {t.orders.again}
+        </button>
+      </div>
+    </section>
   );
 }

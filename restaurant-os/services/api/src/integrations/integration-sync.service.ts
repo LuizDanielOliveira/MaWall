@@ -40,12 +40,6 @@ import {
   WEBHOOK_HEALTH_WINDOW_MS,
 } from './channel-polling-cadence';
 import {
-  envReader,
-  ninetyNineFoodProductionOpen,
-  ninetyNineFoodProductionOpenFor,
-} from './ninetynine-food-production';
-import { NINETYNINE_FOOD_PROVIDER } from './adapters/ninetynine-food.protocol';
-import {
   IFOOD_ORDERS_COMMANDS,
   IFOOD_MANAGEMENT_COMMANDS,
   type IfoodProductionModule,
@@ -95,10 +89,6 @@ import {
   isReplaySafe,
 } from './provider-command-journal';
 import { claimCatalogCommands } from './catalog-command-claim';
-import {
-  PARTNER_SIGNAL_COMMAND_TYPES,
-  partnerSignalHeld,
-} from './provider-command-enqueue';
 import {
   expireCatalogClaims,
   reconcileCatalogCommands,
@@ -200,16 +190,6 @@ import {
   stableStringify,
 } from './fiscal-projection';
 import { INTEGRATION_RECORD_WINNER_ORDER_SQL } from './integration-record-winner';
-import {
-  channelOriginForProvider,
-  isPartnerDelivery,
-  partnerDeliveryLabel,
-} from '../orders/channel-origin';
-import {
-  type ChannelScheduleFacts,
-  readyClockColumns,
-  readyClockForNewTickets,
-} from '../kitchen/ready-clock-context';
 
 export { stableStringify };
 
@@ -660,8 +640,6 @@ export class IntegrationSyncService {
       // gerar execucao vazia a cada ciclo.
       const stream = adapter.streams[0];
       if (!stream) continue;
-      // So webhook (99Food): o polling sairia vazio a cada ciclo.
-      if (adapter.webhookOnly === true) continue;
 
       const block = channelPollingBlock(
         lifecycleByTenant.get(connection.tenantId),
@@ -1226,11 +1204,7 @@ export class IntegrationSyncService {
     nowValue: Date,
   ) {
     const productionModules: IfoodProductionModule[] = [];
-    const ninetyNineOpen = ninetyNineFoodProductionOpenFor(
-      connection.provider,
-      this.envGet,
-    );
-    if (this.isProduction() && !ninetyNineOpen) {
+    if (this.isProduction()) {
       if (connection.provider !== 'ifood') return;
       const release = resolveReleaseCapabilitiesFrom(
         (key) => this.config?.get(key) ?? process.env[key],
@@ -1266,8 +1240,7 @@ export class IntegrationSyncService {
     if (
       this.isProduction() &&
       !this.productionEnabled() &&
-      !this.managementEnabled() &&
-      !ninetyNineFoodProductionOpen(this.envGet)
+      !this.managementEnabled()
     )
       return [];
     const take = Math.min(50, Math.max(1, limit));
@@ -1290,8 +1263,7 @@ export class IntegrationSyncService {
       // PRIMEIRO, e em todo tick: recibos de webhook que ja responderam 202 e
       // esperam parser + persistencia (P1-4). E o caminho do pedido chegando
       // em tempo real — nada acima dele pode atrasa-lo.
-      if (!this.isProduction() || ninetyNineFoodProductionOpen(this.envGet))
-        await this.processWebhookReceipts();
+      if (!this.isProduction()) await this.processWebhookReceipts();
     } catch {
       /* o proximo tick reencontra os recibos pelo lease vencido */
     }
@@ -2121,20 +2093,15 @@ export class IntegrationSyncService {
      */
     defer?: boolean;
   }) {
+    if (this.isProduction())
+      throw new ForbiddenException(
+        'Webhook indisponivel neste piloto de Orders/Events.',
+      );
     const connection = await this.connections.findScoped(
       input.tenantId,
       input.branchId,
       input.publicId,
     );
-    // Em producao o webhook so vale para a 99Food com a chave propria; o
-    // iFood de producao segue no polling, como sempre.
-    if (
-      this.isProduction() &&
-      !ninetyNineFoodProductionOpenFor(connection.provider, this.envGet)
-    )
-      throw new ForbiddenException(
-        'Webhook indisponivel neste piloto de Orders/Events.',
-      );
     this.connections.assertConnectionSecretScope(connection);
     this.connections.assertConnectionExecutionPolicy(connection);
     if (
@@ -2333,19 +2300,13 @@ export class IntegrationSyncService {
    * integracao (ver `processPending`), dentro do escopo de sistema do job.
    */
   async processWebhookReceipts(limit = WEBHOOK_RECEIPT_BATCH_SIZE) {
-    // Producao: so recibos de conexao da 99Food, e so com a chave propria.
-    const production = this.isProduction();
-    if (production && !ninetyNineFoodProductionOpen(this.envGet))
-      return { processed: 0 };
+    if (this.isProduction()) return { processed: 0 };
     const now = new Date();
     const due = await this.prisma.integrationWebhookReceipt.findMany({
       where: {
         status: 'PROCESSING',
         payload: { not: Prisma.DbNull },
         leaseUntil: { lte: now },
-        ...(production
-          ? { connection: { provider: NINETYNINE_FOOD_PROVIDER } }
-          : {}),
       },
       orderBy: { receivedAt: 'asc' },
       take: Math.min(50, Math.max(1, limit)),
@@ -2584,10 +2545,6 @@ export class IntegrationSyncService {
       },
     });
   }
-
-  /** Leitor de configuracao para as chaves de producao por provedor. */
-  private readonly envGet = (key: string): string | undefined =>
-    this.config?.get<string>(key) ?? process.env[key];
 
   private isProduction() {
     return (
@@ -3766,14 +3723,6 @@ type MaterializedRecord = {
 export const PROVIDER_COMMAND_INFLIGHT_REQUEUE_MS = 5 * 60_000;
 
 /**
- * De quanto em quanto o escoamento confere de novo o aviso ao parceiro
- * segurado por cancelamento aberto (trava 3 na saida, `partnerSignalHeld`).
- * Curto: com a negativa, o entregador e o cliente esperam no maximo isso a
- * mais que o ciclo de sempre.
- */
-export const PARTNER_SIGNAL_HOLD_RECHECK_MS = 15_000;
-
-/**
  * Voz do funil de comandos fora de uma instancia Nest: `drainProviderCommands`
  * e funcao exportada (os specs a chamam direto), entao o logger vive no
  * modulo, nao num service.
@@ -3797,27 +3746,6 @@ const ORDER_PROGRESS_COMMAND_TYPES: ProviderCommandType[] = [
 ];
 
 /**
- * Desfecho definitivo sem sucesso. Uma linha assim e reenviada por uma linha
- * MAIS NOVA do mesmo tipo e do mesmo pedido: o reenvio deliberado com
- * `attemptEpoch` (o "Avisar o iFood" depois de uma recusa). Sem isso o reenvio
- * ficava preso atras da propria recusa e o parceiro nunca ouvia.
- *
- * O reenvio HERDA O LUGAR DA RECUSA na fila (16/11/2026, H-2):
- * - ele nao espera o que nasceu entre a recusa e ele (o START_PREPARATION que
- *   a varredura enfileirou depois de um pronto recusado): antes os dois se
- *   seguravam para sempre, e nem o entregador nem o preparo saiam;
- * - o que nasceu entre a recusa e o reenvio espera o reenvio terminar
- *   SUCCEEDED e sai depois dele (antes ficava preso para sempre);
- * - a recusa sem reenvio, ou com o reenvio ainda sem SUCCEEDED, segue
- *   segurando quem vem depois, como sempre.
- */
-const SUPERSEDABLE_PROGRESS_STATUSES: ProviderCommandStatus[] = [
-  ProviderCommandStatus.REJECTED,
-  ProviderCommandStatus.FAILED,
-  ProviderCommandStatus.ABANDONED,
-];
-
-/**
  * Serialize the database claim, not the HTTP request. A row-level CAS prevents
  * duplicate sends of one command but does not stop another drainer claiming its
  * successor while the first request is in flight or waiting for retry.
@@ -3825,8 +3753,6 @@ const SUPERSEDABLE_PROGRESS_STATUSES: ProviderCommandStatus[] = [
  * Keep the journal's existing createdAt/sequence order (including legacy rows),
  * and only couple progress commands for the same remote order. Cancellation,
  * acknowledgments, reviews and catalog commands retain their own policies.
- * A resend takes the place of the refusal it resends; a refused predecessor
- * stops holding once its resend has SUCCEEDED (`SUPERSEDABLE_PROGRESS_STATUSES`).
  */
 async function claimOrderProgressCommand(
   prisma: PrismaService,
@@ -3890,137 +3816,27 @@ async function claimOrderProgressCommand(
       },
     });
     if (!selected) return false;
-    const sameOrder = {
-      branchId: selected.branchId,
-      connectionId: selected.connectionId,
-      merchantRef: selected.merchantRef,
-      externalId: selected.externalId,
-    };
-    type JournalPlace = { createdAt: Date; sequence: bigint };
-    const before = (place: JournalPlace) => [
-      { createdAt: { lt: place.createdAt } },
-      { createdAt: place.createdAt, sequence: { lt: place.sequence } },
-    ];
-    const after = (place: JournalPlace) => [
-      { createdAt: { gt: place.createdAt } },
-      { createdAt: place.createdAt, sequence: { gt: place.sequence } },
-    ];
-    // Uma chamada do pedido em voo antes do candidato segura sempre: duas
-    // chamadas do mesmo pedido nunca correm juntas.
-    const inFlight = await tx.providerCommandJournal.findFirst({
+    const predecessor = await tx.providerCommandJournal.findFirst({
       where: {
         tenantId,
-        ...sameOrder,
+        branchId: selected.branchId,
+        connectionId: selected.connectionId,
+        merchantRef: selected.merchantRef,
+        externalId: selected.externalId,
         id: { not: selected.id },
         type: { in: ORDER_PROGRESS_COMMAND_TYPES },
-        status: ProviderCommandStatus.IN_FLIGHT,
-        OR: before(selected),
+        status: { not: ProviderCommandStatus.SUCCEEDED },
+        OR: [
+          { createdAt: { lt: selected.createdAt } },
+          {
+            createdAt: selected.createdAt,
+            sequence: { lt: selected.sequence },
+          },
+        ],
       },
       select: { id: true },
     });
-    if (inFlight) return false;
-    // O lugar do candidato na fila. O reenvio herda o da recusa que ele
-    // reenvia: anda para tras pelas linhas do MESMO tipo enquanto forem
-    // recusas. Sem reenvio, o lugar e o do proprio candidato. Cada volta
-    // recua uma linha, entao o laco termina.
-    let place: JournalPlace = selected;
-    for (;;) {
-      const older = await tx.providerCommandJournal.findFirst({
-        where: {
-          tenantId,
-          ...sameOrder,
-          id: { not: selected.id },
-          type: selected.type,
-          OR: before(place),
-        },
-        orderBy: [{ createdAt: 'desc' }, { sequence: 'desc' }],
-        select: { status: true, createdAt: true, sequence: true },
-      });
-      if (!older || !SUPERSEDABLE_PROGRESS_STATUSES.includes(older.status))
-        break;
-      place = older;
-    }
-    // Quem esta antes desse lugar e nao terminou SUCCEEDED segura o
-    // candidato, salvo a recusa cujo reenvio ja terminou SUCCEEDED (o reenvio
-    // ocupou o lugar dela e passou). O que nasceu entre a recusa e o reenvio
-    // fica depois do lugar herdado e nao segura o reenvio. Cada volta tira uma
-    // linha do pedido, entao o laco termina.
-    const settled: string[] = [];
-    for (;;) {
-      const predecessor = await tx.providerCommandJournal.findFirst({
-        where: {
-          tenantId,
-          ...sameOrder,
-          id: { notIn: [selected.id, ...settled] },
-          type: { in: ORDER_PROGRESS_COMMAND_TYPES },
-          status: { not: ProviderCommandStatus.SUCCEEDED },
-          OR: before(place),
-        },
-        select: {
-          id: true,
-          type: true,
-          status: true,
-          createdAt: true,
-          sequence: true,
-        },
-      });
-      if (!predecessor) break;
-      if (!SUPERSEDABLE_PROGRESS_STATUSES.includes(predecessor.status))
-        return false;
-      const resent = await tx.providerCommandJournal.findFirst({
-        where: {
-          tenantId,
-          ...sameOrder,
-          type: predecessor.type,
-          status: ProviderCommandStatus.SUCCEEDED,
-          OR: after(predecessor),
-        },
-        select: { id: true },
-      });
-      if (!resent) return false;
-      settled.push(predecessor.id);
-    }
-    // TRAVA 3 NA SAIDA (16/11/2026, H1-1 e H2-5): o cancelamento aberto que
-    // chegou depois da fila segura aqui o aviso ao parceiro (readyToPickup e
-    // despacho), na hora de sair. Segurado nao e falha: a linha fica PENDING,
-    // sem gastar tentativa, e sai da eleicao por um intervalo curto (avisos
-    // segurados nao ocupam a pagina dos outros pedidos). A negativa do
-    // cliente solta; o CAN do parceiro a abandona
-    // (`reconcileJournalFromPartnerStatus`).
-    if (
-      PARTNER_SIGNAL_COMMAND_TYPES.includes(selected.type) &&
-      (await partnerSignalHeld(
-        tx,
-        { tenantId, branchId: selected.branchId },
-        selected,
-        now,
-      ))
-    ) {
-      await tx.providerCommandJournal.updateMany({
-        where: {
-          tenantId,
-          branchId: selected.branchId,
-          connectionId: selected.connectionId,
-          id: selected.id,
-          status: ProviderCommandStatus.PENDING,
-          attempts: selected.attempts,
-        },
-        data: {
-          nextAttemptAt: new Date(
-            now.getTime() + PARTNER_SIGNAL_HOLD_RECHECK_MS,
-          ),
-        },
-      });
-      providerCommandDrainLogger.log(
-        JSON.stringify({
-          event: 'provider_command_held_by_cancellation',
-          type: selected.type,
-          commandId: selected.id,
-          connectionId: selected.connectionId,
-        }),
-      );
-      return false;
-    }
+    if (predecessor) return false;
     const claimed = await tx.providerCommandJournal.updateMany({
       where: {
         tenantId,
@@ -4231,16 +4047,9 @@ export async function drainProviderCommands(
   )
     return;
   if (!adapter.sendCommand) return;
-  // 99Food em producao com a chave propria: todos os comandos dela saem, sem
-  // as regras de modulo do iFood (que nao se aplicam a ela).
-  const ninetyNineOpen = ninetyNineFoodProductionOpenFor(
-    adapter.provider,
-    envReader,
-  );
   const productionExecution =
-    !ninetyNineOpen &&
-    (process.env.NODE_ENV === 'production' ||
-      context.ifoodProductionExecution === true);
+    process.env.NODE_ENV === 'production' ||
+    context.ifoodProductionExecution === true;
   if (productionExecution && adapter.provider !== 'ifood') return;
   if (productionExecution && !Number.isSafeInteger(context.executionRevision))
     return;
@@ -4441,59 +4250,6 @@ export async function drainProviderCommands(
                     ? Prisma.sql`AND predecessor."executionRevision" IS NOT DISTINCT FROM ${context.executionRevision}`
                     : Prisma.empty
                 })
-              AND NOT (predecessor."status"::text IN (${Prisma.join(SUPERSEDABLE_PROGRESS_STATUSES)})
-                AND EXISTS (
-                  SELECT 1 FROM "ProviderCommandJournal" retry
-                  WHERE retry."tenantId"=predecessor."tenantId"
-                    AND retry."branchId"=predecessor."branchId"
-                    AND retry."connectionId"=predecessor."connectionId"
-                    AND retry."merchantRef"=predecessor."merchantRef"
-                    AND retry."externalId"=predecessor."externalId"
-                    AND retry."type"=predecessor."type"
-                    AND (retry."createdAt", retry."sequence") > (predecessor."createdAt", predecessor."sequence")
-                    AND (retry."createdAt", retry."sequence") <= (cmd."createdAt", cmd."sequence")
-                ))
-              -- A recusa cujo reenvio ja terminou SUCCEEDED nao segura mais
-              -- ninguem, nem o que nasceu antes do reenvio (H-2).
-              AND NOT (predecessor."status"::text IN (${Prisma.join(SUPERSEDABLE_PROGRESS_STATUSES)})
-                AND EXISTS (
-                  SELECT 1 FROM "ProviderCommandJournal" resent
-                  WHERE resent."tenantId"=predecessor."tenantId"
-                    AND resent."branchId"=predecessor."branchId"
-                    AND resent."connectionId"=predecessor."connectionId"
-                    AND resent."merchantRef"=predecessor."merchantRef"
-                    AND resent."externalId"=predecessor."externalId"
-                    AND resent."type"=predecessor."type"
-                    AND resent."status"='SUCCEEDED'::"ProviderCommandStatus"
-                    AND (resent."createdAt", resent."sequence") > (predecessor."createdAt", predecessor."sequence")
-                ))
-              -- O reenvio herda o lugar da recusa: o que esta depois da
-              -- recusa mais velha da corrente de recusas do mesmo tipo do
-              -- candidato nao o segura, salvo chamada em voo (H-2).
-              AND NOT (predecessor."status"<>'IN_FLIGHT'::"ProviderCommandStatus"
-                AND EXISTS (
-                  SELECT 1 FROM "ProviderCommandJournal" anchor
-                  WHERE anchor."tenantId"=cmd."tenantId"
-                    AND anchor."branchId"=cmd."branchId"
-                    AND anchor."connectionId"=cmd."connectionId"
-                    AND anchor."merchantRef"=cmd."merchantRef"
-                    AND anchor."externalId"=cmd."externalId"
-                    AND anchor."type"=cmd."type"
-                    AND anchor."status"::text IN (${Prisma.join(SUPERSEDABLE_PROGRESS_STATUSES)})
-                    AND (anchor."createdAt", anchor."sequence") <= (predecessor."createdAt", predecessor."sequence")
-                    AND NOT EXISTS (
-                      SELECT 1 FROM "ProviderCommandJournal" gap
-                      WHERE gap."tenantId"=cmd."tenantId"
-                        AND gap."branchId"=cmd."branchId"
-                        AND gap."connectionId"=cmd."connectionId"
-                        AND gap."merchantRef"=cmd."merchantRef"
-                        AND gap."externalId"=cmd."externalId"
-                        AND gap."type"=cmd."type"
-                        AND NOT (gap."status"::text IN (${Prisma.join(SUPERSEDABLE_PROGRESS_STATUSES)}))
-                        AND (gap."createdAt", gap."sequence") > (anchor."createdAt", anchor."sequence")
-                        AND (gap."createdAt", gap."sequence") < (cmd."createdAt", cmd."sequence")
-                    )
-                ))
               AND (predecessor."createdAt", predecessor."sequence") < (cmd."createdAt", cmd."sequence")
           )
         ORDER BY cmd."createdAt" ASC, cmd."sequence" ASC
@@ -5791,7 +5547,7 @@ export async function linkChannelOrders(
     }),
     tx.integrationConnection.findUnique({
       where: { id: connection.id, tenantId: connection.tenantId },
-      select: { config: true, status: true, provider: true },
+      select: { config: true, status: true },
     }),
   ]);
   // A decisao de efeito passa pelo kill switch, nao pela matriz crua: alem da
@@ -5808,10 +5564,6 @@ export async function linkChannelOrders(
   // identificador em cada pedido, e e ele que torna o `externalId` unico.
   const config = (scope?.config ?? {}) as Record<string, unknown>;
   const merchantRef = merchantRefFromConfig(config, connection.id);
-  // A origem da venda vem do PROVIDER da conexao. Para o iFood (e para
-  // qualquer provider que `channelOriginForProvider` nao conheca) o valor e o
-  // `IFOOD` que este arquivo sempre gravou; so a conexao 99Food muda.
-  const orderOrigin = channelOriginForProvider(scope?.provider);
 
   // Taxas configuradas da conexao, lidas UMA vez por ciclo. Sao ESTIMATIVAS
   // (a comissao real so existe via Financial v3, que exige homologacao
@@ -5863,8 +5615,6 @@ export async function linkChannelOrders(
     : new Map<string, string>();
 
   let materialized = 0;
-  /** Pedidos cuja gravacao falhou NESTE ciclo (ver `writeChannelOrderIsolated`). */
-  const failedThisCycle = new Set<string>();
   for (const { record, checksum } of orders) {
     const payload = record.payload ?? {};
     const externalStatus =
@@ -6012,47 +5762,34 @@ export async function linkChannelOrders(
           outcome = planChannelOrderMaterialization(payload, productMappings);
         }
         if (outcome.kind === 'PLANNED') {
-          // ISOLADO (H-1): a falha deste pedido nao derruba os outros do lote.
-          // Falhou = segue como espelho sem `orderId`, com pendencia aberta, e
-          // a segunda passada tenta de novo no proximo ciclo.
-          orderId = await writeChannelOrderIsolated(tx, connection, {
+          orderId = await writeChannelOrder(tx, connection, {
             plan: outcome.plan,
             fiscalSnapshot: record.payload.fiscalContext,
             decision,
             externalId: record.externalId,
             merchantRef,
             executionRevision,
-            origin: orderOrigin,
             // Agendado que chega ja confirmado NAO abre cozinha antes da
             // hora: quem abre e o tick do scheduler quando o relogio chegar.
             // Valor RESOLVIDO (com fallback para a janela de entrega), nunca
             // o campo cru do parceiro.
             preparationStartAt: resolvedPreparationStart,
-            // O prazo do agendado na comanda que nascer aqui (pronto pelo
-            // tempo): o vinculo so ganha o `orderId` depois.
-            schedule,
           });
-          if (!orderId) {
-            // Ja tentou NESTE ciclo: a segunda passada nao repete a mesma
-            // falha na mesma transacao (nem a mesma linha de log duas vezes).
-            failedThisCycle.add(record.externalId);
-          } else {
-            materializedAt = now;
-            materializedNow = true;
-            materializedSink?.push(orderId);
-            // NASCEU COMPROMETIDO NO PARCEIRO: o pipeline de aceite tambem
-            // precisa dele.
-            //
-            // `materializedSink` sozinho leva a `autoAcceptMaterializedOrders`,
-            // e os tres `accept*` desistem em `status !== DRAFT` — que e
-            // exatamente o estado com que este pedido nasce. Sem esta linha,
-            // comanda abre, cozinha produz, e a baixa de estoque e a
-            // `DeliveryOrder` (que so existem dentro dos `accept*`) NUNCA
-            // acontecem: a entrega nao aparece na Central de Rotas e o
-            // inventario fecha errado no fim do mes, longe demais da causa.
-            if (!outcome.plan.awaitingAcceptance) {
-              partnerConfirmedSink?.push(orderId);
-            }
+          materializedAt = now;
+          materializedNow = true;
+          materializedSink?.push(orderId);
+          // NASCEU COMPROMETIDO NO PARCEIRO: o pipeline de aceite tambem
+          // precisa dele.
+          //
+          // `materializedSink` sozinho leva a `autoAcceptMaterializedOrders`, e
+          // os tres `accept*` desistem em `status !== DRAFT` — que e exatamente
+          // o estado com que este pedido nasce. Sem esta linha, comanda abre,
+          // cozinha produz, e a baixa de estoque e a `DeliveryOrder` (que so
+          // existem dentro dos `accept*`) NUNCA acontecem: a entrega nao
+          // aparece na Central de Rotas e o inventario fecha errado no fim do
+          // mes, longe demais da causa.
+          if (!outcome.plan.awaitingAcceptance) {
+            partnerConfirmedSink?.push(orderId);
           }
         } else if (outcome.kind === 'MAPPING_REQUIRED') {
           // Pendencia de PRODUTO, nao de pedido: o pedido do marketplace nasce
@@ -6274,15 +6011,7 @@ export async function linkChannelOrders(
     materialized += await materializePendingLinks(
       tx,
       connection,
-      {
-        merchantRef,
-        decision,
-        productMappings,
-        rates,
-        executionRevision,
-        origin: orderOrigin,
-        failedThisCycle,
-      },
+      { merchantRef, decision, productMappings, rates, executionRevision },
       materializedSink,
       partnerConfirmedSink,
     );
@@ -6314,13 +6043,6 @@ async function materializePendingLinks(
     rates: ChannelFinanceRates;
     /** Revisao de execucao do run — a chave da pendencia de reconciliacao. */
     executionRevision: number;
-    /** Origem da venda (do provider da conexao). Ausente = `IFOOD`. */
-    origin?: OrderOrigin;
-    /**
-     * Pedidos que a primeira passada JA tentou gravar neste ciclo e falharam.
-     * Repetir aqui so repetiria o mesmo erro na mesma transacao.
-     */
-    failedThisCycle?: ReadonlySet<string>;
   },
   materializedSink?: string[],
   // Mesmo coletor do caminho principal, pelo mesmo motivo — e aqui ele importa
@@ -6350,7 +6072,6 @@ async function materializePendingLinks(
 
   let materialized = 0;
   for (const link of pending) {
-    if (input.failedThisCycle?.has(link.externalId)) continue;
     const mirror = await tx.integrationExternalRecord.findFirst({
       where: {
         tenantId: connection.tenantId,
@@ -6383,22 +6104,16 @@ async function materializePendingLinks(
     const partnerCreatedAt = extractChannelPartnerCreatedAt(
       mirror.payload as ChannelOrderPayload,
     );
-    // ISOLADO (H-1), como na primeira passada: um vinculo que nao grava nao
-    // pode prender os outros 49 do teto nem derrubar a sincronizacao inteira.
-    const orderId = await writeChannelOrderIsolated(tx, connection, {
+    const orderId = await writeChannelOrder(tx, connection, {
       plan: outcome.plan,
       fiscalSnapshot: (mirror.payload as Record<string, unknown>).fiscalContext,
       decision: input.decision,
       externalId: link.externalId,
       merchantRef: input.merchantRef,
       executionRevision: input.executionRevision,
-      origin: input.origin,
       // Mesmo gate do caminho principal: agendado nao abre cozinha cedo.
       preparationStartAt: resolvedPreparationStart,
-      // E o mesmo prazo do agendado na comanda (pronto pelo tempo).
-      schedule,
     });
-    if (!orderId) continue;
     await tx.channelOrderLink.update({
       where: {
         connectionId_merchantRef_externalId: {
@@ -6491,11 +6206,9 @@ export function buildChannelFulfillmentNote(
   if (plan.orderObservations) {
     linhas.push(`Obs. do pedido: ${plan.orderObservations}`);
   }
-  if (isPartnerDelivery(delivery.deliveredBy)) {
+  if (delivery.deliveredBy === 'IFOOD') {
     // Distincao operacional: nao adianta despachar entregador proprio.
-    linhas.push(
-      `Logistica do parceiro — entregador do ${partnerDeliveryLabel(delivery.deliveredBy)}.`,
-    );
+    linhas.push('Logistica do parceiro — entregador do iFood.');
   }
   if (delivery.feeCents !== null) {
     linhas.push(
@@ -7499,117 +7212,6 @@ export async function raiseProductMappingIssues(
 }
 
 /**
- * Pendencia do pedido do parceiro que NAO virou venda porque a GRAVACAO falhou
- * (erro de banco, regra violada), e nao por falta de vinculo ou de conta.
- */
-export const CHANNEL_ORDER_MATERIALIZATION_FAILED_ISSUE =
-  'CHANNEL_ORDER_MATERIALIZATION_FAILED';
-
-/**
- * Canal proprio: "este pedido do parceiro nao virou venda por erro" e o que
- * quem investiga um pedido sumido procura, separado do ruido de parceiro.
- */
-const channelOrderMaterializationLogger = new Logger(
-  'ChannelOrderMaterialization',
-);
-
-/**
- * `writeChannelOrder` ISOLADO: a falha de UM pedido nao derruba o lote.
- *
- * ===== O QUE ACONTECIA ATE 16/11/2026 (H-1) =====
- *
- * Todo pedido da pagina e gravado na MESMA transacao da sincronizacao. Um
- * erro de banco em um deles (o pedido de salao do iFood violava
- * `Bill_origin_check`) abortava a transacao inteira: a corrida ficava FAILED,
- * o evento nunca recebia ack, voltava no polling seguinte e falhava de novo a
- * cada ~32 s — e os pedidos SEGUINTES do mesmo merchant nao viravam venda,
- * porque viajavam no mesmo lote condenado. O log nao tinha uma linha: a falha
- * so existia na `IntegrationSyncRun`.
- *
- * ===== O QUE ACONTECE AGORA =====
- *
- * Cada pedido grava dentro de um SAVEPOINT. Se a gravacao falha, o banco volta
- * ao ponto anterior A ESTE pedido (nada dele fica pela metade: sem pedido sem
- * itens, sem comanda orfa, sem conta sem pedido), o erro vai para o log e para
- * uma pendencia CRITICAL na Central de Integracoes, e o lote segue. O vinculo
- * do pedido continua sendo gravado SEM `orderId` pelo chamador, entao a
- * segunda passada (`materializePendingLinks`) tenta de novo no proximo ciclo —
- * o mesmo resgate do pedido retido por falta de produto. Quando ele enfim
- * vira venda, a pendencia fecha sozinha: uma vigia que so acende acaba
- * desligada na marra por quem opera.
- *
- * Se nem o retorno ao SAVEPOINT funciona, a transacao inteira morreu (prazo,
- * conexao perdida): nao ha pedido a isolar, e o erro ORIGINAL sobe como antes.
- *
- * @returns o id do pedido criado, ou null quando a gravacao falhou.
- */
-async function writeChannelOrderIsolated(
-  tx: Prisma.TransactionClient,
-  connection: Parameters<typeof writeChannelOrder>[1],
-  input: Parameters<typeof writeChannelOrder>[2],
-): Promise<string | null> {
-  await tx.$executeRaw`SAVEPOINT channel_order_materialization`;
-  let orderId: string;
-  try {
-    orderId = await writeChannelOrder(tx, connection, input);
-  } catch (error) {
-    try {
-      await tx.$executeRaw`ROLLBACK TO SAVEPOINT channel_order_materialization`;
-      await tx.$executeRaw`RELEASE SAVEPOINT channel_order_materialization`;
-    } catch {
-      throw error;
-    }
-    const code = errorCode(error);
-    // Uma linha so: a mensagem do Prisma traz quebras de linha e o painel de
-    // log quebraria o registro em varios.
-    const message = safeErrorMessage(error).replace(/\s+/g, ' ').trim();
-    channelOrderMaterializationLogger.error(
-      `Pedido de canal nao virou venda: tenant=${connection.tenantId} ` +
-        `conexao=${connection.id} pedido_externo=${input.externalId} ` +
-        `canal=${input.plan.order.channel} codigo=${code} erro=${message}`,
-    );
-    await raiseChannelOrderIssue(tx, connection, {
-      issueType: CHANNEL_ORDER_MATERIALIZATION_FAILED_ISSUE,
-      // Ha um cliente esperando comida que a cozinha daqui nao recebeu.
-      severity: 'CRITICAL',
-      externalId: input.externalId,
-      orderId: null,
-      localEntityId: null,
-      executionRevision: input.executionRevision,
-      expected: { materialized: true },
-      actual: {
-        reason: CHANNEL_ORDER_MATERIALIZATION_FAILED_ISSUE,
-        channel: input.plan.order.channel,
-        errorCode: code,
-        errorMessage: message,
-        failedAt: new Date().toISOString(),
-      },
-    });
-    return null;
-  }
-  await tx.$executeRaw`RELEASE SAVEPOINT channel_order_materialization`;
-  await tx.integrationReconciliationIssue.updateMany({
-    where: {
-      tenantId: connection.tenantId,
-      connectionId: connection.id,
-      issueKey: `${CHANNEL_ORDER_MATERIALIZATION_FAILED_ISSUE}:${input.externalId}`,
-      status: {
-        in: [
-          IntegrationReconciliationStatus.OPEN,
-          IntegrationReconciliationStatus.ACKNOWLEDGED,
-        ],
-      },
-    },
-    data: {
-      status: IntegrationReconciliationStatus.RESOLVED,
-      resolvedAt: new Date(),
-      resolutionNote: 'O pedido virou venda numa sincronizacao seguinte.',
-    },
-  });
-  return orderId;
-}
-
-/**
  * Grava o pedido canonico e os efeitos que a matriz de autoridade concede.
  *
  * Cada efeito e verificado separadamente porque a posse e granular: um
@@ -7632,21 +7234,12 @@ async function writeChannelOrder(
     merchantRef: string;
     /** Revisao de execucao do run — a chave da pendencia de reconciliacao. */
     executionRevision: number;
-    /** Origem da venda. Ausente = `IFOOD`, o valor historico. */
-    origin?: OrderOrigin;
     /**
      * Momento de COMECAR o preparo (pedido agendado). No futuro => a comanda
      * NAO abre agora: o tick de channel-scheduled-orders abre na hora certa.
      * Null/passado => comportamento imediato de sempre.
      */
     preparationStartAt?: Date | null;
-    /**
-     * Agendamento do payload (`extractChannelSchedule`). O vinculo so recebe
-     * o `orderId` DEPOIS desta funcao, entao a comanda que nasce aqui le o
-     * agendado daqui, pela mesma regra do vinculo
-     * (`kitchen/ready-clock-context.ts#channelScheduledDeadlineAt`).
-     */
-    schedule?: ChannelScheduleFacts | null;
   },
 ) {
   const { plan, decision } = input;
@@ -7734,7 +7327,7 @@ async function writeChannelOrder(
       // Origem COMERCIAL, separada da forma de atendimento. `originRef` guarda
       // o identificador do parceiro: e por ele que se casa este pedido com o
       // painel do iFood quando houver divergencia.
-      origin: input.origin ?? OrderOrigin.IFOOD,
+      origin: OrderOrigin.IFOOD,
       originRef: input.externalId,
       code: plan.order.code,
       customerName: plan.order.customerName,
@@ -7890,22 +7483,6 @@ async function writeChannelOrder(
       byStation.set(item.kitchenStationId, list);
     }
 
-    // PRONTO PELO TEMPO: um instante so para o lote, e o relogio congelado
-    // em cada comanda. O agendado vem do payload (`input.schedule`), porque
-    // o vinculo ainda nao aponta para este pedido nesta transacao.
-    const startedAt = new Date();
-    const clocks = await readyClockForNewTickets(
-      tx,
-      { tenantId: connection.tenantId, branchId: connection.branchId },
-      order.id,
-      [...byStation].map(([kitchenStationId, orderItemIds]) => ({
-        kitchenStationId,
-        orderItemIds,
-      })),
-      startedAt,
-      { channelSchedule: input.schedule ?? null },
-    );
-
     for (const [kitchenStationId, orderItemIds] of byStation) {
       const ticket = await tx.kitchenTicket.create({
         data: {
@@ -7917,8 +7494,7 @@ async function writeChannelOrder(
           // entao nascer OPEN faria a cozinha ver um item "novo" que na verdade
           // ja esta rodando contra o prazo do marketplace.
           status: KitchenTicketStatus.IN_PREPARATION,
-          startedAt,
-          ...readyClockColumns(clocks.get(kitchenStationId)),
+          startedAt: new Date(),
         },
         select: { id: true },
       });

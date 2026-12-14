@@ -15,7 +15,6 @@ import { PublicStoreModule } from '../public-store/public-store.module';
 import { WebhooksModule } from '../webhooks/webhooks.module';
 import { IntegrationsModule } from '../integrations/integrations.module';
 import { FiscalEmissionModule } from '../fiscal/emission/fiscal-emission.module';
-import { ReadyOverdueModule } from '../kitchen/ready-overdue.module';
 import { BackgroundJobLeaseService } from './background-job-lease.service';
 import { BackgroundJobProcessor } from './background-job.processor';
 import { BackgroundJobWatermarkService } from './background-job-watermark.service';
@@ -47,9 +46,6 @@ import { DeadLetterSweepScheduler } from './dead-letter-sweep.scheduler';
     // `fiscal.issue` (nota fiscal F3): o processor injeta a emissao, e o
     // ouvinte do `bill.closed` se registra no relay do outbox.
     FiscalEmissionModule,
-    // `kitchen.ready-overdue.scan` (pronto pelo tempo): o processor injeta o
-    // vigia do pronto vencido; o timer inline de desenvolvimento mora junto.
-    ReadyOverdueModule,
   ],
   controllers: [
     BackgroundJobsController,

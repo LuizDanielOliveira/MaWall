@@ -37,26 +37,6 @@ import {
   type AmendTicketState,
 } from './order-amend-plan';
 import { OrdersService } from './orders.service';
-import { assertDiscountWithinItems } from '../bills/bill-discount-floor';
-import { channelOriginArticle, isChannelOrderOrigin } from './channel-origin';
-import {
-  inheritClock,
-  type ReadyClockPlan,
-  type TicketClock,
-} from '../kitchen/ready-clock';
-import {
-  readyClockColumns,
-  readyClockForNewTickets,
-} from '../kitchen/ready-clock-context';
-import {
-  sortModifiersByMenu,
-  type MenuGroupPosition,
-} from './modifier-menu-order';
-import {
-  chosenModifiersInMenuOrder,
-  MENU_ORDER_MODIFIERS,
-  MENU_ORDER_PRODUCT_INCLUDE,
-} from './order-item-modifiers-menu-order';
 
 /**
  * EDITAR E CANCELAR O PEDIDO JA FEITO, PELA TELA DE PEDIDOS (06/11/2026).
@@ -147,38 +127,6 @@ const CANCELLABLE_DELIVERY_STATUSES: ReadonlySet<DeliveryStatus> = new Set([
 ]);
 const PREPAID_INTENTS = new Set(['PIX_ONLINE', 'CARD_ONLINE']);
 
-/** A marca que fixa UM item por id no planejador (nunca casa outra linha). */
-function pinnedSignature(itemId: string) {
-  return `fixado:${itemId}`;
-}
-
-/**
- * QUEM CANCELA O PEDIDO POR OUTRA PORTA (12/11/2026, revisao do #523). O
- * "fechar sem receber" da conta de uma entrega cancelada perdoa a conta
- * INTEIRA: o pedido nao pode ficar vivo na fila e nos relatorios com a conta
- * cancelada. Ele passa por AQUI — aviso CANCELADA por praca, estoque do que
- * nao virou prato, conta e evento `order.cancelled` — em vez de um CAS avulso
- * na conta. `within` roda na transacao, sob conta -> pedido, depois das regras
- * do cancelamento e antes de qualquer escrita.
- */
-export type OrderCancelOptions = {
-  source?: string;
-  within?: (
-    tx: Prisma.TransactionClient,
-    order: { id: string; billId: string | null },
-  ) => Promise<void>;
-  /**
-   * O PEDIDO DO LINK PAGO ONLINE CUJO DINHEIRO JA VOLTOU (revisao do #523,
-   * caso d). A entrega cancelada abre a devolucao do Pix; quando ela termina,
-   * o pago da conta volta a zero, mas `paymentIntent` continua PIX_ONLINE e
-   * `ORDER_EDIT_PREPAID` recusaria para sempre. So o "fechar sem receber"
-   * liga isto, e so depois de provar no `within`, sob a trava da conta, que nao
-   * ha pagamento, cobranca viva nem devolucao em curso. A rota HTTP de
-   * cancelamento nao passa `options`: esta porta nao e alcancavel por ela.
-   */
-  prepaidMoneyResolved?: boolean;
-};
-
 type PreparedLine = {
   lineIndex: number;
   productId: string;
@@ -226,11 +174,8 @@ function orderInclude() {
   return {
     items: {
       include: {
-        // Os passos do produto e o grupo e a posicao de cada opcao: a previa
-        // descreve o papel, e o papel impresso sai com as opcoes na ordem do
-        // cardapio (`modifier-menu-order.ts`). Ordenadas em `load`.
-        product: { select: { name: true, ...MENU_ORDER_PRODUCT_INCLUDE } },
-        modifiers: MENU_ORDER_MODIFIERS,
+        product: { select: { name: true } },
+        modifiers: true,
       },
     },
     kitchenTickets: {
@@ -259,27 +204,6 @@ type EditableOrder = Prisma.OrderGetPayload<{
   include: ReturnType<typeof orderInclude>;
 }>;
 type EditableItem = EditableOrder['items'][number];
-
-/**
- * AS OPCOES NA ORDEM DO CARDAPIO (14/11/2026). Opcoes gravadas juntas, no
- * mesmo `createdAt`, voltam do banco na ordem do uuid: a 2a pizza antes da 1a
- * e a borda de uma no meio dos sabores da outra. Tudo o que le o pedido
- * carregado (a linha que fica, a que sai e a unidade devolvida na reducao)
- * passa a ve-las na ordem da comanda impressa. A assinatura
- * (`amendSignature`) ordena por conta propria e nao muda.
- */
-function inMenuOrder(order: EditableOrder): EditableOrder {
-  return {
-    ...order,
-    items: order.items.map((item) => ({
-      ...item,
-      modifiers: sortModifiersByMenu(
-        item.modifiers,
-        item.product.modifierGroups,
-      ),
-    })),
-  };
-}
 
 function money(cents: number): string {
   return `R$ ${(cents / 100).toFixed(2).replace('.', ',')}`;
@@ -547,42 +471,19 @@ export class OrderAmendService {
    * recebe o aviso CANCELADA (sai sozinho na impressora, como toda comanda
    * nova), a conta cai, a corrida cai e o estoque do que nao virou prato volta.
    */
-  async cancel(
-    user: JwtPayload,
-    orderId: string,
-    input: { reason: string },
-    options: OrderCancelOptions = {},
-  ) {
+  async cancel(user: JwtPayload, orderId: string, input: { reason: string }) {
     const branchId = this.branchOf(user);
-    const source = options.source ?? 'OrderAmendService.cancel';
     const reason = input.reason?.trim().slice(0, 200) ?? '';
     if (reason.length < 3)
       throw new BadRequestException('Informe o motivo do cancelamento.');
     const snapshot = await this.load(this.prisma, user, branchId, orderId);
-    const rules = {
-      skipPrepaid: options.prepaidMoneyResolved === true && !!options.within,
-    };
-    await this.assertEditable(
-      this.prisma,
-      user,
-      branchId,
-      snapshot,
-      'cancel',
-      rules,
-    );
+    await this.assertEditable(this.prisma, user, branchId, snapshot, 'cancel');
 
     const outcome = await this.prisma.$transaction(async (tx) => {
       const order = await this.lockAndReload(tx, user, branchId, snapshot);
-      await this.assertEditable(tx, user, branchId, order, 'cancel', rules);
+      await this.assertEditable(tx, user, branchId, order, 'cancel');
       const plan = this.plan(order, []);
       this.assertRemovable(order, plan);
-      // As regras de quem chama (o "fechar sem receber" da conta), sob as
-      // mesmas travas conta -> pedido e ANTES de qualquer escrita: a recusa
-      // dele sai sem ter mexido em item, comanda, estoque ou conta.
-      await options.within?.(tx, {
-        id: order.id,
-        billId: order.bill?.id ?? null,
-      });
       const now = new Date();
       const removed = order.items.filter((item) =>
         plan.removedItemIds.includes(item.id),
@@ -640,7 +541,7 @@ export class OrderAmendService {
           reason,
           itemIds: removed.map((item) => item.id),
         }),
-        metadata: this.json({ source }),
+        metadata: this.json({ source: 'OrderAmendService.cancel' }),
         createdBy: user.sub,
       });
 
@@ -661,7 +562,7 @@ export class OrderAmendService {
       entityId: orderId,
       metadata: this.json({
         reason,
-        source,
+        source: 'OrderAmendService.cancel',
         status: outcome.before.status,
       }),
     });
@@ -680,163 +581,6 @@ export class OrderAmendService {
     return order;
   }
 
-  /**
-   * O PEDIDO PELA METADE DO "FECHAR SEM RECEBER" (revisao do #523, A). Um
-   * item ja saiu ENTREGUE e outro ainda esta na praca: o pedido nao pode ser
-   * cancelado (o item entregue nao volta), mas a cozinha tambem nao pode
-   * seguir fazendo comida para uma entrega cancelada. Aqui saem SO os itens
-   * ainda nao entregues, pela mesma retirada da alteracao do pedido: aviso
-   * CANCELADA na praca, o insumo do que nao virou prato volta (o prato pronto
-   * e desperdicio), eventos `order.item.cancelled` e o status refeito. Os
-   * entregues ficam. As linhas da conta ficam (ela cai inteira logo depois,
-   * pelo chamador). Roda na transacao de quem chama, que ja segura conta ->
-   * pedido.
-   */
-  async retireUndeliveredWithin(
-    tx: Prisma.TransactionClient,
-    user: JwtPayload,
-    orderId: string,
-    reason: string,
-  ): Promise<{ deliveredItems: number; retiredItems: number }> {
-    const branchId = this.branchOf(user);
-    const order = await this.load(tx, user, branchId, orderId);
-    const active = order.items.filter(
-      (item) => item.status !== OrderItemStatus.CANCELLED,
-    );
-    const delivered = active.filter(
-      (item) => item.status === OrderItemStatus.DELIVERED,
-    );
-    if (delivered.length === active.length) {
-      return { deliveredItems: delivered.length, retiredItems: 0 };
-    }
-    /*
-     * QUEM SAI E DECIDIDO POR ID E ESTADO, nao pelo planejador. Com duas
-     * linhas iguais (mesmo produto, assinatura e quantidade), uma DELIVERED e
-     * outra READY, o planejador poderia manter a pronta e retirar a entregue
-     * — o empate dependia da ordem em que o banco devolve as linhas. Cada
-     * entregue entra FIXADA pela propria id; o planejador so desenha o papel
-     * de cada praca para o que sai.
-     */
-    const pinned = new Set(delivered.map((item) => item.id));
-    const plan = this.plan(
-      order,
-      delivered.map((item, lineIndex) => ({
-        lineIndex,
-        productId: item.productId,
-        quantity: item.quantity,
-        signature: pinnedSignature(item.id),
-        stationId: item.kitchenStationId,
-      })),
-      pinned,
-    );
-    const removed = active.filter((item) => !pinned.has(item.id));
-    const planned = new Set(plan.removedItemIds);
-    if (
-      planned.size !== removed.length ||
-      removed.some((item) => !planned.has(item.id))
-    ) {
-      throw new ConflictException({
-        code: 'ORDER_CHANGED',
-        message: 'O pedido mudou. Atualize e tente novamente.',
-      });
-    }
-    const now = new Date();
-    await this.retireItems(tx, user, branchId, order, removed, reason, now, {
-      keepBillLines: true,
-    });
-    await this.writeTickets(tx, user, branchId, order, plan, [], now);
-    /*
-     * A COMANDA QUE SOBROU SO COM O ENTREGUE SAI DA FILA. A praca tinha o
-     * refri entregue e a calabresa no forno: a comanda seguia IN_PREPARATION
-     * por causa da calabresa. Sem ela, o que resta ja foi entregue — e a
-     * comanda viva prenderia o pedido no KDS para sempre.
-     */
-    const alive = await tx.kitchenTicket.findMany({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-        orderId: order.id,
-        status: {
-          in: [
-            KitchenTicketStatus.OPEN,
-            KitchenTicketStatus.IN_PREPARATION,
-            KitchenTicketStatus.READY,
-          ],
-        },
-      },
-      select: {
-        id: true,
-        items: { select: { orderItem: { select: { status: true } } } },
-      },
-    });
-    for (const ticket of alive) {
-      const left = ticket.items
-        .map((link) => link.orderItem.status)
-        .filter((status) => status !== OrderItemStatus.CANCELLED);
-      if (left.length === 0) {
-        await tx.kitchenTicket.updateMany({
-          where: { id: ticket.id, tenantId: user.tenantId, branchId },
-          data: { status: KitchenTicketStatus.CANCELLED, cancelledAt: now },
-        });
-      } else if (left.every((status) => status === OrderItemStatus.DELIVERED)) {
-        await tx.kitchenTicket.updateMany({
-          where: { id: ticket.id, tenantId: user.tenantId, branchId },
-          data: { status: KitchenTicketStatus.DELIVERED, deliveredAt: now },
-        });
-      }
-    }
-    const remaining = order.items.filter(
-      (item) =>
-        item.status !== OrderItemStatus.CANCELLED &&
-        !plan.removedItemIds.includes(item.id),
-    );
-    const status = this.nextStatus(remaining, order.status);
-    await tx.order.updateMany({
-      where: { id: order.id, tenantId: user.tenantId, branchId },
-      data: { status },
-    });
-    for (const item of removed) {
-      await this.events.appendWithin(tx, {
-        tenantId: user.tenantId,
-        branchId,
-        aggregateType: 'Order',
-        aggregateId: order.id,
-        correlationId: order.id,
-        eventType: 'order.item.cancelled',
-        payload: this.json({ orderId: order.id, orderItemId: item.id }),
-        metadata: this.json({
-          source: 'OrderAmendService.retireUndeliveredWithin',
-        }),
-        createdBy: user.sub,
-      });
-    }
-    if (status !== order.status) {
-      await this.events.appendWithin(tx, {
-        tenantId: user.tenantId,
-        branchId,
-        aggregateType: 'Order',
-        aggregateId: order.id,
-        correlationId: order.id,
-        eventType: 'order.status.changed',
-        payload: this.json({
-          orderId: order.id,
-          fromStatus: order.status,
-          status,
-        }),
-        metadata: this.json({
-          source: 'OrderAmendService.retireUndeliveredWithin',
-        }),
-        createdBy: user.sub,
-      });
-    }
-    return { deliveredItems: delivered.length, retiredItems: removed.length };
-  }
-
-  /** O aviso de praca e de Pedidos depois do commit de quem retirou itens. */
-  async announceOrderUpdated(user: JwtPayload, orderId: string) {
-    await this.broadcast(user, this.branchOf(user), orderId, 'order.updated');
-  }
-
   // ---- regras -------------------------------------------------------------
 
   private async load(
@@ -850,7 +594,7 @@ export class OrderAmendService {
       include: orderInclude(),
     });
     if (!order) throw new NotFoundException('Pedido não encontrado');
-    return inMenuOrder(order);
+    return order;
   }
 
   private async assertEditable(
@@ -859,14 +603,11 @@ export class OrderAmendService {
     branchId: string,
     order: EditableOrder,
     intent: 'amend' | 'cancel' = 'amend',
-    rules: { skipPrepaid?: boolean } = {},
   ) {
-    if (isChannelOrderOrigin(order.origin)) {
-      // Com o artigo do parceiro: "Pedido do iFood ... pelo iFood", mas
-      // "Pedido da 99Food ... pela 99Food".
+    if (order.origin === OrderOrigin.IFOOD) {
       throw new ConflictException({
         code: 'ORDER_EDIT_CHANNEL',
-        message: `Pedido ${channelOriginArticle(order.origin, 'do')}: altere ou cancele ${channelOriginArticle(order.origin, 'pelo')}.`,
+        message: 'Pedido do iFood: altere ou cancele pelo iFood.',
       });
     }
     if (order.tableSessionId || order.channel === OrderChannel.DINE_IN) {
@@ -924,7 +665,7 @@ export class OrderAmendService {
             : 'Há uma cobrança online ativa: concilie ou espere o QR expirar.',
       });
     }
-    if (order.origin === OrderOrigin.PUBLIC_LINK && !rules.skipPrepaid) {
+    if (order.origin === OrderOrigin.PUBLIC_LINK) {
       const ticket = await reader.publicOrderTicket.findFirst({
         where: { tenantId: user.tenantId, branchId, orderId: order.id },
         select: { paymentIntent: true },
@@ -1059,10 +800,6 @@ export class OrderAmendService {
         { index, quantity: addition.quantity },
       ]),
     );
-    // As escolhas da venda nova voltam da resolucao na ordem da requisicao;
-    // a previa e o papel as mostram na ordem do cardapio. Uma consulta so, e
-    // so quando entra item com escolha.
-    const positionOf = await this.optionPositions(user, branchId, prepared);
 
     const fromStored = (
       item: EditableItem,
@@ -1116,11 +853,7 @@ export class OrderAmendService {
           quantity: item.quantity,
           stationId,
           unitPriceCents: product.priceCents + (chosen?.extraCents ?? 0),
-          modifiers: chosenModifiersInMenuOrder(
-            chosen?.modifiers ?? [],
-            product.modifierGroups,
-            positionOf,
-          ),
+          modifiers: chosen?.modifiers ?? [],
           signature: amendSignature(
             product.id,
             (chosen?.modifiers ?? []).map((modifier) => ({
@@ -1259,7 +992,6 @@ export class OrderAmendService {
   private plan(
     order: EditableOrder,
     requested: readonly PlanLine[],
-    pinned: ReadonlySet<string> = new Set(),
   ): AmendPlan {
     return planOrderAmendment({
       current: order.items.map((item) => ({
@@ -1268,10 +1000,7 @@ export class OrderAmendService {
         quantity: item.quantity,
         status: item.status as AmendItemStatus,
         stationId: item.kitchenStationId,
-        // Item FIXADO por id: so a linha pedida com a mesma marca o mantem.
-        signature: pinned.has(item.id)
-          ? pinnedSignature(item.id)
-          : this.itemSignature(item),
+        signature: this.itemSignature(item),
       })),
       requested: requested.map((line) => ({
         lineIndex: line.lineIndex,
@@ -1361,15 +1090,6 @@ export class OrderAmendService {
     const foodAfter = this.cartAfter(order, requested, plan).subtotalCents;
     // O cupom percentual acompanha a sacola: a diferenca do desconto da CONTA
     // (o mesmo helper da gravacao) entra no total.
-    // O desconto nunca passa dos itens que sobram, com ou sem motivo
-    // (`bill-discount-floor.ts`): o excesso comeria a taxa e o acrescimo.
-    if (order.bill) {
-      assertDiscountWithinItems(
-        this.billDiscountAfter(order.bill, coupon),
-        foodAfter,
-        foodBefore,
-      );
-    }
     const discountDelta = order.bill
       ? this.billDiscountAfter(order.bill, coupon) - order.bill.discountCents
       : 0;
@@ -1495,12 +1215,6 @@ export class OrderAmendService {
       quantity: number;
       unitPriceCents: number;
       stationId: string | null;
-      /**
-       * A unidade que FICA quando a quantidade diminui (`source: 'stored'`):
-       * nao e trabalho novo da cozinha, e a comanda dela herda o relogio de
-       * quem seguia o item (pronto pelo tempo, `writeTickets`).
-       */
-      remainder: boolean;
     }> = [];
     for (const [additionIndex, addition] of plan.additions.entries()) {
       const line = requested[addition.lineIndex];
@@ -1558,7 +1272,6 @@ export class OrderAmendService {
         quantity: addition.quantity,
         unitPriceCents: line.unitPriceCents,
         stationId: line.stationId,
-        remainder: line.source === 'stored',
       });
     }
     return created;
@@ -1570,18 +1283,9 @@ export class OrderAmendService {
     branchId: string,
     order: EditableOrder,
     plan: AmendPlan,
-    added: Array<{ id: string; additionIndex: number; remainder?: boolean }>,
+    added: Array<{ id: string; additionIndex: number }>,
     now: Date,
   ) {
-    const clocks = await this.amendClocks(
-      tx,
-      user,
-      branchId,
-      order,
-      plan,
-      added,
-      now,
-    );
     const relink = async (ticketId: string, orderItemIds: string[]) => {
       if (orderItemIds.length === 0) return;
       await tx.kitchenTicketItem.deleteMany({
@@ -1614,9 +1318,6 @@ export class OrderAmendService {
             : KitchenTicketStatus.IN_PREPARATION,
           startedAt: notice ? null : now,
           cancelledAt: notice ? now : null,
-          // O relogio do pronto: o aviso nunca tem (nao e trabalho da
-          // cozinha); o acrescimo e a substituicao, o de `amendClocks`.
-          ...readyClockColumns(notice ? null : clocks.get(stationId)),
           // O MESMO instante para todo o lote: e por ele que a comanda acha o
           // primeiro papel da alteracao, o que leva valores e via do
           // entregador atualizados (`DocumentsService.isChangeBatchLead`).
@@ -1678,152 +1379,6 @@ export class OrderAmendService {
     }
   }
 
-  /**
-   * O RELOGIO DO PRONTO DAS COMANDAS VIVAS QUE A ALTERACAO ABRE (pronto pelo
-   * tempo, 15/11/2026), por praca. Cada praca abre no maximo uma comanda
-   * viva: a SUBSTITUICAO ou o ACRESCIMO. O aviso de remocao e de
-   * cancelamento nasce cancelado e nunca tem relogio.
-   *
-   * - ACRESCIMO de item novo: o plano de agora (`readyClockForNewTickets`),
-   *   que governa o pedido se vencer por ultimo.
-   * - SUBSTITUICAO: herda o relogio das comandas VIVAS que seguravam os itens
-   *   da praca (os mantidos e os que sairam), lidas ANTES de a alteracao
-   *   mover os itens. O pedido nao "ganha tempo" so porque um item saiu ou a
-   *   quantidade diminuiu; com item novo, vale o maior entre o herdado e o
-   *   plano de agora (`inheritClock`). Comanda anterior fora do relogio deixa
-   *   a nova fora tambem.
-   * - A SOBRA da quantidade que diminuiu (`remainder`) nao e trabalho novo:
-   *   o acrescimo que a leva herda, pela mesma regra, o relogio de quem
-   *   seguia o item que saiu.
-   * - Sem comanda viva antes (as anteriores ja estavam prontas, como na
-   *   alteracao de pedido PRONTO), tudo o que entra conta como novo: o plano
-   *   de agora sobre todos os itens da comanda.
-   */
-  private async amendClocks(
-    tx: Prisma.TransactionClient,
-    user: JwtPayload,
-    branchId: string,
-    order: EditableOrder,
-    plan: AmendPlan,
-    added: Array<{ id: string; additionIndex: number; remainder?: boolean }>,
-    now: Date,
-  ): Promise<Map<string, ReadyClockPlan | null>> {
-    const papers = plan.stations.flatMap((station) => {
-      const here = added.filter((item) =>
-        station.additionRefs.includes(item.additionIndex),
-      );
-      if (station.paper.kind === 'REPLACEMENT') {
-        return [
-          {
-            stationId: station.stationId,
-            here,
-            predecessorItemIds: [
-              ...station.keptItemIds,
-              ...station.removedItemIds,
-            ],
-          },
-        ];
-      }
-      if (!station.paper.addition || here.length === 0) return [];
-      return [
-        {
-          stationId: station.stationId,
-          here,
-          predecessorItemIds: here.some((item) => item.remainder)
-            ? station.removedItemIds
-            : [],
-        },
-      ];
-    });
-    const clocks = new Map<string, ReadyClockPlan | null>();
-    if (papers.length === 0) return clocks;
-
-    const previous = await this.liveClocksOfItems(
-      tx,
-      user,
-      branchId,
-      papers.flatMap((paper) => paper.predecessorItemIds),
-    );
-    const decided = papers.map((paper) => {
-      const tickets = new Map<string, TicketClock>();
-      for (const itemId of paper.predecessorItemIds) {
-        for (const live of previous.get(itemId) ?? []) {
-          tickets.set(live.id, live);
-        }
-      }
-      const prevLive = [...tickets.values()];
-      return {
-        ...paper,
-        prevLive,
-        // Com antecessora viva, so o item NOVO conta para o plano de agora;
-        // sem ela, tudo o que a comanda leva e trabalho de agora.
-        planItemIds: (prevLive.length > 0
-          ? paper.here.filter((item) => !item.remainder)
-          : paper.here
-        ).map((item) => item.id),
-      };
-    });
-    const planned = await readyClockForNewTickets(
-      tx,
-      { tenantId: user.tenantId, branchId },
-      order.id,
-      decided
-        .filter((paper) => paper.planItemIds.length > 0)
-        .map((paper) => ({
-          kitchenStationId: paper.stationId,
-          orderItemIds: paper.planItemIds,
-        })),
-      now,
-    );
-    for (const paper of decided) {
-      const fresh = planned.get(paper.stationId) ?? null;
-      clocks.set(
-        paper.stationId,
-        paper.prevLive.length > 0 ? inheritClock(paper.prevLive, fresh) : fresh,
-      );
-    }
-    return clocks;
-  }
-
-  /**
-   * O relogio das comandas VIVAS (`OPEN`/`IN_PREPARATION`) que seguram estes
-   * itens, por item. Lido pelo item da comanda com a comanda filtrada pela
-   * conta e filial.
-   */
-  private async liveClocksOfItems(
-    tx: Prisma.TransactionClient,
-    user: JwtPayload,
-    branchId: string,
-    orderItemIds: readonly string[],
-  ): Promise<Map<string, Array<TicketClock & { id: string }>>> {
-    const byItem = new Map<string, Array<TicketClock & { id: string }>>();
-    if (orderItemIds.length === 0) return byItem;
-    const rows = await tx.kitchenTicketItem.findMany({
-      where: {
-        orderItemId: { in: [...new Set(orderItemIds)] },
-        kitchenTicket: {
-          tenantId: user.tenantId,
-          branchId,
-          status: {
-            in: [KitchenTicketStatus.OPEN, KitchenTicketStatus.IN_PREPARATION],
-          },
-        },
-      },
-      select: {
-        orderItemId: true,
-        kitchenTicket: {
-          select: { id: true, readyDueAt: true, readyDeadlineAt: true },
-        },
-      },
-    });
-    for (const row of rows) {
-      const list = byItem.get(row.orderItemId) ?? [];
-      list.push(row.kitchenTicket);
-      byItem.set(row.orderItemId, list);
-    }
-    return byItem;
-  }
-
   private async settle(
     tx: Prisma.TransactionClient,
     user: JwtPayload,
@@ -1860,13 +1415,6 @@ export class OrderAmendService {
         0,
       );
       const billDiscountCents = this.billDiscountAfter(order.bill, coupon);
-      assertDiscountWithinItems(
-        billDiscountCents,
-        subtotalCents,
-        order.items
-          .filter((item) => item.status !== OrderItemStatus.CANCELLED)
-          .reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0),
-      );
       billTotalCents = Math.max(
         0,
         billSubtotal + order.bill.serviceFeeCents - billDiscountCents,
@@ -2189,37 +1737,6 @@ export class OrderAmendService {
       });
     }
     return order;
-  }
-
-  /** O grupo e a posicao de cada opcao escolhida nas linhas que entram. */
-  private async optionPositions(
-    user: JwtPayload,
-    branchId: string,
-    prepared: {
-      resolvedByLine: ReadonlyMap<
-        number,
-        { modifiers: ReadonlyArray<{ modifierId: string }> }
-      >;
-    } | null,
-  ): Promise<Map<string, MenuGroupPosition>> {
-    const ids = [
-      ...new Set(
-        [...(prepared?.resolvedByLine.values() ?? [])].flatMap((resolution) =>
-          resolution.modifiers.map((modifier) => modifier.modifierId),
-        ),
-      ),
-    ];
-    if (ids.length === 0) return new Map();
-    const rows = await this.prisma.modifier.findMany({
-      where: { id: { in: ids }, tenantId: user.tenantId, branchId },
-      select: { id: true, modifierGroupId: true, sortOrder: true },
-    });
-    return new Map(
-      rows.map((row) => [
-        row.id,
-        { modifierGroupId: row.modifierGroupId, sortOrder: row.sortOrder },
-      ]),
-    );
   }
 
   private async stationNames(

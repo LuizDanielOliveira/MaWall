@@ -243,33 +243,22 @@ test("discount/reversal drafts reset by bill, survive same-bill refresh and igno
     canDiscount: true,
     canReverse: true,
     busy: false,
-    onDiscount: async (value, key) => {
-      requests.push([value, key]);
+    onDiscount: async (value) => {
+      requests.push(value);
       return request.promise;
     },
     onReverse: async () => true,
   };
   const ui = await mount(BillAdjustmentsPanel, props);
   t.after(() => ui.unmount());
-  // O desconto (11/11/2026): valor, o motivo (Cortesia) e a observacao.
-  const fields = () => [
-    ui.element.querySelector("#bil-disc-in"),
-    ui.element.querySelector("#bil-disc-note"),
-  ];
-  const courtesy = () => ui.element.querySelector(".bill-discount-chip");
+  const fields = () =>
+    ui.element.querySelectorAll(".bill-adjustment-form input");
   await input(fields()[0], "20.00");
-  await click(courtesy());
   await input(fields()[1], "Customer A");
   await ui.render({ ...props, bill: { ...props.bill, paidCents: 1000 } });
   assert.equal(fields()[0].value, "20.00");
-  await click(ui.element.querySelector("#bil-disc-go"));
-  assert.equal(requests.length, 1);
-  assert.deepEqual(requests[0][0], {
-    discountCents: 2000,
-    reason: "CORTESIA",
-    note: "Customer A",
-  });
-  assert.equal(typeof requests[0][1], "string");
+  await click(ui.element.querySelector("button"));
+  assert.deepEqual(requests, [{ discountCents: 2000, note: "Customer A" }]);
   await ui.render({ ...props, bill: bill("bill-B") });
   assert.equal(fields()[0].value, "");
   assert.equal(fields()[1].value, "");

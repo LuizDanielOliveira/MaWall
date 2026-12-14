@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, button, choice, clearHeld, OWNER, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, button, clearHeld, OWNER, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * NUNCA UM PEDIDO EM DOBRO (revisao W0-W3, achados 2, 4, 7 e 26).
@@ -55,7 +55,7 @@ test("nota do item: sem resposta, recarregar com o intake fora (503) e Tentar de
   const view = await first.open();
   await waitFor(() => first.calls.intake >= 1);
   await click(tile("Smash Duplo"));
-  await waitFor(choice, "a montagem nao abriu");
+  await waitFor(() => $(".np-build .np-chip"), "a montagem nao abriu");
   await click(button("Ao ponto"));
   await waitFor(() => $("#np-inote"), "a observacao do item nao apareceu");
   await input($("#np-inote"), "sem cebola");

@@ -2,7 +2,7 @@
 export const th = {
   device:'Pedidos guardados neste aparelho. O andamento é consultado na filial.',
   previous: 'Anteriores', active: 'Em andamento', pendingRead: 'Consultando andamento…', saved: 'Pedido neste aparelho',
-  lastKnown: 'Último estado conhecido', order: (code: string) => `Pedido #${code}`,
+  lastKnown: 'Último estado conhecido', order: (code: string) => `Pedido ${code}`,
   items: (n: number) => `${n} ${n === 1 ? 'item' : 'itens'}`, rate: 'Avaliar', refresh: 'Atualizar pedidos', refreshing: 'Atualizando…',
   failed: 'Não foi possível atualizar este pedido. O resumo guardado continua disponível.',
   unavailable: 'O acompanhamento deste pedido não está mais disponível.',

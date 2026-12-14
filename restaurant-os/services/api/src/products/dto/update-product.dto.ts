@@ -69,13 +69,6 @@ export class UpdateProductDto {
   @Max(MAX_MONEY_INPUT_CENTS)
   priceCents?: number;
 
-  /** Ver `CreateProductDto.compareAtCents`. `null` ou `0` limpa. */
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  @Max(MAX_MONEY_INPUT_CENTS)
-  compareAtCents?: number | null;
-
   @IsOptional()
   @IsInt()
   @Min(0)

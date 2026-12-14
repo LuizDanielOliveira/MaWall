@@ -98,38 +98,6 @@ function writeRaw(key: string, value: string | null, storage: StorageLike | null
 const tableStarted = (draft: Stored) => draft.channel === "mesa" && mesaStarted(draft.table);
 
 /**
- * O COMPROVANTE DO GERENTE SO VIVE NA MEMORIA DA ABA (revisao do #526): nunca
- * vai para o aparelho, nem no rascunho (`adjust.*.approval`) nem no corpo
- * congelado (`approvalToken`, `deliveryFeeApprovalToken`). Retomado sem ele,
- * o "Falta" pede o gerente; o corpo congelado sem token cai na recusa de
- * aprovacao do servidor, com a mesma chave (o token esta fora da identidade).
- */
-export function withoutApprovals<T extends Draft>(draft: T): T {
-  let next = draft;
-  const adjust = draft.adjust;
-  if (adjust && (adjust.discount?.approval || adjust.fee?.approval || adjust.service?.approval)) {
-    next = {
-      ...next,
-      adjust: {
-        ...adjust,
-        discount: adjust.discount ? { ...adjust.discount, approval: null } : adjust.discount,
-        fee: adjust.fee ? { ...adjust.fee, approval: null } : adjust.fee,
-        service: adjust.service ? { ...adjust.service, approval: null } : adjust.service,
-      },
-    };
-  }
-  const sent = draft.submit?.sent;
-  const body = sent?.body as Record<string, unknown> | undefined;
-  if (sent && body && ("approvalToken" in body || "deliveryFeeApprovalToken" in body)) {
-    const clean = { ...body };
-    delete clean.approvalToken;
-    delete clean.deliveryFeeApprovalToken;
-    next = { ...next, submit: { ...next.submit, sent: { ...sent, body: clean } as typeof sent } };
-  }
-  return next;
-}
-
-/**
  * Grava a lista. Passou de 10 em espera: o mais antigo sai (`cut`), e quem
  * guardou transforma isso num descarte explicito, com "Desfazer". O desfazer
  * passa por cima do teto (sem cascata). A mesa comecada fica fora da conta.
@@ -147,7 +115,7 @@ function writeAll(
   const others = waiting.filter((draft) => !tableStarted(draft));
   const held = cap ? [...pinned, ...others.slice(0, MAX_HELD)] : waiting;
   const all = [...live, ...held];
-  const ok = writeRaw(heldKey(owner), all.length ? JSON.stringify({ v: 1, drafts: all.map(withoutApprovals) }) : null, storage);
+  const ok = writeRaw(heldKey(owner), all.length ? JSON.stringify({ v: 1, drafts: all }) : null, storage);
   return { ok, cut: cap ? others.slice(MAX_HELD) : [] };
 }
 

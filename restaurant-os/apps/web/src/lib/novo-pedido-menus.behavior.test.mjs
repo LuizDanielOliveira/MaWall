@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { React, act, click, loadComponent, mount } from "./test-support/component-harness.mjs";
-import { $, $$, clearHeld, DESENHO_NOVO, key, setupNovoPedido, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, clearHeld, key, setupNovoPedido, unmountAll } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * OS MENUS DO NOVO PEDIDO (revisao W0-W3, achado 66): a camada flutuante e um
@@ -29,13 +29,13 @@ test("66: o menu da sacola anda com as setas, a dica vira descricao e a confirma
   assert.ok(items.length >= 3);
   await act(async () => items[0].focus());
   await key(items[0], { key: "ArrowDown" });
-  assert.ok(document.activeElement === items[1], "a seta nao andou no menu");
+  assert.equal(document.activeElement, items[1], "a seta nao andou no menu");
   await key(items[1], { key: "End" });
-  assert.ok(document.activeElement === items.at(-1));
+  assert.equal(document.activeElement, items.at(-1));
   await key(items.at(-1), { key: "ArrowDown" });
-  assert.ok(document.activeElement === items[0], "a seta nao deu a volta");
+  assert.equal(document.activeElement, items[0], "a seta nao deu a volta");
   await key(items[0], { key: "ArrowUp" });
-  assert.ok(document.activeElement === items.at(-1));
+  assert.equal(document.activeElement, items.at(-1));
   const hint = pop.querySelector(":scope > .np-pop-hint");
   assert.equal(hint?.getAttribute("aria-hidden"), "true", "a dica ficou como filho do menu");
   assert.equal(pop.getAttribute("aria-describedby"), hint.id);
@@ -64,7 +64,7 @@ test("66: a dica escondida no menu volta para o leitor quando o mesmo paragrafo 
   assert.equal(view.element.querySelector(".np-pop").getAttribute("role"), "menu");
   assert.equal(hint.getAttribute("aria-hidden"), "true");
   await view.render({ menu: false });
-  assert.ok(view.element.querySelector(".np-pop-hint") === hint, "o React trocou o paragrafo (o caso nao e o mesmo)");
+  assert.equal(view.element.querySelector(".np-pop-hint"), hint, "o React trocou o paragrafo (o caso nao e o mesmo)");
   assert.equal(view.element.querySelector(".np-pop").getAttribute("role"), "group");
   assert.equal(hint.getAttribute("aria-hidden"), null, "a dica ficou escondida fora do menu");
   await view.unmount();
@@ -74,16 +74,9 @@ test("66: o grupo das categorias so tem radios; o '+N' nao tem aria-checked", as
   const np = setupNovoPedido();
   const view = await np.open();
   // Nenhuma categoria escondida no jsdom (sem medida): o "+N" nao aparece e o grupo de radios so tem radios.
-  // >= 1280 px as categorias sao o trilho da Comanda viva (`.npc-rail`), com a
-  // mesma regra (o cabecalho de marca da Mesa e escondido do leitor de tela);
-  // abaixo, os chips da main (`.np-cats`).
-  const group = $(DESENHO_NOVO ? ".npc-rail [role='radiogroup']" : ".np-cats [role='radiogroup']");
+  const group = $(".np-cats [role='radiogroup']");
   assert.ok(group, "o grupo de radios sumiu");
-  for (const child of group.children) {
-    if (child.getAttribute("aria-hidden") === "true") continue;
-    assert.equal(child.getAttribute("role"), "radio");
-  }
-  assert.ok(group.querySelector("[role='radio']"), "o grupo ficou sem radio");
+  for (const child of group.children) assert.equal(child.getAttribute("role"), "radio");
   assert.equal($("#np-cats-more")?.getAttribute("aria-checked") ?? null, null);
   await view.unmount();
 });

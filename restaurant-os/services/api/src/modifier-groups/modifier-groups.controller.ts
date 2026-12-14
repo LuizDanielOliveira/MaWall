@@ -18,7 +18,6 @@ import { RequireTransactionalMutations } from '../domain-events/require-transact
 import { CreateModifierGroupDto } from './dto/create-modifier-group.dto';
 import { CreateModifierDto } from './dto/create-modifier.dto';
 import { ModifierGroupQueryDto } from './dto/modifier-group-query.dto';
-import { SetOptionAvailabilityByNameDto } from './dto/set-option-availability-by-name.dto';
 import { UpdateModifierGroupDto } from './dto/update-modifier-group.dto';
 import { UpdateModifierDto } from './dto/update-modifier.dto';
 import { ModifierGroupsService } from './modifier-groups.service';
@@ -79,19 +78,6 @@ export class ModifierGroupsController {
     @Body() dto: UpdateModifierDto,
   ) {
     return this.modifierGroupsService.updateModifier(user, id, modifierId, dto);
-  }
-
-  /**
-   * "Esgotar em todo lugar" (Loja publica 2.0): toda opcao com este NOME nos
-   * grupos do mesmo cardapio da filial. Mesma permissao de pausar UMA opcao.
-   */
-  @RequirePermissions('product.manage')
-  @Post('options/availability-by-name')
-  setAvailabilityByName(
-    @CurrentUser() user: JwtPayload,
-    @Body() dto: SetOptionAvailabilityByNameDto,
-  ) {
-    return this.modifierGroupsService.setAvailabilityByName(user, dto);
   }
 
   @RequirePermissions('product.manage')

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync as bytesDoArquivo, readdirSync } from "node:fs";
+import { readFileSync as bytesDoArquivo } from "node:fs";
 import test from "node:test";
-import { ROLAGEM_LIVRE, rolagensProibidas } from "./test-support/novo-pedido-rolagem.mjs";
 
 /*
  * O CONTRATO DO MODAL "NOVO PEDIDO" (W1/W2, 08/11/2026).
@@ -14,7 +13,7 @@ import { ROLAGEM_LIVRE, rolagensProibidas } from "./test-support/novo-pedido-rol
  * - alvos de 44 px, letra de 12 px para cima, movimento reduzido so com fade;
  * - o chip da quantidade pela geometria (coluna de 116 px) e a sacola larga
  *   (>= 464 px) para o nome caber em 2 linhas (A4);
- * - nada rola por dentro, fora da lista branca da Comanda viva (13/11/2026);
+ * - nada rola por dentro;
  * - mensagens operacionais curtas (cabem em 2 linhas a 360 px);
  * - arquivos novos sem acento (a catraca de i18n conta ate comentario);
  * - W3: o passo nunca muda sozinho (ir para os itens e sempre um gesto);
@@ -51,22 +50,8 @@ const NEW_SOURCES = [
   "../features/novo-pedido/model/abilities.ts",
   "../features/novo-pedido/model/phone.ts",
   "../features/novo-pedido/ui/Catalog.tsx",
-  // Comanda viva (13/11/2026): as pecas do desenho novo entram na catraca.
-  "../features/novo-pedido/ui/CatalogBar.tsx",
-  "../features/novo-pedido/ui/CategoryRail.tsx",
-  // As pecas que nao sao componentes (react-refresh) moram ao lado deles.
-  "../features/novo-pedido/ui/category-rail-model.ts",
-  "../features/novo-pedido/ui/sacola-parts.tsx",
-  "../features/novo-pedido/ui/SacolaLinha.tsx",
-  "../features/novo-pedido/ui/Montando.tsx",
-  "../features/novo-pedido/ui/Montagem.tsx",
-  "../features/novo-pedido/model/held-build.ts",
-  "../features/novo-pedido/model/catalog-board.ts",
   "../features/novo-pedido/ui/Builder.tsx",
   "../features/novo-pedido/ui/Sacola.tsx",
-  "../features/novo-pedido/ui/Comanda.tsx",
-  "../features/novo-pedido/ui/Folha.tsx",
-  "../features/novo-pedido/ui/PedidoCriado.tsx",
   "../features/novo-pedido/ui/Conferir.tsx",
   "../features/novo-pedido/ui/bits.tsx",
   "../features/novo-pedido/ui/rove.ts",
@@ -74,9 +59,6 @@ const NEW_SOURCES = [
   "../features/novo-pedido/ui/pop-place.ts",
   "../features/novo-pedido/ui/pay-text.ts",
   "../features/novo-pedido/ui/phone-keys.ts",
-  "../features/novo-pedido/ui/Ajustes.tsx",
-  "../features/novo-pedido/model/adjust.ts",
-  "../features/novo-pedido/model/adjust-payload.ts",
   "../features/novo-pedido/model/payment-outcome.ts",
   "../features/novo-pedido/novo-pedido-hop.ts",
   "../features/novo-pedido/novo-pedido-lazy.ts",
@@ -86,14 +68,6 @@ const NEW_SOURCES = [
   "../features/novo-pedido/entrega/ClienteEntrega.tsx",
   "../features/novo-pedido/model/mesa.ts",
   "../features/novo-pedido/mesa/MesaPanel.tsx",
-  // A caixa do gerente, compartilhada com a Conta (11/11/2026).
-  "../components/manager-approval/ManagerApprovalBox.tsx",
-  "../components/manager-approval/RadioGroup.tsx",
-  "../components/manager-approval/approval-codes.ts",
-  "../components/manager-approval/approval-api.ts",
-  "../components/manager-approval/manager-approval-locale.ts",
-  "../components/billing/BillDiscountForm.tsx",
-  "../components/billing/bill-discount.ts",
 ];
 
 const rule = (sheet, selector) => {
@@ -113,8 +87,7 @@ test("o dialogo usa a fiacao da casa: portal da secao, ciclo de vida, origem do 
   // Sem espaco no aparelho o primeiro fechar avisa e so o segundo sai.
   assert.match(
     controller,
-    // B3: a montagem aberta vai junto para a espera (fechar pelo X ou pelo veu).
-    /if \(hasContent\(withOpenBuild\(current\)\)\) \{[^}]*const kept = withOpenBuild\(current\);[^}]*if \(!holdDraft\(kept\) && !uiRef\.current\.holdFailed\) \{\s*setUi\(\{ holdFailed: true \}\);\s*return;\s*\}\s*finish\(\{ kind: "held" \}\);/,
+    /if \(hasContent\(current\)\) \{[^}]*if \(!holdDraft\(current\) && !uiRef\.current\.holdFailed\) \{\s*setUi\(\{ holdFailed: true \}\);\s*return;\s*\}\s*finish\(\{ kind: "held" \}\);/,
   );
 });
 
@@ -191,51 +164,14 @@ test("o chip da quantidade pela geometria: coluna de 116 px, - em 0-44, + em 72-
   assert.doesNotMatch(css, /transition-delay|setTimeout/);
 });
 
-test("A4: a sacola tem de 400 a 470 px (Quadro, 11/11/2026: 400 ate 1366, cresce ate 470); o nome cabe em 2 linhas", () => {
-  // O prototipo v4 aprovado (3a-a2.css): a moldura ocupa a janela e o quadro
-  // ganha a largura; a sacola fica com 400 px ate 1366 e chega a 470 em ~1520.
-  assert.match(rule(css, ".np-modal.ds-modal"), /--np-cart-w: clamp\(400px, calc\(400px \+ \(100vw - 1366px\) \* 0\.45\), 470px\)/);
-  assert.doesNotMatch(css, /@media \(max-width: 1279px\)/);
+test("A4: a sacola tem 464 px ou mais a partir de 1024 (o nome cabe em 2 linhas)", () => {
+  assert.match(rule(css, ".np-modal.ds-modal"), /--np-cart-w: clamp\(464px, calc\(430px \+ \(80vw - 1040px\) \/ 4\), 470px\)/);
+  assert.match(css, /@media \(max-width: 1279px\) \{\s*\.np-modal\.ds-modal\[data-mode="wide"\] \{\s*--np-cart-w: 464px;/);
   assert.doesNotMatch(rule(css, ".np-line-main .np-nm"), /line-clamp|ellipsis/);
 });
 
-test("nada rola por dentro do modal, fora da lista branca da Comanda viva (so na vertical)", () => {
-  // Decisao 1 do dono (13/11/2026): rolam so o cardapio, o trilho, os sabores e as linhas da comanda;
-  // a revisao da Comanda viva juntou os grupos menores da montagem (3 ou mais abertos cortavam).
-  assert.deepEqual([...ROLAGEM_LIVRE], [".npc-work", ".npc-rail", ".npm-flav", ".npm-xtra", ".npk-lines", ".npk-pay"]);
-  const root = new URL("../features/novo-pedido/", import.meta.url);
-  const sheets = readdirSync(root, { recursive: true }).filter((name) => String(name).endsWith(".css"));
-  assert.ok(sheets.length >= 5, `as folhas do modal: ${sheets.join(", ")}`);
-  for (const sheet of sheets) {
-    const name = String(sheet).replaceAll("\\", "/");
-    assert.deepEqual(rolagensProibidas(read(`../features/novo-pedido/${name}`)), [], name);
-  }
-  // A lista branca reprova o que deve reprovar.
-  assert.equal(rolagensProibidas(".np-col { overflow: auto; }").length, 1);
-  assert.equal(rolagensProibidas(".npc-work { overflow: auto; }").length, 1, "overflow sem eixo rola na horizontal");
-  assert.equal(rolagensProibidas(".npc-work { overflow-x: auto; }").length, 1);
-  assert.equal(rolagensProibidas(".npc-work, .np-col { overflow-y: auto; }").length, 1);
-  assert.equal(rolagensProibidas(".npc-work-x { overflow-y: auto; }").length, 1);
-  assert.equal(rolagensProibidas(".npc-work .np-tile { overflow-y: auto; }").length, 1);
-  assert.equal(rolagensProibidas(".npc-work { overflow-y: scroll; }").length, 1);
-  // A Sacola abaixo de 1280 px tambem e `.np-lines`: so a classe da Comanda viva rola.
-  assert.equal(rolagensProibidas(".np-lines { overflow-y: auto; }").length, 1, "a Sacola abaixo de 1280 px rolaria");
-  // Os grupos menores so rolam depois de 60% da coluna (os sabores cedem; a borda aberta cabe inteira).
-  const xtra = rule(read("../features/novo-pedido/novo-pedido-montagem.css"), ".npm-xtra");
-  assert.match(xtra, /max-height: 60%/);
-  assert.match(xtra, /min-height: 0/);
-  assert.match(xtra, /overflow-y: auto/);
-  assert.doesNotMatch(xtra, /flex: none/, "os grupos menores voltaram a nao encolher (cortam as opcoes)");
-  assert.equal(rolagensProibidas(".np-cart .np-lines.npk-lines { overflow-y: auto; }").length, 0);
-  // O pagamento da comanda so rola no ultimo caso: o total e o botao final ficam fora dele, a doca
-  // inteira nunca rola e as linhas guardam duas inteiras (bancada de 13/11/2026).
-  const comandaCss = read("../features/novo-pedido/novo-pedido-comanda.css");
-  assert.match(rule(comandaCss, ".npk-pay"), /overflow-y: auto/);
-  assert.match(rule(comandaCss, ".npk-pay"), /overflow-x: hidden/);
-  assert.match(rule(comandaCss, ".np-cart .np-lines.npk-lines:has(.npk-ln)"), /min-height: 8rem/);
-  assert.doesNotMatch(rule(comandaCss, ".npk-dock"), /overflow/, "a doca inteira rola (o botao final sairia)");
-  assert.equal(rolagensProibidas(".npk-dock { overflow-y: auto; }").length, 1, "a doca inteira rolaria");
-  assert.equal(rolagensProibidas("@media (min-width: 1280px) { .np-modal[data-novo] .npc-rail { overflow-y: auto; } }").length, 0);
+test("nada rola por dentro do modal", () => {
+  assert.doesNotMatch(css, /overflow(?:-[xy])?:\s*(?:auto|scroll)/);
 });
 
 test("movimento reduzido: so fade (e o modo leve do Mac tambem)", () => {
@@ -377,9 +313,7 @@ test("W3: A1/A2: cada ramo e um elemento so, com chave estavel", () => {
 });
 
 test("W3: M2: o resumo do cliente mora so na sacola", () => {
-  // A barra de passos (abaixo de 1280 px). A folha da Comanda viva
-  // (`ClientSheet`) segue o prototipo aprovado: o rodape dela diz "Nome · rua".
-  const progress = modal.slice(modal.indexOf("function Progress()"), modal.indexOf("function ClientSheet("));
+  const progress = modal.slice(modal.indexOf("function Progress()"), modal.indexOf("/** Celular e tablet em pe"));
   assert.doesNotMatch(progress, /customer\./, "a linha de etapas repete o cliente");
   const sacola = read("../features/novo-pedido/ui/Sacola.tsx");
   // Entrega, mesa e (no largo) retirada: o resumo; o lugar de editar e o passo 1.
@@ -535,22 +469,4 @@ test("revisao 25/28: as duas telas pousam o novo pedido sem relogio (o comportam
   assert.match(close, /actions\.land\(`order:\$\{outcome\.orderId\}`, outcome\.tone, outcome\.feedback\)/);
   assert.doesNotMatch(close, /actions\.say\(/, "o pouso da Tela de Tudo voltou para o relogio do say");
   assert.match(tudo, /useLandingSeen\(actions\.landed, sheet\?\.kind === "detail" \? sheet\.key : null, actions\.clearLanding\)/);
-  // "Pedido criado" (Comanda viva): o onCreated pousa o mesmo pouso na hora e NAO fecha o modal.
-  const created = close.slice(close.indexOf("onCreated={"));
-  assert.ok(created.startsWith("onCreated={"), "a Tela de Tudo nao passou o onCreated");
-  assert.match(created, /actions\.land\(`order:\$\{outcome\.orderId\}`, outcome\.tone, outcome\.feedback\)/);
-  assert.doesNotMatch(created, /setNovoPedido\(null\)/, "o onCreated da Tela de Tudo fecha o modal");
-});
-
-/* ------------- revisao da Comanda viva: alvo e movimento da comanda ------------- */
-
-test("Comanda viva: o -/+ da linha tem 44 px de alvo; o acender do Falta e as transicoes tem par de movimento reduzido e lite", () => {
-  const comandaCss = read("../features/novo-pedido/novo-pedido-comanda.css");
-  assert.match(rule(comandaCss, ".npk-sb"), /height: 44px/, "o -/+ da linha abaixo de 44 px");
-  assert.match(rule(comandaCss, ".npk-st"), /height: 46px/, "a moldura do -/+ espreme o botao (44 + a borda)");
-  const reduced = comandaCss.slice(comandaCss.indexOf("@media (prefers-reduced-motion: reduce)"));
-  assert.match(reduced, /\.npk-flash \{\s*animation: none;/, "o acender do Falta sem par de movimento reduzido");
-  assert.match(comandaCss, /html\[data-ros-power="lite"\] \.npk-flash \{\s*animation: none;/, "o acender do Falta sem par lite");
-  assert.match(reduced, /\.npk \.np-payopt \{\s*transition: none;/);
-  assert.match(comandaCss, /html\[data-ros-power="lite"\] \.npk \.np-payopt \{\s*transition: none;/);
 });

@@ -40,7 +40,6 @@ import {
 } from "../../lib/catalog-import-ui";
 import { canRunIntegrationOperations } from "../../lib/integration-ui";
 import { dashboardSectionPath } from "../../lib/dashboard-route";
-import { enderecoDoCardapio } from "../../lib/cardapio-entradas";
 import { formatCurrency, formatTime } from "../../ui/formatters";
 
 /** Dois nomes cabem em 2 linhas a 360 px; o resto vira "+N" e fica no `title`. */
@@ -507,7 +506,7 @@ export function CatalogImportPanel({
                 <span>{t("integrations.center.import.housePrice.body")}</span>
                 <a
                   className="catalog-import__link"
-                  href={enderecoDoCardapio("produtos")}
+                  href={dashboardSectionPath("menu")}
                 >
                   {t("integrations.center.import.housePrice.fixInMenu")}
                   <ArrowRight size={13} aria-hidden="true" />
@@ -884,13 +883,6 @@ export function CatalogImportPanel({
                   <span>
                     {t("integrations.center.import.station.noneBody")}
                   </span>
-                  <a
-                    className="catalog-import__link"
-                    href={enderecoDoCardapio("producao")}
-                  >
-                    {t("integrations.center.import.station.openProduction")}
-                    <ArrowRight size={13} aria-hidden="true" />
-                  </a>
                 </div>
               </div>
             )}

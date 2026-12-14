@@ -44,12 +44,6 @@ import { PrintButton } from "../documents/PrintButton";
 import { BillCard } from "./BillCard";
 import { BillItemsList } from "./BillItemsList";
 import { BillAdjustmentsPanel } from "./BillAdjustmentsPanel";
-import type {
-  ApprovalCalls,
-  BillDiscountInput,
-  BillDiscountResult,
-} from "./BillDiscountForm";
-import type { DiscountRules } from "./bill-discount";
 import { BillSplitPanel, type BillSplitRequest } from "./BillSplitPanel";
 import { BillTimeline } from "./BillTimeline";
 import { PixChargeButton } from "./PixChargeButton";
@@ -657,7 +651,6 @@ function BillDetailContent({
   onRegisterPayment,
   onCreateSplit,
   onApplyDiscount,
-  discount,
   onReversePayment,
   onCloseBill,
   onCloseSession,
@@ -701,16 +694,10 @@ function BillDetailContent({
     billSplitId?: string;
   }) => Promise<boolean>;
   onCreateSplit: (input: BillSplitRequest) => Promise<boolean>;
-  onApplyDiscount: (
-    input: BillDiscountInput,
-    idempotencyKey: string,
-  ) => Promise<BillDiscountResult>;
-  /** As regras do desconto e a confirmacao do gerente (a mesma caixa dos Ajustes). */
-  discount?: {
-    canHigh: boolean;
-    rules?: DiscountRules;
-    approvalCalls?: ApprovalCalls;
-  };
+  onApplyDiscount: (input: {
+    discountCents: number;
+    note: string;
+  }) => Promise<boolean>;
   onReversePayment: (
     paymentId: string,
     input: {
@@ -1335,9 +1322,6 @@ function BillDetailContent({
                   bill={bill}
                   canDiscount={permissions.canApplyDiscount}
                   canReverse={permissions.canReversePayment}
-                  canDiscountHigh={discount?.canHigh}
-                  discountRules={discount?.rules}
-                  approvalCalls={discount?.approvalCalls}
                   busy={Boolean(busyAction)}
                   onDiscount={onApplyDiscount}
                   onReverse={onReversePayment}

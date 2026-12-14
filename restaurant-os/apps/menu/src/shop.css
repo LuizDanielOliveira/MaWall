@@ -155,12 +155,8 @@ a.shop-skip {
   transition: border-color 140ms var(--shop-ease), transform 140ms var(--shop-ease);
 }
 
-/* :hover SO COM PONTEIRO FINO (Loja publica 2.0, 17/11/2026): no iPhone o 1o
-   toque aplicava o :hover e so o 2o abria o cartao. */
-@media (hover: hover) and (pointer: fine) {
-  .shop-card:hover:not(:disabled) {
-    border-color: var(--ros-border-strong);
-  }
+.shop-card:hover:not(:disabled) {
+  border-color: var(--ros-border-strong);
 }
 
 .shop-card:active:not(:disabled) {
@@ -281,10 +277,8 @@ a.shop-skip {
   box-shadow: var(--store-shadow-md);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .shop-btn--primary:hover:not(:disabled) {
-    filter: brightness(1.06);
-  }
+.shop-btn--primary:hover:not(:disabled) {
+  filter: brightness(1.06);
 }
 
 .shop-btn--primary:active:not(:disabled) {

@@ -44,11 +44,3 @@ test('parentese curto fica inteiro; o longo quebra entre palavras', () => {
     'Calabresa com cebola (promoção de terça)',
   );
 });
-
-test('prototipo v6: o preco no fim do nome sai e "1Pizza" ganha o espaco', () => {
-  const plain = (name: string) => productNameParts(name).main.replace(/\u00a0/g, ' ');
-  assert.equal(plain('Combo Casal 1Pizza grande + 1 Broto Doce + Vedete por R$69,90'), 'Combo Casal 1 Pizza grande + 1 Broto Doce + Vedete');
-  assert.equal(plain('2 Pizzas Tradicionais por 84,90'), '2 Pizzas Tradicionais');
-  assert.equal(plain('2 Pizzas Clássicas + Coca-Cola 2 lts'), '2 Pizzas Clássicas + Coca-Cola 2 lts');
-  assert.equal(plain('Coca-Cola Original 2l'), 'Coca-Cola Original 2l');
-});

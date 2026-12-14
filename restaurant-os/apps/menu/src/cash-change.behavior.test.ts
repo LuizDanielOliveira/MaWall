@@ -23,27 +23,16 @@ test('teto zero explica e deixa uma resposta só, ativa; a política positiva pe
     assert.deepEqual(choices, []);
     await click(radios()[0]);
     assert.deepEqual(choices, [false]);
-    // v7 (19/11/2026): uma linha so — "Nao preciso", as notas que cobrem o total
-    // (R$ 45,00 -> 50 e 60) e "Outro valor". O toque na nota ja responde
-    // "preciso" e preenche o valor; o campo so abre em "Outro valor".
     await view.render({ ...props, maxChangeCents: 10_000, needsChange: false });
-    assert.equal(radios().length, 4);
-    assert.ok(radios().every((radio) => !radio.disabled));
-    const labels = () => [...view.element.querySelectorAll('.shop-change__choice label')].map((label) => label.textContent?.replace(/\s/g, ' '));
-    assert.deepEqual(labels(), [t.payment.exactAmount, 'R$ 50', 'R$ 60', t.payment.needChange]);
-    assert.equal(view.element.querySelector('.shop-change__amount'), null);
+    assert.equal(radios().length, 2);
+    assert.equal(radios()[1].disabled, false);
     await click(radios()[1]);
     assert.deepEqual(choices, [false, true]);
+    await view.render({ ...props, maxChangeCents: 10_000, needsChange: true });
+    const quick = [...view.element.querySelectorAll<HTMLButtonElement>('.shop-change__quick button')];
+    assert.deepEqual(quick.map((button) => button.textContent?.replace(/\s/g, ' ')), ['R$ 50,00', 'R$ 60,00', 'R$ 100,00']);
+    await click(quick[0]);
     assert.deepEqual(tendered, ['50,00']);
-    await view.render({ ...props, maxChangeCents: 10_000, needsChange: true, tendered: '50,00' });
-    assert.ok(radios()[1].checked);
-    assert.equal(view.element.querySelector('.shop-change__amount'), null, 'nota escolhida nao abre o campo');
-    assert.equal(view.element.querySelector('#change-hint')?.textContent?.replace(/\s/g, ' '), 'Troco de R$ 5,00. A loja separa antes de sair.');
-    await click(radios()[3]);
-    assert.deepEqual(choices, [false, true, true]);
-    assert.deepEqual(tendered, ['50,00', '']);
-    await view.render({ ...props, maxChangeCents: 10_000, needsChange: true, tendered: '' });
-    assert.ok(view.element.querySelector('.shop-change__amount input'), '"Outro valor" abre o campo');
   } finally {
     await view.unmount();
   }

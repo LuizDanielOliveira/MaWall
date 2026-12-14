@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, loadComponent, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, DESENHO_NOVO, key, product, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, clearHeld, key, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * ACABAMENTO DO NOVO PEDIDO (revisao W0-W3, achados 12, 15/17, 20/30, 27, 38,
@@ -78,8 +78,7 @@ test("20/30: telefone sem DDD (9 digitos) vai no corpo como digitado; comecado (
   await click($(".np-primary"));
   assert.equal(np.calls.direct.length, 0, "saiu com telefone pela metade, calado");
   assert.match($("#np-falta").textContent, /novoPedido\.missing\.phoneShort/);
-  // Comanda viva: o telefone mora no cartao da comanda (sem passo 1).
-  if (!DESENHO_NOVO) await click($("#np-who-sum"));
+  await click($("#np-who-sum"));
   await waitFor(() => $("#np-who-phone"));
   await input($("#np-who-phone"), "998124410");
   await key($("#np-who-phone"), { key: "Enter" });
@@ -229,25 +228,13 @@ test("38: a pizza meio a meio diz na linha que cobra o sabor mais caro", async (
   const np = setupNovoPedido({ products: [pizza] });
   const view = await np.open();
   await click(tile("Pizza salgada"));
-  if (DESENHO_NOVO) {
-    // >= 1280 px: a montagem e a folha (Comanda viva, 13/11/2026); "Meio a meio" e os cartoes dos sabores.
-    await waitFor(() => $("#npm-hf-meio"), "a montagem nao abriu");
-    await click($("#npm-hf-meio"));
-    for (const name of ["Calabresa", "Quatro queijos"]) {
-      const row = () => $$(".npm [data-flv]").find((element) => element.textContent.includes(name));
-      await waitFor(row, `o sabor ${name} nao apareceu`);
-      await click(row());
-    }
-  } else {
-    // Abaixo de 1280 px: o Builder da main (7848e4af), a expectativa de la.
-    await waitFor(() => $(".np-build"), "a montagem nao abriu");
-    const half = $$(".np-build button").find((element) => /novoPedido\.build\.half/.test(element.textContent) && !/Short/.test(element.textContent));
-    if (half) await click(half);
-    for (const name of ["Calabresa", "Quatro queijos"]) {
-      const chip = await waitFor(() => $$(".np-build button").find((element) => element.textContent.includes(name)), `o sabor ${name} nao apareceu`);
-      void chip;
-      await click($$(".np-build button").find((element) => element.textContent.includes(name)));
-    }
+  await waitFor(() => $(".np-build"), "a montagem nao abriu");
+  const half = $$(".np-build button").find((element) => /novoPedido\.build\.half/.test(element.textContent) && !/Short/.test(element.textContent));
+  if (half) await click(half);
+  for (const name of ["Calabresa", "Quatro queijos"]) {
+    const chip = await waitFor(() => $$(".np-build button").find((element) => element.textContent.includes(name)), `o sabor ${name} nao apareceu`);
+    void chip;
+    await click($$(".np-build button").find((element) => element.textContent.includes(name)));
   }
   await click($("#np-build-add"));
   await waitFor(() => $(".np-lines .np-line"), "a pizza nao entrou");
@@ -271,32 +258,6 @@ test("65: esvaziar a sacola diz 'tirados da sacola', nao 'na troca de marca'", a
   await waitFor(() => /novoPedido\.cart\.emptied 2/.test($(".np-removed")?.textContent ?? ""), "o desfazer nao disse 'tirados da sacola'");
   assert.doesNotMatch($(".np-removed").textContent, /novoPedido\.brand\.removed/);
   await view.unmount();
-});
-
-test("R3 (#546): o rascunho retomado com um produto que virou sobra (fora da grade) nao volta marcado 'acabou'", async () => {
-  // A categoria da loja virou sobra (escondida da principal, sem marca) depois
-  // que o rascunho foi para a espera: a grade de varias marcas tira o orfao,
-  // mas ele existe, esta ativo e o servidor aceita. A reconferencia nao mente.
-  const intake = { features: [], store: null, prepMinutes: null, brands: [{ id: "burger", name: "Burger" }, { id: "pizza", name: "Pizzaria" }] };
-  const loja = { id: "c-pz", name: "Pizzas", sortOrder: 1, isActive: true, mainStoreHidden: false, brands: [{ brandId: "pizza" }] };
-  const sobra = { ...loja, mainStoreHidden: true, brands: [] };
-  const bebidas = { id: "c-beb", name: "Bebidas", sortOrder: 2, isActive: true, brands: [{ brandId: "burger" }, { brandId: "pizza" }] };
-  const menu = (cat) => [product("calab", "Calabresa", 4700, { category: cat }), product("coca", "Coca Lata", 800, { category: bebidas })];
-  const first = setupNovoPedido({ products: menu(loja), intake });
-  const view = await first.open();
-  await click(tile("Calabresa"));
-  await settle(60);
-  await click($("#np-close"));
-  await view.unmount();
-  const [held] = first.store.readHeld({ tenantId: "t1", branchId: "b1", userId: "u1" });
-  assert.ok(held?.lines?.length === 1, "o rascunho nao foi para a espera com a Calabresa");
-  const again = setupNovoPedido({ products: menu(sobra), intake });
-  const back = await again.open({ resumeKey: held.key });
-  await settle(120);
-  const text = document.body.textContent;
-  assert.ok(!/novoPedido\.cart\.recheckGone/.test(text), "a reconferencia disse que o orfao acabou");
-  assert.ok(!/novoPedido\.cart\.soldout/.test(text), "a linha do orfao ficou marcada 'acabou'");
-  await back.unmount();
 });
 
 test("61: o endereco recente guarda o numero conferido e nao pede conferir de novo", () => {
@@ -421,20 +382,18 @@ test("4 (retirada): a lista vinda do Nome nao vem marcada e o Enter segue; com o
   await input($("#np-who-name"), "Ana");
   await settle(300);
   await waitFor(() => $(".np-sugcard .np-pop-item"), "a busca pelo nome nao listou");
-  assert.ok($(".np-sugcard [aria-selected='true']") === null, "a lista do Nome veio com um marcado");
+  assert.equal($(".np-sugcard [aria-selected='true']"), null, "a lista do Nome veio com um marcado");
   await key($("#np-who-name"), { key: "Enter" });
   await waitFor(() => tile("Batata Trufada"), "o Enter no Nome nao seguiu aos itens");
-  // Comanda viva: o proprio campo no cartao da comanda (sem resumo).
-  const who = () => (DESENHO_NOVO ? $("#np-who-name").value : $("#np-who-sum").textContent);
-  assert.match(who(), /Ana/);
-  assert.doesNotMatch(who(), /Mariana/, "o Enter aceitou um cliente que ninguem escolheu");
+  assert.match($("#np-who-sum").textContent, /Ana/);
+  assert.doesNotMatch($("#np-who-sum").textContent, /Mariana/, "o Enter aceitou um cliente que ninguem escolheu");
   // Telefone completo digitado: o Nome nao busca.
-  if (!DESENHO_NOVO) await click($("#np-who-sum"));
+  await click($("#np-who-sum"));
   await waitFor(() => $("#np-who-phone"));
   await input($("#np-who-phone"), "15996302214");
   await input($("#np-who-name"), "Mar");
   await settle(300);
-  assert.ok($(".np-sugcard") === null, "o Nome buscou com o telefone completo digitado");
+  assert.equal($(".np-sugcard"), null, "o Nome buscou com o telefone completo digitado");
   await view.unmount();
 });
 
@@ -465,11 +424,11 @@ test("68: observacao aberta: o pagamento vira uma linha; 'Trocar' e a falta da f
   await waitFor(() => $("#np-note"), "a observacao nao abriu");
   await input($("#np-note"), "Separar os molhos");
   assert.ok($("#np-pay-compact"), "o pagamento continuou inteiro com a observacao aberta");
-  assert.ok($(".np-payopts") === null);
+  assert.equal($(".np-payopts"), null);
   assert.match($("#np-pay-compact").textContent, /novoPedido\.conferir\.payLater/);
   await click($("#np-pay-compact #np-pay-first"));
   await waitFor(() => $(".np-payopts"), "o 'Trocar' nao voltou as opcoes");
-  assert.ok($("#np-note") === null, "a observacao continuou aberta");
+  assert.equal($("#np-note"), null, "a observacao continuou aberta");
   // Cobrar agora em dinheiro, sem o valor: a falta leva ao valor e fecha a observacao.
   await click(button("novoPedido.pay.cash"));
   await click($("#np-note-btn"));
@@ -477,7 +436,7 @@ test("68: observacao aberta: o pagamento vira uma linha; 'Trocar' e a falta da f
   assert.equal($("#np-note").value, "Separar os molhos", "o texto da observacao se perdeu");
   await click($(".np-primary"));
   await waitFor(() => document.activeElement?.id === "np-cash-first", "a falta do valor nao levou as notas");
-  assert.ok($("#np-note") === null);
+  assert.equal($("#np-note"), null);
   assert.equal(np.calls.direct.length, 0);
   await view.unmount();
 });
@@ -490,15 +449,7 @@ test("B8 (critico): o passo 1 da retirada diz 'Para quem' uma vez e a dica uma v
   const text = $(".np-modal").textContent;
   const count = (needle) => text.split(needle).length - 1;
   assert.equal(count("novoPedido.who.pickupHelp"), 1, "a dica 'Um dos dois basta' saiu mais de uma vez");
-  if (DESENHO_NOVO) {
-    // Comanda viva: sem passo 1; o cartao da comanda diz "Quem retira" e a previsao, uma vez.
-    assert.equal(count("novoPedido.who.forWhomPickup"), 0, "o rotulo do passo 1 voltou");
-    assert.equal(count("novoPedido.who.pickupTitle"), 1, "'Quem retira' repetido");
-    assert.match($(".npk-wt").textContent, /novoPedido\.who\.pickupTitle/);
-    assert.match($(".npk-wt").textContent, /novoPedido\.extras\.ready/);
-  } else {
-    assert.equal(count("novoPedido.who.forWhomPickup"), 1, "'Para quem · nome ou telefone' repetido");
-    assert.match($("#np-who-sum").textContent, /novoPedido\.who\.pickupTitle/);
-  }
+  assert.equal(count("novoPedido.who.forWhomPickup"), 1, "'Para quem · nome ou telefone' repetido");
+  assert.match($("#np-who-sum").textContent, /novoPedido\.who\.pickupTitle/);
   await view.unmount();
 });

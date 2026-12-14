@@ -5,7 +5,6 @@ import type {
   OrderOrigin,
   OrderStatus,
 } from "../lib/api";
-import { isMarketplaceOrigin, isPartnerDelivery } from "../lib/channel-origin.js";
 
 /**
  * ATE ONDE O PASSE LEVA UM PEDIDO — espelho, na tela, de
@@ -50,10 +49,10 @@ export type KdsPassReleaseInput = {
 };
 
 export function passReleaseOf(input: KdsPassReleaseInput): KdsPassRelease {
-  if (isMarketplaceOrigin(input.origin)) {
+  if (input.origin === "IFOOD") {
     if (input.channel !== "DELIVERY") return "awaitPartner";
     // Ausente conta como entrega propria, a mesma regra do servidor.
-    return isPartnerDelivery(input.deliveredBy) ? "awaitCourier" : "awaitDispatch";
+    return input.deliveredBy === "IFOOD" ? "awaitCourier" : "awaitDispatch";
   }
   if (input.origin !== "PUBLIC_LINK") return "floor";
   if (input.channel === "TAKEAWAY") return "customerPickup";
@@ -107,10 +106,10 @@ export type ChannelReadySignalInput = {
 export function channelReadySignalApplies(
   input: ChannelReadySignalInput,
 ): boolean {
-  if (!isMarketplaceOrigin(input.origin)) return false;
+  if (input.origin !== "IFOOD") return false;
   // Em rascunho ninguem aceitou: avisar "pronto" seria mentira ao cliente.
   if (input.status === "DRAFT" || input.status === "CANCELLED") return false;
-  if (input.channel === "DELIVERY") return isPartnerDelivery(input.deliveredBy);
+  if (input.channel === "DELIVERY") return input.deliveredBy === "IFOOD";
   return input.channel === "TAKEAWAY" || input.channel === "DINE_IN";
 }
 
@@ -135,27 +134,12 @@ const LABEL_KEY: Record<KdsPassRelease, string> = {
 /**
  * Chave do rotulo: do botao, quando o passe conclui; da faixa que o substitui,
  * quando nao conclui. Na vista Passe o pedido de salao continua "Liberar para o
- * salao". `source` e a fonte do quadro (`KdsSource`, sem importar o tipo: o
- * `kds-model.ts` importa daqui).
- *
- * A FAIXA DA 99FOOD COM O ARTIGO DELA (16/11/2026, sub-onda E-2): "Pronto · a
- * 99Food conclui" e "Pronto · o entregador da 99Food coleta". O tradutor de
- * parceiro so trocava o nome e saia "o 99Food conclui" / "do 99Food coleta" no
- * passe, no foco e no cartao. So as duas faixas que citam o parceiro ganham
- * `kds.card.ninetyNineFood.awaitCourier|awaitPartner`; o iFood e as demais
- * fontes leem exatamente as chaves de sempre.
+ * salao".
  */
 export function passReleaseLabelKey(
   release: KdsPassRelease,
   surface: "card" | "pass" = "card",
-  source?: string | null,
 ): string {
   if (release === "floor" && surface === "pass") return "kds.pass.release";
-  if (
-    source === "ninetyNineFood" &&
-    (release === "awaitCourier" || release === "awaitPartner")
-  ) {
-    return `kds.card.ninetyNineFood.${release}`;
-  }
   return LABEL_KEY[release];
 }

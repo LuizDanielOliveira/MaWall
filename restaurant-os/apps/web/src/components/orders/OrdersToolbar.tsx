@@ -2,7 +2,6 @@ import {
   startTransition,
   useEffect,
   useId,
-  useLayoutEffect,
   useOptimistic,
   useRef,
   useState,
@@ -50,33 +49,6 @@ const ORIGINS: Array<{ value: "ALL" | OrderOrigin; key: string; tone?: string }>
     { value: "INTERNAL", key: "orders.origin.house", tone: "house" },
   ];
 
-/** "iFood" vira "Apps" quando o segmento recorta iFood e 99Food juntos. */
-function originLabelKey(
-  origin: { value: string; key: string },
-  marketplaceGrouped: boolean,
-): string {
-  return marketplaceGrouped && origin.value === "IFOOD"
-    ? "orders.origin.apps"
-    : origin.key;
-}
-
-/**
- * AS ABAS DA FILA (Onda 1, 11/11/2026): Agora, Agendados e Concluidos. Elas
- * so escolhem quais grupos a fila mostra; nenhuma consulta muda. A contagem
- * e `null` enquanto nao ha numero medido: zero seria uma afirmacao.
- */
-export type OrdersToolbarTabs = {
-  label: string;
-  active: string;
-  items: Array<{ key: string; label: string; count: number | null }>;
-  /**
-   * O que pede voce, de fontes que nao dependem da pagina (aceite, disputa,
-   * atraso): um ponto no tom de perigo e o numero, na aba que os mostra.
-   */
-  attention?: { key: string; label: string; count: number } | null;
-  onSelect: (key: string) => void;
-};
-
 /** Quantos pedidos ATIVOS ha por origem. `null` = ainda nao medido. */
 export type OrdersOriginCounts = Partial<
   Record<"ALL" | OrderOrigin, number>
@@ -88,11 +60,7 @@ export function OrdersToolbar({
   refreshing,
   originCounts,
   actions,
-  tabs,
-  tools,
-  shortcuts,
   actionFilter,
-  marketplaceGrouped = false,
   onChange,
   onRefresh,
 }: {
@@ -101,17 +69,7 @@ export function OrdersToolbar({
   refreshing: boolean;
   originCounts?: OrdersOriginCounts;
   actions?: ReactNode;
-  tabs?: OrdersToolbarTabs | null;
-  /** Ferramentas do aparelho (impressao automatica, tempo real): o icone "...". */
-  tools?: ReactNode;
-  /** Os atalhos de contagem (Aceitar, Disputa, Prontos, Atrasados), no fim de Filtros. */
-  shortcuts?: ReactNode;
   actionFilter?: { label: string; onClear: () => void } | null;
-  /**
-   * O segmento "iFood" recorta iFood E 99Food: o rotulo vira "Apps". Desligado
-   * (loja so com iFood), tudo como sempre foi.
-   */
-  marketplaceGrouped?: boolean;
   onChange: (next: Partial<OrdersFilters>) => void;
   onRefresh: () => void;
 }) {
@@ -140,32 +98,6 @@ export function OrdersToolbar({
       onChange(next);
     });
   };
-  /*
-   * A BUSCA COMO ICONE (PR 3.4, decisao A1 do dono, 13/11/2026). Entre 1366 e
-   * 1679 px a folha mostra o botao e esconde o campo fechado; fora disso o
-   * botao nao aparece e o campo esta sempre aberto. Com texto o campo NUNCA
-   * se esconde: a busca ativa fica a vista (`searchShown`). Aberta e vazia,
-   * ela fecha quando o foco sai para outro lugar que nao o proprio botao.
-   * Quem decide se o botao existe e a folha: `toggleShown` le o estilo.
-   */
-  const [searchOpen, setSearchOpen] = useState(false);
-  const searchShown = searchOpen || filters.search !== "";
-  const searchId = useId();
-  const searchInput = useRef<HTMLInputElement>(null);
-  const searchToggle = useRef<HTMLButtonElement>(null);
-  const focusSearchOnOpen = useRef(false);
-  const pressingToggle = useRef(false);
-  const toggleShown = () => {
-    const toggle = searchToggle.current;
-    return Boolean(
-      toggle && window.getComputedStyle(toggle).display !== "none",
-    );
-  };
-  useLayoutEffect(() => {
-    if (!searchShown || !focusSearchOnOpen.current) return;
-    focusSearchOnOpen.current = false;
-    searchInput.current?.focus();
-  }, [searchShown]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filtersId = useId();
   const filtersTrigger = useRef<HTMLButtonElement>(null);
@@ -197,12 +129,7 @@ export function OrdersToolbar({
     [];
   if (filters.origin !== "ALL")
     activeFilters.push({
-      label: t(
-        originLabelKey(
-          ORIGINS.find((origin) => origin.value === filters.origin)!,
-          marketplaceGrouped,
-        ),
-      ),
+      label: t(ORIGINS.find((origin) => origin.value === filters.origin)!.key),
       reset: { origin: "ALL" },
     });
   if (filters.search.trim())
@@ -262,7 +189,6 @@ export function OrdersToolbar({
   return (
     <div
       className="orders-toolbar"
-      data-search={searchShown ? "open" : undefined}
       onKeyDown={(event) => {
         if (event.key === "Escape" && filtersOpen) {
           setFiltersOpen(false);
@@ -270,110 +196,12 @@ export function OrdersToolbar({
         }
       }}
     >
-      {tabs && (
-        <div className="orders-tabs" role="group" aria-label={tabs.label}>
-          {tabs.items.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className="orders-tab"
-              aria-pressed={tabs.active === item.key}
-              onPointerDown={emberPointerDown}
-              onClick={() => tabs.onSelect(item.key)}
-            >
-              {item.label}
-              {/* Sem numero medido, nenhum numero: zero seria uma afirmacao.
-                  A caixa existe sempre (vazia enquanto carrega): a folha
-                  reserva a largura e a aba nao encolhe na troca de recorte. */}
-              <span className="orders-tab-count">
-                {typeof item.count === "number" ? item.count : null}
-              </span>
-              {tabs.attention &&
-              tabs.attention.key === item.key &&
-              tabs.attention.count > 0 ? (
-                // So o ponto: a soma (aceite + disputa + atraso) pode contar o
-                // mesmo pedido duas vezes, e numero errado e mentira.
-                <span className="orders-tab-attention">
-                  <i aria-hidden="true" />
-                  <span className="sr-only">{tabs.attention.label}</span>
-                </span>
-              ) : null}
-            </button>
-          ))}
-        </div>
-      )}
-      <button
-        type="button"
-        className="orders-search-toggle"
-        ref={searchToggle}
-        aria-label={t("orders.toolbar.searchPlaceholder")}
-        title={t("orders.toolbar.searchPlaceholder")}
-        aria-expanded={searchShown}
-        aria-controls={searchId}
-        // No Safari o clique num botao nao lhe da foco: o blur do campo chega
-        // com `relatedTarget` nulo ANTES do clique. Enquanto o botao esta sendo
-        // apertado, o blur nao fecha; quem decide e o clique.
-        onPointerDown={() => {
-          pressingToggle.current = true;
-        }}
-        onPointerUp={() => {
-          pressingToggle.current = false;
-        }}
-        onPointerCancel={() => {
-          pressingToggle.current = false;
-        }}
-        // Apertou, arrastou para fora e soltou: o `pointerup` nao chega aqui.
-        onPointerLeave={() => {
-          pressingToggle.current = false;
-        }}
-        onClick={() => {
-          pressingToggle.current = false;
-          // Aberto e vazio: fecha. Com texto: so leva ao campo (nao esconde).
-          if (searchShown && filters.search === "") {
-            setSearchOpen(false);
-            return;
-          }
-          if (searchShown) {
-            setSearchOpen(true);
-            searchInput.current?.focus();
-            return;
-          }
-          focusSearchOnOpen.current = true;
-          setSearchOpen(true);
-        }}
-      >
-        <Search size={19} aria-hidden="true" />
-      </button>
       <label className="orders-search">
         <Search size={17} />
         <input
-          id={searchId}
-          ref={searchInput}
           aria-label={t("orders.toolbar.searchPlaceholder")}
           value={filters.search}
           onChange={(event) => onChange({ search: event.target.value })}
-          // No campo, apagar o texto nao fecha a busca sob o cursor. So na
-          // faixa unica: fora dela o campo esta sempre a vista, e abrir aqui
-          // faria o campo surgir aberto e vazio se a janela entrar na faixa.
-          onFocus={() => {
-            if (toggleShown()) setSearchOpen(true);
-          }}
-          // O foco saiu para outro lugar (um pedido da fila, um chip): a busca
-          // deixa de estar "aberta". Com texto ela continua a vista por
-          // `searchShown`; quando o texto for limpo (pelo chip, por exemplo),
-          // o campo fecha sozinho. Para o botao, quem decide e o clique dele.
-          onBlur={(event) => {
-            if (pressingToggle.current) return;
-            if (event.relatedTarget === searchToggle.current) return;
-            setSearchOpen(false);
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape") return;
-            // So na faixa unica o botao existe; fora dela o Esc nao move o foco.
-            if (!toggleShown()) return;
-            setSearchOpen(false);
-            searchToggle.current?.focus();
-          }}
           placeholder={t("orders.toolbar.searchPlaceholder")}
         />
       </label>
@@ -399,10 +227,7 @@ export function OrdersToolbar({
                 })
               }
             >
-              {origin.tone && (
-                <i className="orders-origin-dot" aria-hidden="true" />
-              )}
-              {t(originLabelKey(origin, marketplaceGrouped))}
+              {t(origin.key)}
               {/* Sem numero medido, nenhum numero: zero seria uma afirmacao. */}
               {typeof count === "number" && (
                 <span className="orders-origin-count">{count}</span>
@@ -421,8 +246,8 @@ export function OrdersToolbar({
           aria-controls={filtersId}
           onClick={() => setFiltersOpen((open) => !open)}
         >
-          <SlidersHorizontal size={19} aria-hidden="true" />
-          <span className="sr-only">{t("orders.toolbar.filters")}</span>
+          <SlidersHorizontal size={15} />
+          {t("orders.toolbar.filters")}
           {activeCount > 0 && (
             <span className="orders-filter-count">{activeCount}</span>
           )}
@@ -501,9 +326,6 @@ export function OrdersToolbar({
               />
               {t("orders.toolbar.lateOnly")}
             </label>
-            {shortcuts ? (
-              <div className="orders-filters-shortcuts">{shortcuts}</div>
-            ) : null}
           </div>
         )}
       </div>
@@ -517,10 +339,6 @@ export function OrdersToolbar({
       >
         <RefreshCcw size={17} className={refreshing ? "is-spinning" : ""} />
       </button>
-      {tools && <div className="orders-toolbar-tools">{tools}</div>}
-      {/* As acoes vem depois do "...": a ordem do DOM (e do Tab) e a da faixa
-          unica e a da grade de 1680 px. Nas duas faixas a grade as poe no
-          alto por posicao explicita. */}
       {actions && <div className="orders-toolbar-actions">{actions}</div>}
       {activeCount > 0 && (
         <div

@@ -94,19 +94,6 @@ import { PERMISSION_KEYS } from './rbac-catalog';
  *       ReleaseCapabilityGuard`, que cria artefato do lado do parceiro.
  *       Esta linha e o motivo de o inventario existir: um afrouxamento
  *       CORRETO, que agora so acontece por escrito.
- *   (g) `PATCH /kitchen/orders/:orderId/ready`, `/snooze` e `/snooze/undo |
- *       order.view | ReadyActionAuthorityGuard` (15/11/2026, pronto pelo
- *       tempo) — confirmar o pronto do pedido e dar +5 min tem piso de
- *       LEITURA de proposito, no molde do (c). O `PermissionGuard` exige TODAS
- *       as chaves da rota, e pedir `kitchen.item.ready` + `bar.item.ready`
- *       deixaria a Cozinha sem confirmar o pedido so de cozinha. A autoridade
- *       vem em dois degraus: o `ReadyActionAuthorityGuard` cobra PELO MENOS
- *       uma das duas chaves de pronto antes do recibo (o Garcom, o "Caixa da
- *       Tela de Tudo" e o Visualizador param ali), e o servico
- *       (`kitchen/order-ready.service.ts`) cobra a chave da praca de CADA
- *       comanda viva (bar pede `bar.item.ready`; o resto, `kitchen.item.ready`).
- *       O irmao `GET /kitchen/ready-clock | order.view` so le a hora do
- *       servidor e o modo da filial, sem dado pessoal.
  *
  * NAO houve nenhuma permissao FORA do catalogo RBAC na geracao (o invariante
  * de vocabulario fechado nasceu verde) e nenhuma rota com permissao sem
@@ -265,7 +252,6 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /audit-logs | audit.view',
   'GET /auth/me | AUTHENTICATED',
   'GET /auth/mfa | AUTHENTICATED',
-  'GET /auth/step-up/approvers | bill.discount.apply',
   'GET /bar/tickets | bar.queue.view',
   'GET /bar/tickets/:id | bar.queue.view',
   'GET /bills | bill.view',
@@ -466,10 +452,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /integrations/connections/:publicId/finance/sales | report.view',
   'GET /integrations/connections/:publicId/finance/sales.csv | report.view+report.export',
   'GET /integrations/connections/:publicId/finance/settlements | report.view',
-  'GET /integrations/connections/:publicId/merchant/authorization-url | settings.manage | ReleaseCapabilityGuard',
   'GET /integrations/connections/:publicId/merchant/interruptions | settings.view | ReleaseCapabilityGuard',
-  'GET /integrations/connections/:publicId/merchant/menu-upload | settings.view | ReleaseCapabilityGuard',
-  'GET /integrations/connections/:publicId/merchant/menu-upload/:taskId | settings.view | ReleaseCapabilityGuard',
   'GET /integrations/connections/:publicId/merchant/opening-hours | settings.view | ReleaseCapabilityGuard',
   'GET /integrations/connections/:publicId/merchant/profile | settings.view | ReleaseCapabilityGuard',
   'GET /integrations/connections/:publicId/merchant/status | settings.view | ReleaseCapabilityGuard',
@@ -482,7 +465,6 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /integrations/data-health | settings.manage',
   'GET /integrations/ifood/onboarding | settings.manage',
   'GET /integrations/mapping-targets/:entityType | settings.manage',
-  'GET /integrations/ninetynine-food/onboarding | settings.manage',
   'GET /integrations/providers | settings.manage',
   'GET /integrations/readiness | settings.view',
   'GET /kitchen-stations | product.view',
@@ -492,9 +474,6 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   // (DELIVERY_ENABLED) porque deriva do plano de entregas.
   'GET /kitchen/departure-hints | kitchen.queue.view | ReleaseCapabilityGuard',
   'GET /kitchen/ranking | kitchen.queue.view',
-  // 15/11/2026 — pronto pelo tempo: a hora do servidor e o modo do pronto da
-  // filial, para a Tela de Tudo (ver o achado (g)).
-  'GET /kitchen/ready-clock | order.view',
   'GET /kitchen/tickets | kitchen.queue.view',
   'GET /kitchen/tickets/:id | kitchen.queue.view',
   'GET /marketing/campaigns | branch.manage+product.view',
@@ -596,9 +575,6 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /public/v1/s/:storeSlug | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/branches | PUBLIC | PublicStoreGuard',
   'GET /public/v1/s/:storeSlug/coupons | PUBLIC | PublicStoreGuard',
-  // Loja publica 2.0 (prototipo v7, 19/11/2026): o meio a meio a dois. Posse
-  // do codigo de 8 letras (30 min, chave presa a tenant e filial no Redis).
-  'GET /public/v1/s/:storeSlug/half-invites/:code | PUBLIC | PublicStoreGuard',
   // Loja App v5 / B2 — leituras da conta do cliente (perfil, um endereco
   // inteiro, "meus pedidos" pelo vinculo da conta e nunca pelo telefone).
   'GET /public/v1/s/:storeSlug/me | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
@@ -619,7 +595,6 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'GET /reports/channels | report.view',
   'GET /reports/consistency | report.view',
   'GET /reports/customers | report.view',
-  'GET /reports/discounts | report.view',
   'GET /reports/full | report.view',
   'GET /reports/inventory | report.view',
   'GET /reports/overview | report.view',
@@ -714,7 +689,6 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'PATCH /bills/:id/discount | bill.discount.apply',
   'PATCH /bills/:id/request-payment | bill.request_payment',
   'PATCH /bills/:id/resume | bill.request_payment',
-  'PATCH /bills/:id/service | bill.discount.apply',
   'PATCH /categories/:id | product.manage',
   'PATCH /customers/:id | customer.manage',
   'PATCH /customers/:id/notes/:noteId | customer.manage',
@@ -725,11 +699,6 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'PATCH /ingredients/:id | inventory.manage',
   'PATCH /integrations/connections/:publicId | settings.manage | StepUpGuard',
   'PATCH /kitchen-stations/:id | product.manage',
-  // 15/11/2026 — pronto pelo tempo: piso `order.view`, a chave de pronto no
-  // guard e a da praca viva no servico (achado (g)).
-  'PATCH /kitchen/orders/:orderId/ready | order.view | ReadyActionAuthorityGuard',
-  'PATCH /kitchen/orders/:orderId/snooze | order.view | ReadyActionAuthorityGuard',
-  'PATCH /kitchen/orders/:orderId/snooze/undo | order.view | ReadyActionAuthorityGuard',
   'PATCH /kitchen/tickets/:id/deliver | kitchen.item.ready',
   'PATCH /kitchen/tickets/:id/items/:itemId/ready | kitchen.item.ready',
   'PATCH /kitchen/tickets/:id/prioritize | kitchen.item.start',
@@ -824,7 +793,6 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /auth/mfa/step-up | AUTHENTICATED',
   'POST /auth/password-reset/request | PUBLIC',
   'POST /auth/refresh | PUBLIC',
-  'POST /auth/step-up/approve | bill.discount.apply',
   'POST /auth/support/stop | PUBLIC',
   'POST /billing/webhooks/mercadopago | PUBLIC',
   'POST /bills/:id/payments | bill.payment.register | BillPaymentAuthorityGuard',
@@ -997,12 +965,7 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /integrations/connections/:publicId/catalog-commands/:commandId/resolve | settings.manage+product.manage | ReleaseCapabilityGuard,StepUpGuard',
   'POST /integrations/connections/:publicId/finance/reconciliation/on-demand | settings.manage | ReleaseCapabilityGuard',
   'POST /integrations/connections/:publicId/merchant/interruptions | settings.manage | ReleaseCapabilityGuard',
-  'POST /integrations/connections/:publicId/merchant/menu-upload | settings.manage | ReleaseCapabilityGuard',
   'POST /integrations/connections/:publicId/product-links/:productId/unlink | settings.manage | ReleaseCapabilityGuard,StepUpGuard',
-  // "Criar produto e vincular" o item retido do iFood (07/11/2026): cadastra
-  // produto, entao pede `product.manage` alem de `settings.manage`, como o
-  // resolver de comando de cardapio acima.
-  'POST /integrations/connections/:publicId/product-links/create-from-held | settings.manage+product.manage | ReleaseCapabilityGuard,StepUpGuard',
   'POST /integrations/connections/:publicId/reconcile | settings.manage | ReleaseCapabilityGuard',
   'POST /integrations/connections/:publicId/reconciliation/issues/:issueId/map | settings.manage | StepUpGuard,ReleaseCapabilityGuard',
   'POST /integrations/connections/:publicId/reconciliation/mapping-suggestions/apply | settings.manage | StepUpGuard,ReleaseCapabilityGuard',
@@ -1011,7 +974,6 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /integrations/connections/:publicId/test | settings.manage | StepUpGuard',
   'POST /integrations/connections/:publicId/webhook-secret/rotate | settings.manage | StepUpGuard',
   'POST /integrations/ifood/connections | settings.manage | StepUpGuard',
-  'POST /integrations/ninetynine-food/connections | settings.manage | StepUpGuard',
   'POST /integrations/secrets/:provider | settings.manage | StepUpGuard',
   'POST /integrations/v1/providers/:provider/connections/:publicId/events | PUBLIC',
   'POST /kitchen-stations | product.manage',
@@ -1022,7 +984,6 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /modifier-groups | product.manage',
   'POST /modifier-groups/:id/modifiers | product.manage',
   'POST /modifier-groups/:id/modifiers/:modifierId/sync-availability | product.manage',
-  'POST /modifier-groups/options/availability-by-name | product.manage',
   'POST /onboarding/:runId/complete | settings.manage',
   'POST /onboarding/:runId/steps/:key | settings.manage',
   'POST /onboarding/:runId/steps/:key/verify | settings.manage',
@@ -1192,7 +1153,6 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /public/v1/s/:storeSlug/auth/session/logout | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/auth/session/refresh | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',
   'POST /public/v1/s/:storeSlug/beacon | PUBLIC | PublicStoreGuard',
-  'POST /public/v1/s/:storeSlug/half-invites | PUBLIC | PublicStoreGuard',
   'POST /public/v1/s/:storeSlug/marketing-attribution | PUBLIC | PublicStoreGuard',
   // Resgate do clube (B3): o Bearer do CLIENTE (`StoreCustomerGuard`, B2) e o
   // teto por conta por cima do `PublicStoreGuard`; CAS de saldo no servico.
@@ -1258,7 +1218,6 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'POST /webhook-endpoints | settings.manage | StepUpGuard,ReleaseCapabilityGuard',
   'POST /webhook-endpoints/:id/signing-secret/rotate | settings.manage | StepUpGuard,ReleaseCapabilityGuard',
   'POST /webhook-endpoints/deliveries/:id/replay | settings.manage | StepUpGuard,ReleaseCapabilityGuard',
-  'POST /webhooks/providers/99food | PUBLIC',
   'POST /webhooks/providers/ifood | PUBLIC',
   'POST /webhooks/providers/ifood/:publicId | PUBLIC',
   'PUT /bills/:id/splits | bill.payment.register',
@@ -1279,7 +1238,6 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'PUT /floor-maps/:id/layout | floor_map.edit',
   'PUT /floor-maps/:id/studio | floor_map.edit',
   'PUT /integrations/connections/:publicId/authority | settings.manage | ReleaseCapabilityGuard',
-  'PUT /integrations/connections/:publicId/merchant/customer-requests | settings.manage | ReleaseCapabilityGuard',
   'PUT /integrations/connections/:publicId/merchant/opening-hours | settings.manage | ReleaseCapabilityGuard',
   'PUT /integrations/connections/:publicId/product-links | settings.manage | ReleaseCapabilityGuard,StepUpGuard',
   'PUT /payments/accounts/pagbank/identity | settings.manage',
@@ -1287,7 +1245,6 @@ const ROUTE_AUTHORITY_INVENTORY: readonly string[] = [
   'PUT /products/:id/modifier-groups | product.manage',
   'PUT /products/:id/recipe | inventory.manage',
   'PUT /products/reorder | product.manage',
-  'PUT /public/v1/s/:storeSlug/half-invites/:code | PUBLIC | PublicStoreGuard',
   // Loja App v5 / B2 — escritas da conta do cliente (perfil, novo endereco
   // copiado do token de cotacao assinado); uso unico por Idempotency-Key.
   'PUT /public/v1/s/:storeSlug/me | PUBLIC | ReleaseCapabilityGuard,PublicStoreGuard,StoreCustomerGuard,StoreCustomerAccountThrottleGuard',

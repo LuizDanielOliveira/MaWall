@@ -324,65 +324,6 @@ describe('loadTicketCharge', () => {
     });
   });
 
-  it('taxa trocada para Gratis: TAXA DE ENTREGA (CORTESIA) 0,00 e quem aprovou, no papel', async () => {
-    const c = full(
-      await charge(
-        reader({
-          bill: bill([
-            ['i1', 'Pizza', 1, 7000],
-            ['i2', 'Coca', 1, 1400],
-          ]),
-          delivery: {
-            deliveryFeeCents: 0,
-            totalCents: 8400,
-            paymentStatus: 'PENDING',
-            paymentMethod: 'CASH',
-            amountReceivedCents: null,
-            changeCents: 0,
-            feeOverrideReason: 'CORTESIA',
-            feeOverrideNote: null,
-            feeApprovedByName: 'Marcos',
-          },
-        }),
-        order(OrderOrigin.INTERNAL, OrderChannel.DELIVERY, 8400, 8400),
-      ),
-    );
-    expect(c).toMatchObject({
-      subtotalCents: 8400,
-      extras: [{ label: 'TAXA DE ENTREGA (CORTESIA)', cents: 0 }],
-      totalCents: 8400,
-      approvedBy: ['MARCOS'],
-    });
-  });
-
-  it('taxa trocada para Metade: a linha da taxa com o motivo, sem linha extra', async () => {
-    const c = full(
-      await charge(
-        reader({
-          bill: bill([
-            ['i1', 'Pizza', 1, 7000],
-            [null, 'Taxa de entrega', 1, 400],
-          ]),
-          delivery: {
-            deliveryFeeCents: 400,
-            totalCents: 7400,
-            paymentStatus: 'PENDING',
-            paymentMethod: 'CASH',
-            amountReceivedCents: null,
-            changeCents: 0,
-            feeOverrideReason: 'CLIENTE_FREQUENTE',
-            feeOverrideNote: null,
-            feeApprovedByName: null,
-          },
-        }),
-        order(OrderOrigin.INTERNAL, OrderChannel.DELIVERY, 7000, 7400),
-      ),
-    );
-    expect(c.extras).toEqual([
-      { label: 'TAXA DE ENTREGA (CLIENTE FREQUENTE)', cents: 400 },
-    ]);
-  });
-
   it('link com Pix online: PAGO mesmo antes de a cobranca cair na conta, e cupom pelo codigo', async () => {
     const c = full(
       await charge(

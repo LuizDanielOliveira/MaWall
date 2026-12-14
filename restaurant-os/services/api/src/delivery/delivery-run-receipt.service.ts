@@ -121,7 +121,6 @@ const RECEIPT_STOP_SELECT = {
   totalTravelMeters: true,
   plannedLegMeters: true,
   deliveryFeeCents: true,
-  quotedFeeCents: true,
 } satisfies Prisma.DeliveryOrderSelect;
 
 /** O entregador: nome e a regua de pagamento (so o calculo a le). */
@@ -347,7 +346,6 @@ export class DeliveryRunReceiptService {
       distanceMeters: row.distanceMeters,
       plannedLegMeters: row.plannedLegMeters,
       deliveryFeeCents: row.deliveryFeeCents,
-      quotedFeeCents: row.quotedFeeCents,
     }));
     // 5. A projecao pura.
     const projection = buildRunReceiptProjection({

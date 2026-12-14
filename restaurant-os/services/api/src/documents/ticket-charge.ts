@@ -6,7 +6,6 @@ import {
 } from '@prisma/client';
 import type { PrismaService } from '../database/prisma.service';
 import { storePaymentOf } from './courier-slip';
-import { adjustmentReasonText, asciiUpper } from '../orders/order-adjustments';
 import type {
   CourierSlip,
   TicketChannelInfo,
@@ -91,9 +90,6 @@ export async function loadTicketCharge(
       select: {
         subtotalCents: true,
         discountCents: true,
-        discountReason: true,
-        discountNote: true,
-        discountApprovedByName: true,
         totalCents: true,
         paidCents: true,
         items: {
@@ -147,9 +143,6 @@ export async function loadTicketCharge(
               paymentMethod: true,
               amountReceivedCents: true,
               changeCents: true,
-              feeOverrideReason: true,
-              feeOverrideNote: true,
-              feeApprovedByName: true,
             },
           })
         : null;
@@ -163,34 +156,9 @@ export async function loadTicketCharge(
     let orderItemCount: number;
     if (bill) {
       // Linhas sem item de pedido sao as taxas da conta ("Taxa de entrega").
-      // Taxa trocada no painel sai com o motivo: TAXA DE ENTREGA (CORTESIA).
-      const feeReason = adjustmentReasonText(
-        delivery?.feeOverrideReason,
-        delivery?.feeOverrideNote,
-      );
       extras = bill.items
         .filter((item) => !item.orderItemId && item.totalCents !== 0)
-        .map((item) => ({
-          label:
-            feeReason && item.nameSnapshot === 'Taxa de entrega'
-              ? `TAXA DE ENTREGA (${feeReason})`
-              : item.nameSnapshot,
-          cents: item.totalCents,
-        }));
-      // Taxa trocada para GRATIS (revisao do #527): a conta nao tem a linha
-      // (zero nao vira linha), mas o papel diz que a taxa foi perdoada e por
-      // que: TAXA DE ENTREGA (CORTESIA) 0,00.
-      if (
-        feeReason &&
-        !bill.items.some(
-          (item) =>
-            !item.orderItemId &&
-            item.totalCents !== 0 &&
-            item.nameSnapshot === 'Taxa de entrega',
-        )
-      ) {
-        extras.push({ label: `TAXA DE ENTREGA (${feeReason})`, cents: 0 });
-      }
+        .map((item) => ({ label: item.nameSnapshot, cents: item.totalCents }));
       const extrasCents = extras.reduce((sum, item) => sum + item.cents, 0);
       subtotalCents = bill.subtotalCents - extrasCents;
       discountCents = bill.discountCents;
@@ -248,17 +216,6 @@ export async function loadTicketCharge(
       extras,
       discountCents,
       discountLabel,
-      discountReasonText: adjustmentReasonText(
-        bill?.discountReason,
-        bill?.discountNote,
-      ),
-      approvedBy: [
-        ...new Set(
-          [bill?.discountApprovedByName, delivery?.feeApprovedByName]
-            .filter((name): name is string => Boolean(name?.trim()))
-            .map(asciiUpper),
-        ),
-      ],
       totalCents,
       paidCents,
       dueCents,

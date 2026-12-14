@@ -6,7 +6,6 @@ import {
 } from '@prisma/client';
 import type { PrismaService } from '../database/prisma.service';
 import type { CourierSlip, CourierSlipPayment } from './documents.types';
-import { isChannelOrderOrigin } from '../orders/channel-origin';
 
 /**
  * VIA DO ENTREGADOR de todo pedido de ENTREGA que a casa despacha.
@@ -49,7 +48,7 @@ export async function loadCourierSlip(
   const { order } = input;
   if (
     order.channel !== OrderChannel.DELIVERY ||
-    isChannelOrderOrigin(order.origin)
+    order.origin === OrderOrigin.IFOOD
   ) {
     return null;
   }

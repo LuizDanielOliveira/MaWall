@@ -164,21 +164,11 @@ test("recusar e responder disputa pedem a permissao que o backend cobra", () => 
   assert.ok(
     has(
       orderPanel,
-      "Boolean(token && orderId) && usesPartnerReasons && showReject && canCancel,",
+      "Boolean(token && orderId) && isIfoodOrder && showReject && canCancel,",
     ),
     "a lista de motivos nao pode ser pedida por quem levaria 403",
   );
-  // A recusa existe para todo marketplace: a 99Food tambem tem lista de
-  // motivos (fixa no adapter, porque ela nao expoe uma por API). Na 99Food,
-  // "Outro motivo" (1080) so segue com texto.
   assert.ok(has(orderPanel, "{canCancel && ("));
-  assert.ok(!has(orderPanel, "partnerRejectUnsupported"));
-  assert.ok(
-    has(
-      orderPanel,
-      'order?.origin === "NINETYNINE_FOOD" && rejectCode === "1080";',
-    ),
-  );
   assert.ok(has(orderPanel, "{!canCancel ? ("));
   assert.ok(has(orderPanel, 't("orders.channelDispute.locked")'));
 });
@@ -213,18 +203,7 @@ test("o sinal de PRONTO tem permissao propria, e o passe do KDS o dispara", () =
   // a Central escreviam versoes diferentes da mesma regra.
   assert.ok(has(kdsModel, "channelReadySignalApplies({"));
   assert.ok(has(kdsPass, "{order.channelReady && canSignalReady && ("));
-  // O texto sai pela FONTE do pedido: na 99Food a chave propria
-  // (`kds.pass.ninetyNineFood.*`, "Avisar a 99Food" / "99Food avisada"), no
-  // iFood a de sempre. Ate 15/11/2026 esta linha grepava
-  // `kdsPartnerTranslator(t, order.source)("kds.pass.channelReady")`: esse
-  // tradutor so trocava "iFood" por "99Food" e deixava o artigo do iFood
-  // ("Avisar o 99Food"). O grep segue a forma nova e o botao montado (passe e
-  // foco, as duas fontes, os tres estados) e provado em
-  // `aviso-parceiro-artigo.contract.test.mjs`.
-  assert.ok(has(kdsPass, 't(passNoticeKey(order.source, "channelReady"))'));
-  assert.ok(has(kdsPass, 't(passNoticeKey(order.source, "channelReadyDone"))'));
-  assert.ok(has(kdsPass, 'return source === "ninetyNineFood"'));
-  assert.ok(has(kdsPass, "? `kds.pass.ninetyNineFood.${key}`"));
+  assert.ok(has(kdsPass, 't("kds.pass.channelReady")'));
 });
 
 test("falha ao ler as pausas NAO vira 'Nenhuma pausa ativa.'", () => {

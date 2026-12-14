@@ -919,8 +919,6 @@ describe('a revisao do portal do entregador (integracao)', () => {
         'DeliveryIncident_courier_portal_update',
         'DeliveryOrder_courier_portal_insert',
         'DeliveryOrder_courier_portal_plan_update',
-        // Ajustes do pedido (11/11/2026): o portal le a taxa cotada.
-        'DeliveryOrder_courier_portal_quote_update',
         'DeliveryOrder_courier_portal_update',
         'DeliveryRun_courier_portal_insert',
         'DeliveryRun_courier_portal_plan_update',

@@ -1,12 +1,6 @@
 // Loaded with the route that uses this namespace.
 const menu = {
   menu: {
-    door: {
-      label: "New menu",
-      title: "Try the new Menu",
-      body: "Price and availability right in the list, all in one place. You can come back to this screen anytime.",
-      try: "Try the new Menu",
-    },
     editor: {
       "sections": "Product sections",
       "tabs": {
@@ -157,38 +151,6 @@ const menu = {
         blockedMany: "Blocked for {{count}} reasons. See the issues.",
       },
     },
-    flavors: {
-      aria: "Flavors and prices by size",
-      loading: "Loading flavors…",
-      retry: "Try again",
-      searchPlaceholder: "Search flavor",
-      newPlaceholder: "New flavor",
-      add: "Add",
-      onlyInUse: "Only lists in use",
-      hidden_one: "{{count}} list without an active product hidden",
-      hidden_other: "{{count}} lists without an active product hidden",
-      hint: "Click a price to change it and press Enter. It applies right away to the store and to the channels that sell the flavor.",
-      emptyTitle: "No flavor lists",
-      emptyBody: "In the Modifiers tab, create a list with \"Flavors\" in its name or a half-and-half list.",
-      flavor_one: "{{count}} flavor",
-      flavor_other: "{{count}} flavors",
-      noResults: "No flavor found.",
-      pauseAll: "Pause everywhere",
-      resumeAll: "Resume everywhere",
-      pauseOne: "Pause {{name}} in {{group}}",
-      resumeOne: "Resume {{name}} in {{group}}",
-      priceLabel: "Price of {{name}} in {{group}}",
-      addPrice: "+ price",
-      missing: "This flavor is not in this list",
-      toasts: {
-        priceSaved: "{{name}} in {{group}}: {{price}}.",
-        added: "{{name}} added to {{group}}.",
-        paused: "{{name}} paused.",
-        resumed: "{{name}} resumed.",
-        exists: "{{name}} is already in the grid.",
-        draft: "{{name}} is in the grid: set its price in the lists it belongs to.",
-      },
-    },
     workspace: {
       subtitle: "Products, availability and prep routes",
       summary: "{{total}} products · {{paused}} paused · {{pending}} issues",
@@ -197,7 +159,6 @@ const menu = {
         products: "Products",
         modifiers: "Modifiers",
         production: "Production",
-        flavors: "Flavors",
       },
       modes: {
         catalog: "Catalog",
@@ -643,8 +604,6 @@ const menu = {
       skuPlaceholder: "Optional internal code",
       price: "Sale price",
       cost: "Estimated cost",
-      compareAt: "Previous price",
-      compareAtHint: "Shown struck through in the store",
       prepTime: "Prep time (min) *",
       prepTimePlaceholder: "e.g.: 5",
       imageUrl: "Image URL",
@@ -732,8 +691,6 @@ const menu = {
           "Enter a public direct HTTPS URL ending in .mp4 or .webm, without a password, fragment or alternate port.",
         priceNegative: "The price cannot be negative.",
         costNegative: "The cost cannot be negative.",
-        compareAtNotAbove:
-          "The previous price must be higher than the sale price.",
         prepTimeRequired:
           "Enter the prep time (min. 1 min) — it drives the kitchen/bar timer.",
         saveFailed: "Review the data and try again.",

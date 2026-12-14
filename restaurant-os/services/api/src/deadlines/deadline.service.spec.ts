@@ -89,47 +89,6 @@ describe('DeadlineService.scanBreaches', () => {
     expect(alerts.publishUpsert).toHaveBeenCalledTimes(1);
   });
 
-  // Pronto pelo tempo (15/11/2026): o prazo do item de comanda com relogio e
-  // o prazo da loja, e quem avisa a Central e o vigia do pronto
-  // (`ORDER_READY_OVERDUE`, um aviso por pedido). Aqui o prazo vira BREACHED
-  // e o evento fica no historico, mas nenhum `DEADLINE_BREACHED` nasce.
-  it('prazo do relogio (metadata.readyClock) vira BREACHED e emite o evento sem criar alerta', async () => {
-    const { service, prisma, domainEvents, alerts } = build({
-      ...overdueDeadline,
-      metadata: { orderId: 'ord-1', prepMinutes: 60, readyClock: true },
-    });
-
-    const result = await service.scanBreaches(now);
-
-    expect(result).toEqual({ scanned: 1, breached: 1 });
-    expect(prisma.operationalDeadline.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          status: DeadlineStatus.BREACHED,
-        }) as unknown,
-      }),
-    );
-    expect(domainEvents.appendWithin).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ eventType: 'deadline.breached' }),
-    );
-    expect(alerts.createOrUpdate).not.toHaveBeenCalled();
-    expect(alerts.publishUpsert).not.toHaveBeenCalled();
-  });
-
-  it('readyClock diferente de true (legado ou lixo) segue levantando o alerta', async () => {
-    for (const metadata of [
-      { orderId: 'ord-1' },
-      { orderId: 'ord-1', readyClock: 'true' },
-      { orderId: 'ord-1', readyClock: false },
-      null,
-    ]) {
-      const { service, alerts } = build({ ...overdueDeadline, metadata });
-      await service.scanBreaches(now);
-      expect(alerts.createOrUpdate).toHaveBeenCalledTimes(1);
-    }
-  });
-
   it('não levanta alerta quando o prazo não tem filial (branchId null)', async () => {
     const { service, alerts } = build({ ...overdueDeadline, branchId: null });
     await service.scanBreaches(now);

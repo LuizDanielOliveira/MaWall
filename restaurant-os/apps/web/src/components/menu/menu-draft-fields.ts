@@ -12,8 +12,6 @@ export type ProductDraftFields = {
   tagDraft: string;
   builderKind: "NONE" | "HALF_AND_HALF";
   price: string;
-  /** Preco de antes; opcional porque rascunho antigo nao o tem. */
-  compareAt?: string;
   cost: string;
   prepTime: string;
   imageUrl: string;

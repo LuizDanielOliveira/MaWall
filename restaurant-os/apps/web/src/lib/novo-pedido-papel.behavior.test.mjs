@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, $$, button, clearHeld, DESENHO_NOVO, key, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, $$, button, clearHeld, key, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * O PAGAMENTO NO PAPEL (revisao W0-W3, achados 33, 78 e 79).
@@ -53,7 +53,7 @@ test("78: trocar 'Cobrar agora' por 'Depois' nao apaga a forma; sem troco no bal
   assert.equal($("#np-later-cartao").getAttribute("aria-pressed"), "true", "o Depois apagou a forma escolhida");
   // Loja sem troco no balcao: dinheiro no Cobrar depois nao pergunta a nota.
   await click($("#np-later-dinheiro"));
-  assert.ok($(".np-laterhow .np-cash") === null);
+  assert.equal($(".np-laterhow .np-cash"), null);
   await click($(".np-primary"));
   await waitOutcome(np, 1);
   assert.deepEqual(np.calls.direct[0].body.payment, { paymentIntent: "CASH_ON_DELIVERY", cashTenderedCents: null });
@@ -86,11 +86,7 @@ test("33: retirada em dinheiro pergunta o 'troco para' quando a loja registra tr
   await click(button("novoPedido.pay.cash"));
   await waitFor(() => chip(".np-cash", "R$ 50"), "a retirada nao perguntou o troco");
   await click(chip(".np-cash", "R$ 50"));
-  // Comanda viva: a forma fica aberta, com o dinheiro e a nota marcados (sem o resumo).
-  if (DESENHO_NOVO) {
-    assert.equal(chip(".np-cash", "R$ 50").getAttribute("aria-checked"), "true");
-    assert.match($(".np-payopt[aria-checked='true']").textContent, /novoPedido\.pay\.cash/);
-  } else assert.match($(".np-pay-sum").textContent, /novoPedido\.pay\.sumPickupCashChange R\$ 50/);
+  assert.match($(".np-pay-sum").textContent, /novoPedido\.pay\.sumPickupCashChange R\$ 50/);
   await click($(".np-primary"));
   await waitOutcome(np, 1);
   assert.deepEqual(np.calls.direct[0].body.payment, { paymentIntent: "CASH_ON_DELIVERY", cashTenderedCents: 5000 });
@@ -107,9 +103,8 @@ test("33: retirada numa loja sem troco: dinheiro fecha na hora e a comanda diz v
   await waitFor(() => tile("Batata Trufada"));
   await click(tile("Batata Trufada"));
   await click(button("novoPedido.pay.cash"));
-  assert.ok($(".np-cash") === null, "perguntou um troco que a loja nao registra");
-  if (DESENHO_NOVO) assert.match($(".np-payopt[aria-checked='true']").textContent, /novoPedido\.pay\.cash/);
-  else assert.match($(".np-pay-sum").textContent, /novoPedido\.pay\.sumPickupCash/);
+  assert.equal($(".np-cash"), null, "perguntou um troco que a loja nao registra");
+  assert.match($(".np-pay-sum").textContent, /novoPedido\.pay\.sumPickupCash/);
   await click($(".np-primary"));
   await waitOutcome(np, 1);
   assert.deepEqual(np.calls.direct[0].body.payment, { paymentIntent: "CASH_ON_DELIVERY", cashTenderedCents: null });

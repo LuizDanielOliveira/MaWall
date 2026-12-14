@@ -73,14 +73,6 @@ export function useFitViewport(rootRef: RefObject<HTMLElement | null>, active: b
  * passariam do fundo (atributo `hidden`, fora da ordem de tabulacao) e o
  * rodape diz "+ N pedidos · ver todos", que abre a lista inteira na folha.
  * `revision` muda quando a lista muda; o ResizeObserver cobre a janela.
- *
- * Esconde sempre o FIM da lista (16/11/2026, T-1): mede com todos a vista e
- * corta no primeiro que passa do fundo, levando todos os de baixo. Esconder um
- * por um fazia o seguinte, mais baixo, subir para o buraco e "caber": um
- * cartao do fogo aparecia no lugar de um "deve estar pronto" escondido, e o
- * "Confirmar N" e o "+ N" (que contam um sufixo) erravam quem estava a vista.
- * O separador (`data-tudo-sep`, o divisor "no fogo") entra na medida a vista e
- * some junto com o cartao de baixo dele.
  */
 export function useOverflowCount(
   listRef: RefObject<HTMLElement | null>,
@@ -92,29 +84,27 @@ export function useOverflowCount(
     if (!list) return undefined;
     const measure = () => {
       const cards = Array.from(list.querySelectorAll<HTMLElement>(":scope > [data-tudo-card]"));
-      const seps = Array.from(list.querySelectorAll<HTMLElement>(":scope > [data-tudo-sep]"));
       for (const card of cards) card.hidden = false;
-      for (const sep of seps) sep.hidden = false;
       const limit = list.clientHeight;
-      let cut = cards.length;
+      let off = 0;
       if (cards.length > 0) {
         const last = cards[cards.length - 1];
         if (last.offsetTop + last.offsetHeight > limit + 1) {
           // Reserva a linha do "+ N" (48 px) quando algo vai sumir.
           const room = limit - 48;
-          cut = cards.findIndex((card) => card.offsetTop + card.offsetHeight > room + 1);
-          if (cut < 0) cut = cards.length - 1;
+          for (const card of cards) {
+            if (card.offsetTop + card.offsetHeight > room + 1) {
+              card.hidden = true;
+              off += 1;
+            }
+          }
           // Nunca esconder TUDO: o primeiro cartao fica, mesmo apertado.
-          cut = Math.max(1, cut);
-          for (const card of cards.slice(cut)) card.hidden = true;
+          if (off === cards.length) {
+            cards[0].hidden = false;
+            off -= 1;
+          }
         }
       }
-      for (const sep of seps) {
-        let next = sep.nextElementSibling;
-        while (next && !next.hasAttribute("data-tudo-card")) next = next.nextElementSibling;
-        sep.hidden = next instanceof HTMLElement && next.hidden;
-      }
-      const off = cards.length - cut;
       setHidden((current) => (current === off ? current : off));
     };
     measure();
@@ -154,21 +144,13 @@ export function useOverflowCount(
  * carregadores de todas. Regras: so anima quando `eventKey` muda (dado novo),
  * nunca em redimensionamento; no maximo `FLIP_LIMIT` elementos; movimento
  * reduzido desliga; elemento escondido (`hidden`) nao anima.
- *
- * PRONTO PELO TEMPO (15/11/2026): a aba oculta nao anima (o que mudou com ela
- * escondida aparece no lugar; a tela poe a volta da aba em `layoutKey`), e
- * `onMoved` diz quem mudou de lugar e quanto dura o deslize -- com ou sem
- * animacao --, para o botao que acabou de chegar sob o dedo so aceitar toque
- * depois do pouso.
  */
 const FLIP_LIMIT = 16;
-const FLIP_MS = 380;
 
 export function useTudoFlip(
   rootRef: RefObject<HTMLElement | null>,
   eventKey: string,
   layoutKey: string,
-  onMoved?: (ids: string[], slideMs: number) => void,
 ) {
   const previous = useRef<Map<string, DOMRect> | null>(null);
   const keys = useRef<{ event: string; layout: string } | null>(null);
@@ -186,27 +168,23 @@ export function useTudoFlip(
     previous.current = next;
     keys.current = { event: eventKey, layout: layoutKey };
     if (!before || !last || last.event === eventKey || last.layout !== layoutKey) return;
-    const animate =
-      !prefersReducedMotion() && typeof Element.prototype.animate === "function" && !document.hidden;
-    const moved: string[] = [];
+    if (prefersReducedMotion() || typeof Element.prototype.animate !== "function") return;
     let played = 0;
     for (const [id, rect] of next) {
+      if (played >= FLIP_LIMIT) break;
       const old = before.get(id);
       if (!old) continue;
       const dx = old.left - rect.left;
       const dy = old.top - rect.top;
       if (Math.abs(dx) < 2 && Math.abs(dy) < 2) continue;
-      moved.push(id);
-      if (!animate || played >= FLIP_LIMIT) continue;
       const element = root.querySelector<HTMLElement>(`[data-tudo-flip="${CSS.escape(id)}"]`);
       if (!element) continue;
       played += 1;
       element.animate(
         [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
-        { duration: FLIP_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+        { duration: 380, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
       );
     }
-    if (moved.length > 0) onMoved?.(moved, animate ? FLIP_MS : 0);
   });
 }
 

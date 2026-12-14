@@ -4,12 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
-  KitchenTicketStatus,
-  OrderItemStatus,
   OrderOrigin,
   OrderStatus,
-  Prisma,
-  ProductType,
   ProviderCommandStatus,
   ProviderCommandType,
 } from '@prisma/client';
@@ -20,15 +16,11 @@ import type { AddressSearchService } from '../delivery/address-search.service';
 import type { StockService } from '../inventory/stock.service';
 import type { RealtimeService } from '../realtime/realtime.service';
 import type { AdapterRegistryService } from './adapter-registry.service';
-import { DENY_CONSUMER_CANCELLATION_COMMAND } from './channel-consumer-cancellation';
 import {
   autoAcceptEnabled,
   ChannelOrderReviewService,
-  READY_NOT_READY_MESSAGE_MAX,
-  readyNotReadyMessage,
 } from './channel-order-review.service';
 import type { IntegrationConnectionsService } from './integration-connections.service';
-import { deriveCommandIdempotencyKey } from './provider-command-journal';
 import {
   emptyDeliveryIncidentDelegate,
   emptyDeliveryIncidentEntryDelegate,
@@ -165,10 +157,6 @@ interface AwaitingDbRow {
   } | null;
 }
 
-/**
- * Uma escrita no diario: `create` e a linha que ela gravou (o `create` do
- * upsert ou a linha do `data` do createMany).
- */
 interface CommandUpsertArgs {
   create: {
     type: ProviderCommandType;
@@ -178,65 +166,8 @@ interface CommandUpsertArgs {
     abandonReason?: string;
     [key: string]: unknown;
   };
-  update?: Record<string, unknown>;
-  skipDuplicates?: boolean;
+  update: Record<string, unknown>;
   [key: string]: unknown;
-}
-
-/**
- * O diario com a chave unica (connectionId, idempotencyKey), como o banco
- * (H1-2 e H1-3, 16/11/2026): duas escritas na mesma chave guardam UMA linha.
- *
- * - `upsert` e o do Prisma com `update: {}`, que nao vira `ON CONFLICT`: um
- *   SELECT e depois um INSERT. O outro toque anda entre as duas idas, e o
- *   INSERT do segundo estoura P2002 (medido na conta de teste: [202, 500]).
- * - `createMany` com `skipDuplicates` e o `INSERT ... ON CONFLICT DO
- *   NOTHING`: uma ida so; a chave que ja existe devolve `count: 0`.
- */
-function journalWithUniqueKey(commands: CommandUpsertArgs[]) {
-  const keyOf = (row: Record<string, unknown>) =>
-    `${String(row.connectionId)}:${String(row.idempotencyKey)}`;
-  const taken = (key: string) =>
-    commands.some((command) => keyOf(command.create) === key);
-  const uniqueViolation = () =>
-    new Prisma.PrismaClientKnownRequestError(
-      'Unique constraint failed on the fields: (`connectionId`,`idempotencyKey`)',
-      { code: 'P2002', clientVersion: 'teste' },
-    );
-  // A outra transacao anda entre a ida ao banco e a volta.
-  const otherTurn = () =>
-    new Promise<void>((resolve) => setImmediate(() => resolve()));
-  return {
-    upsert: jest.fn(
-      async (args: CommandUpsertArgs): Promise<Record<string, unknown>> => {
-        const key = keyOf(args.create);
-        const found = commands.find((command) => keyOf(command.create) === key);
-        await otherTurn();
-        if (found) return found.create;
-        if (taken(key)) throw uniqueViolation();
-        commands.push(args);
-        return args.create;
-      },
-    ),
-    createMany: jest.fn(
-      async (args: {
-        data: Array<CommandUpsertArgs['create']>;
-        skipDuplicates?: boolean;
-      }): Promise<{ count: number }> => {
-        await otherTurn();
-        let count = 0;
-        for (const row of args.data) {
-          if (taken(keyOf(row))) {
-            if (!args.skipDuplicates) throw uniqueViolation();
-            continue;
-          }
-          commands.push({ create: row, skipDuplicates: args.skipDuplicates });
-          count += 1;
-        }
-        return { count };
-      },
-    ),
-  };
 }
 
 interface DisputeUpdateArgs {
@@ -373,156 +304,6 @@ const LINK: TestChannelLink = {
   connection: { authorityPolicies: [SOR_POLICY] },
 };
 
-/** Uma comanda do pedido, como `channelDispatchReady` a conta. */
-interface DispatchTicketRow {
-  status: KitchenTicketStatus;
-  /**
-   * A praca da comanda, como o 409 do aviso de pronto a nomeia
-   * (`liveStationNames`). Default: "Cozinha".
-   */
-  stationName?: string;
-}
-
-/** Uma linha do diario como o aviso de pronto a le (`loadReadySignalFacts`). */
-interface ReadySignalJournalRow {
-  id: string;
-  type: ProviderCommandType;
-  status: ProviderCommandStatus;
-  createdAt: Date;
-  lastError: string | null;
-  abandonReason: string | null;
-}
-
-/** Um item do pedido, com o que `channelDispatchReady` filtra. */
-interface DispatchItemRow {
-  status: OrderItemStatus;
-  kitchenStationId: string | null;
-  productType: ProductType;
-}
-
-/** O escopo que toda contagem do despacho tem de levar: USER e 'order-1'. */
-const DISPATCH_SCOPE: Record<string, string> = {
-  tenantId: 'tenant-1',
-  branchId: 'branch-1',
-  orderId: 'order-1',
-};
-
-/** Igualdade, `in`, `notIn` e `not` — o que as contagens do despacho usam. */
-function matchesField(filter: unknown, value: string | null): boolean {
-  if (filter === null || typeof filter === 'string') return filter === value;
-  if (typeof filter !== 'object') {
-    throw new Error(`dublê nao sabe ler o filtro ${JSON.stringify(filter)}`);
-  }
-  const ops = filter as Record<string, unknown>;
-  for (const [op, operand] of Object.entries(ops)) {
-    if (op === 'in' && Array.isArray(operand)) {
-      if (!operand.includes(value)) return false;
-    } else if (op === 'notIn' && Array.isArray(operand)) {
-      if (operand.includes(value)) return false;
-    } else if (op === 'not') {
-      if (operand === value) return false;
-    } else {
-      throw new Error(`dublê nao sabe ler o operador ${op}`);
-    }
-  }
-  return true;
-}
-
-/**
- * O `where` de uma contagem do despacho, lido sobre as linhas do duble como o
- * Postgres o leria. Exige o escopo do pedido (tenant, filial e pedido) e
- * RECUSA a chave que nao conhece: o duble que devolvia um numero fixo,
- * ignorando o `where`, deixava tirar o `orderId` da consulta sem nenhum teste
- * notar.
- */
-function assertDispatchScope(model: string, where: Record<string, unknown>) {
-  for (const [key, value] of Object.entries(DISPATCH_SCOPE)) {
-    if (where[key] !== value) {
-      throw new Error(
-        `${model}.count do despacho sem o ${key} do pedido: ${JSON.stringify(where)}`,
-      );
-    }
-  }
-}
-
-function filterDispatchTickets(
-  rows: DispatchTicketRow[],
-  where: Record<string, unknown>,
-) {
-  assertDispatchScope('kitchenTicket', where);
-  for (const key of Object.keys(where)) {
-    if (!(key in DISPATCH_SCOPE) && key !== 'status') {
-      throw new Error(`dublê nao sabe ler kitchenTicket.${key}`);
-    }
-  }
-  return rows.filter(
-    (row) =>
-      where.status === undefined || matchesField(where.status, row.status),
-  );
-}
-
-function countDispatchTickets(
-  rows: DispatchTicketRow[],
-  where: Record<string, unknown>,
-) {
-  return filterDispatchTickets(rows, where).length;
-}
-
-function dispatchItemMatches(
-  row: DispatchItemRow,
-  where: Record<string, unknown>,
-): boolean {
-  for (const [key, filter] of Object.entries(where)) {
-    if (key in DISPATCH_SCOPE) continue;
-    if (key === 'status') {
-      if (!matchesField(filter, row.status)) return false;
-    } else if (key === 'kitchenStationId') {
-      if (!matchesField(filter, row.kitchenStationId)) return false;
-    } else if (key === 'product') {
-      const product = filter as Record<string, unknown>;
-      for (const productKey of Object.keys(product)) {
-        if (productKey !== 'type') {
-          throw new Error(`dublê nao sabe ler orderItem.product.${productKey}`);
-        }
-      }
-      if (!matchesField(product.type, row.productType)) return false;
-    } else if (key === 'OR' && Array.isArray(filter)) {
-      const branches = filter as Array<Record<string, unknown>>;
-      if (!branches.some((branch) => dispatchItemMatches(row, branch))) {
-        return false;
-      }
-    } else {
-      throw new Error(`dublê nao sabe ler orderItem.${key}`);
-    }
-  }
-  return true;
-}
-
-function countDispatchItems(
-  rows: DispatchItemRow[],
-  where: Record<string, unknown>,
-) {
-  assertDispatchScope('orderItem', where);
-  return rows.filter((row) => dispatchItemMatches(row, where)).length;
-}
-
-/** A linha ORDER da matriz, so para a conexao do pedido e no tenant dele. */
-function policyOfOrderConnection(
-  where: Record<string, unknown> | undefined,
-  policy: TestPolicy | null,
-) {
-  const expected = {
-    connectionId_entityType: { connectionId: 'conn-1', entityType: 'ORDER' },
-    tenantId: 'tenant-1',
-  };
-  if (JSON.stringify(where) !== JSON.stringify(expected)) {
-    throw new Error(
-      `matriz lida fora da conexao do pedido: ${JSON.stringify(where)}`,
-    );
-  }
-  return policy;
-}
-
 function buildHarness(
   order: TestOrder | null,
   options: {
@@ -564,40 +345,8 @@ function buildHarness(
      * Default: filial sem ponto marcado (o caso que continua SKIP).
      */
     branchCoordinates?: { latitude: number; longitude: number } | null;
-    /**
-     * O que `channelDispatchReady` le para o pedido que ainda nao esta PRONTO
-     * (15/11/2026): as comandas e os itens do pedido, como LINHAS que os
-     * `count` do duble filtram pelo `where` (`countDispatchTickets`,
-     * `countDispatchItems`), e a linha ORDER da matriz. Default: o pedido TEM
-     * comanda em preparo — o caso do 6124.
-     */
-    dispatchFacts?: {
-      /** Comandas do pedido. */
-      tickets: DispatchTicketRow[];
-      /** Itens do pedido. */
-      items: DispatchItemRow[];
-      /** Linha ORDER da matriz da conexao do pedido. */
-      policy: TestPolicy | null;
-    };
-    /**
-     * O diario do vinculo que o aviso de pronto le NA transacao
-     * (`loadReadySignalFacts`, 15/11/2026): readyToPickup anteriores, o
-     * aceite e os cancelamentos. A mais nova primeiro, como o `orderBy`.
-     */
-    readySignalJournal?: ReadySignalJournalRow[];
   } = {},
 ) {
-  const dispatchFacts = options.dispatchFacts ?? {
-    tickets: [{ status: KitchenTicketStatus.IN_PREPARATION }],
-    items: [
-      {
-        status: OrderItemStatus.IN_PREPARATION,
-        kitchenStationId: 'station-kitchen',
-        productType: ProductType.SIMPLE,
-      },
-    ],
-    policy: null,
-  };
   const kitchenTickets: KitchenTicketRow[] = [];
   const journalUpdates: JournalUpdateManyArgs[] = [];
   const itemUpdates: ItemUpdateManyArgs[] = [];
@@ -628,21 +377,6 @@ function buildHarness(
 
   const tx = {
     order: {
-      // O aviso de pronto le o pedido, o vinculo e a matriz NA transacao
-      // (`loadReadySignalFacts`), sempre na conta e filial de USER.
-      findFirst: jest.fn((args: { where: Record<string, unknown> }) => {
-        if (
-          args.where.tenantId !== 'tenant-1' ||
-          args.where.branchId !== 'branch-1'
-        ) {
-          throw new Error(
-            `aviso de pronto leu o pedido fora do escopo: ${JSON.stringify(args.where)}`,
-          );
-        }
-        return Promise.resolve(
-          order ? { ...order, status: currentStatus } : null,
-        );
-      }),
       updateMany: jest.fn(({ where, data }: OrderUpdateManyArgs) => {
         if (!statusMatches(where.status)) {
           return Promise.resolve({ count: 0 });
@@ -751,7 +485,12 @@ function buildHarness(
       }),
     },
     providerCommandJournal: {
-      ...journalWithUniqueKey(commands),
+      upsert: jest.fn(
+        (args: CommandUpsertArgs): Promise<Record<string, unknown>> => {
+          commands.push(args);
+          return Promise.resolve(args.create);
+        },
+      ),
       // Quantos REQUEST_CANCELLATION ja existem para o alvo: decide o
       // `attemptEpoch` do proximo (pedido reaberto e cancelado de novo).
       count: jest.fn(() =>
@@ -762,34 +501,6 @@ function buildHarness(
         journalUpdates.push(args);
         return Promise.resolve({ count: 1 });
       }),
-      // O diario do vinculo para o aviso de pronto: so as linhas dos tipos
-      // pedidos (`type.in`), e so com a conta, a filial e o alvo do vinculo.
-      findMany: jest.fn(
-        (args: {
-          where: Record<string, unknown> & {
-            type?: { in?: ProviderCommandType[] };
-          };
-        }) => {
-          for (const [key, value] of Object.entries({
-            tenantId: 'tenant-1',
-            branchId: 'branch-1',
-            connectionId: 'conn-1',
-            externalId: 'ext-1',
-          })) {
-            if (args.where[key] !== value) {
-              throw new Error(
-                `diario lido fora do vinculo (${key}): ${JSON.stringify(args.where)}`,
-              );
-            }
-          }
-          const types = args.where.type?.in ?? [];
-          return Promise.resolve(
-            (options.readySignalJournal ?? []).filter((row) =>
-              types.includes(row.type),
-            ),
-          );
-        },
-      ),
     },
     orderItem: {
       updateMany: jest.fn((args: ItemUpdateManyArgs) => {
@@ -852,29 +563,6 @@ function buildHarness(
     integrationExternalRecord: {
       findFirst: jest.fn<Promise<MirrorRecord | null>, []>(() =>
         Promise.resolve(null),
-      ),
-    },
-    // O que `channelDispatchReady` le FORA da transacao para o pedido que
-    // ainda nao esta PRONTO (15/11/2026): comandas e itens do pedido,
-    // filtrados pelo `where` como o banco faria. A `logistics` tambem le,
-    // porque devolve `dispatchReady`.
-    kitchenTicket: {
-      count: jest.fn(({ where }: { where: Record<string, unknown> }) =>
-        Promise.resolve(countDispatchTickets(dispatchFacts.tickets, where)),
-      ),
-      // As pracas que faltam, para o 409 do aviso de pronto (S7): as MESMAS
-      // linhas, pelo mesmo filtro.
-      findMany: jest.fn(({ where }: { where: Record<string, unknown> }) =>
-        Promise.resolve(
-          filterDispatchTickets(dispatchFacts.tickets, where).map((row) => ({
-            kitchenStation: { name: row.stationName ?? 'Cozinha' },
-          })),
-        ),
-      ),
-    },
-    orderItem: {
-      count: jest.fn(({ where }: { where: Record<string, unknown> }) =>
-        Promise.resolve(countDispatchItems(dispatchFacts.items, where)),
       ),
     },
     /*
@@ -968,25 +656,20 @@ function buildHarness(
     },
     // Linha ORDER da matriz para o kill switch. Default: ASSISTED_WRITE, que
     // concede COMMAND_PROVIDER — os testes de disputa existentes seguem
-    // valendo; os de bloqueio sobrescrevem por opcao. Com `dispatchFacts`, a
-    // linha e a que o teste do "Saiu para entrega" declarou: `channelDispatchReady`
-    // le a MESMA linha (conexao + ORDER) para saber se a cozinha abre comanda,
-    // e o duble confere que a leitura e da conexao do pedido, no tenant.
+    // valendo; os de bloqueio sobrescrevem por opcao.
     integrationAuthorityPolicy: {
-      findUnique: jest.fn((args?: { where?: Record<string, unknown> }) =>
+      findUnique: jest.fn(() =>
         Promise.resolve(
-          options.dispatchFacts
-            ? policyOfOrderConnection(args?.where, options.dispatchFacts.policy)
-            : options.killSwitchPolicy === undefined
-              ? {
-                  authorityMode: 'ASSISTED_WRITE',
-                  ownsOrderLifecycle: false,
-                  ownsStockEffects: false,
-                  ownsKitchenTickets: false,
-                  ownsBilling: false,
-                  ownsFiscal: false,
-                }
-              : options.killSwitchPolicy,
+          options.killSwitchPolicy === undefined
+            ? {
+                authorityMode: 'ASSISTED_WRITE',
+                ownsOrderLifecycle: false,
+                ownsStockEffects: false,
+                ownsKitchenTickets: false,
+                ownsBilling: false,
+                ownsFiscal: false,
+              }
+            : options.killSwitchPolicy,
         ),
       ),
     },
@@ -1255,9 +938,9 @@ describe('ChannelOrderReviewService', () => {
         sequence.push('grava');
         return Promise.resolve({ count: 1 });
       });
-      h.tx.providerCommandJournal.createMany.mockImplementation(() => {
+      h.tx.providerCommandJournal.upsert.mockImplementation(() => {
         sequence.push('confirma-no-parceiro');
-        return Promise.resolve({ count: 1 });
+        return Promise.resolve({});
       });
 
       await h.service.accept(USER, 'order-1');
@@ -1460,9 +1143,8 @@ describe('ChannelOrderReviewService', () => {
       expect(first.commands[0].create.idempotencyKey).toBe(
         second.commands[0].create.idempotencyKey,
       );
-      // `ON CONFLICT DO NOTHING` — reenfileirar confirmaria de novo um pedido
-      // ja aceito.
-      expect(first.commands[0].skipDuplicates).toBe(true);
+      // `update: {}` — reenfileirar confirmaria de novo um pedido ja aceito.
+      expect(first.commands[0].update).toEqual({});
     });
   });
 
@@ -3592,480 +3274,17 @@ describe('disputas (Plataforma de Negociacao)', () => {
 });
 
 describe('readyToPickup (avisar que esta pronto)', () => {
-  /** Uma linha do diario do vinculo, para o aviso de pronto ler. */
-  const journalRow = (
-    status: ProviderCommandStatus,
-    minute: number,
-    type: ProviderCommandType = ProviderCommandType.READY_TO_PICKUP,
-  ): ReadySignalJournalRow => ({
-    id: `cmd-${type}-${minute}`,
-    type,
-    status,
-    createdAt: new Date(Date.UTC(2026, 10, 15, 14, minute)),
-    lastError: null,
-    abandonReason: null,
-  });
-  /** Entrega com entregador do iFood: o aviso de coleta que o botao manda. */
-  const courierLink: TestChannelLink = { ...LINK, deliveredBy: 'IFOOD' };
-  const readyKey = (attemptEpoch?: number) =>
-    deriveCommandIdempotencyKey({
-      connectionId: 'conn-1',
-      merchantRef: 'merchant-1',
-      externalId: 'ext-1',
-      type: ProviderCommandType.READY_TO_PICKUP,
-      ...(attemptEpoch ? { attemptEpoch } : {}),
-    });
-
-  it('entrega PRONTA com entregador do iFood enfileira READY_TO_PICKUP no diario', async () => {
+  it('pedido aceito enfileira READY_TO_PICKUP no diario', async () => {
     const h = buildHarness(
-      channelOrder({
-        status: OrderStatus.READY,
-        channel: 'DELIVERY',
-        channelLink: courierLink,
-      }),
+      channelOrder({ status: OrderStatus.SENT, channel: 'DELIVERY' }),
     );
 
     await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
       enqueued: true,
-      resent: false,
     });
     expect(h.commands).toHaveLength(1);
     expect(h.commands[0].create.type).toBe(ProviderCommandType.READY_TO_PICKUP);
-    // A chave de sempre: a varredura e o confirmar do pronto calculam a
-    // mesma, e os tres nunca mandam dois.
-    expect(h.commands[0].create.idempotencyKey).toBe(readyKey());
-    expect(h.commands[0].create.requestedBy).toBe('revisao-de-canal');
     expect(h.audits[0].action).toBe('channel_order.ready_to_pickup');
-    expect(h.audits[0]).not.toHaveProperty('metadata');
-  });
-
-  it('retirada PRONTA enfileira', async () => {
-    const h = buildHarness(
-      channelOrder({ status: OrderStatus.READY, channel: 'TAKEAWAY' }),
-    );
-    await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
-      enqueued: true,
-      resent: false,
-    });
-    expect(h.commands).toHaveLength(1);
-  });
-
-  it('PDV externo sem comanda aqui: a cozinha nao passa por este sistema, e o aviso sai', async () => {
-    const h = buildHarness(
-      channelOrder({ status: OrderStatus.SENT, channel: 'TAKEAWAY' }),
-      {
-        dispatchFacts: {
-          tickets: [],
-          items: [
-            {
-              status: OrderItemStatus.SENT,
-              kitchenStationId: 'station-kitchen',
-              productType: ProductType.SIMPLE,
-            },
-          ],
-          policy: { ...SOR_POLICY, ownsKitchenTickets: false },
-        },
-      },
-    );
-    await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
-      enqueued: true,
-      resent: false,
-    });
-    expect(h.commands).toHaveLength(1);
-  });
-
-  /**
-   * O BURACO DO AVISO MANUAL (S7): ate 15/11/2026 o botao aceitava pedido em
-   * preparo, e o parceiro chamava o cliente para uma comida que a cozinha nao
-   * tinha terminado. Em todo status de cozinha antes de PRONTO, nada sai, e a
-   * frase diz quais pracas faltam (so as que ainda tem comanda viva).
-   */
-  it.each([
-    OrderStatus.SENT,
-    OrderStatus.IN_PREPARATION,
-    OrderStatus.PARTIALLY_READY,
-  ])(
-    'pedido %s com comanda viva: 409 CHANNEL_READY_NOT_READY com as pracas, nada enfileirado',
-    async (status) => {
-      const h = buildHarness(channelOrder({ status, channel: 'TAKEAWAY' }), {
-        dispatchFacts: {
-          tickets: [
-            {
-              status: KitchenTicketStatus.IN_PREPARATION,
-              stationName: 'Cozinha',
-            },
-            { status: KitchenTicketStatus.OPEN, stationName: 'Bar' },
-            {
-              status: KitchenTicketStatus.IN_PREPARATION,
-              stationName: 'Cozinha',
-            },
-            { status: KitchenTicketStatus.READY, stationName: 'Sobremesa' },
-          ],
-          items: [
-            {
-              status: OrderItemStatus.IN_PREPARATION,
-              kitchenStationId: 'station-kitchen',
-              productType: ProductType.SIMPLE,
-            },
-          ],
-          policy: SOR_POLICY,
-        },
-      });
-      await expect(
-        h.service.notifyReady(USER, 'order-1'),
-      ).rejects.toMatchObject({
-        response: {
-          code: 'CHANNEL_READY_NOT_READY',
-          message: 'Falta Cozinha e Bar marcar pronto antes de avisar o iFood.',
-          details: { stations: ['Cozinha', 'Bar'] },
-        },
-      });
-      expect(h.commands).toHaveLength(0);
-      expect(h.audits).toHaveLength(0);
-    },
-  );
-
-  it('99Food em preparo: a frase diz "a 99Food"', async () => {
-    const h = buildHarness(
-      channelOrder({
-        status: OrderStatus.IN_PREPARATION,
-        channel: 'TAKEAWAY',
-        origin: OrderOrigin.NINETYNINE_FOOD,
-      }),
-      {
-        dispatchFacts: {
-          tickets: [
-            { status: KitchenTicketStatus.IN_PREPARATION, stationName: 'Bar' },
-          ],
-          items: [],
-          policy: SOR_POLICY,
-        },
-      },
-    );
-    await expect(h.service.notifyReady(USER, 'order-1')).rejects.toMatchObject({
-      response: {
-        code: 'CHANNEL_READY_NOT_READY',
-        message: 'Falta Bar marcar pronto antes de avisar a 99Food.',
-        details: { stations: ['Bar'] },
-      },
-    });
-    expect(h.commands).toHaveLength(0);
-  });
-
-  it('em preparo sem comanda viva (a comanda ainda nao nasceu): a frase generica', async () => {
-    const h = buildHarness(
-      channelOrder({ status: OrderStatus.SENT, channel: 'TAKEAWAY' }),
-      {
-        dispatchFacts: {
-          tickets: [],
-          items: [
-            {
-              status: OrderItemStatus.SENT,
-              kitchenStationId: 'station-kitchen',
-              productType: ProductType.SIMPLE,
-            },
-          ],
-          policy: SOR_POLICY,
-        },
-      },
-    );
-    await expect(h.service.notifyReady(USER, 'order-1')).rejects.toMatchObject({
-      response: {
-        code: 'CHANNEL_READY_NOT_READY',
-        message: 'Falta uma praça marcar pronto antes de avisar o iFood.',
-        details: { stations: [] },
-      },
-    });
-    expect(h.commands).toHaveLength(0);
-  });
-
-  it.each(['MERCHANT', null])(
-    'entrega com motoboy da loja (deliveredBy %s): 409 CHANNEL_READY_OWN_FLEET, nada enfileirado',
-    async (deliveredBy) => {
-      const h = buildHarness(
-        channelOrder({
-          status: OrderStatus.READY,
-          channel: 'DELIVERY',
-          channelLink: { ...LINK, deliveredBy },
-        }),
-      );
-      await expect(
-        h.service.notifyReady(USER, 'order-1'),
-      ).rejects.toMatchObject({
-        response: {
-          code: 'CHANNEL_READY_OWN_FLEET',
-          message: 'Entrega própria: o aviso sai quando a corrida sai.',
-        },
-      });
-      expect(h.commands).toHaveLength(0);
-      expect(h.audits).toHaveLength(0);
-    },
-  );
-
-  it('99Food com entregador dela: o botao avisa (o confirmar nunca avisa sozinho)', async () => {
-    const h = buildHarness(
-      channelOrder({
-        status: OrderStatus.READY,
-        channel: 'DELIVERY',
-        origin: OrderOrigin.NINETYNINE_FOOD,
-        channelLink: { ...LINK, deliveredBy: '99FOOD' },
-      }),
-    );
-    await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
-      enqueued: true,
-      resent: false,
-    });
-    expect(h.commands).toHaveLength(1);
-  });
-
-  const consumerRequested = {
-    fullCode: 'CONSUMER_CANCELLATION_REQUESTED',
-    at: '2026-11-15T14:00:00.000Z',
-  };
-
-  it('o cliente pediu cancelamento: 409 CHANNEL_READY_CANCEL_PENDING, nada enfileirado', async () => {
-    const h = buildHarness(
-      channelOrder({
-        status: OrderStatus.READY,
-        channel: 'TAKEAWAY',
-        channelLink: {
-          ...LINK,
-          externalStatus: 'CONFIRMED',
-          logisticsEvents: [consumerRequested],
-        },
-      }),
-    );
-    await expect(h.service.notifyReady(USER, 'order-1')).rejects.toMatchObject({
-      response: {
-        code: 'CHANNEL_READY_CANCEL_PENDING',
-        message: 'Há pedido de cancelamento: responda antes de avisar.',
-      },
-    });
-    expect(h.commands).toHaveLength(0);
-    expect(h.audits).toHaveLength(0);
-  });
-
-  it.each([ProviderCommandStatus.PENDING, ProviderCommandStatus.IN_FLIGHT])(
-    'nosso REQUEST_CANCELLATION %s: 409 CHANNEL_READY_CANCEL_PENDING',
-    async (status) => {
-      const h = buildHarness(
-        channelOrder({ status: OrderStatus.READY, channel: 'TAKEAWAY' }),
-        {
-          readySignalJournal: [
-            journalRow(status, 10, ProviderCommandType.REQUEST_CANCELLATION),
-          ],
-        },
-      );
-      await expect(
-        h.service.notifyReady(USER, 'order-1'),
-      ).rejects.toMatchObject({
-        response: { code: 'CHANNEL_READY_CANCEL_PENDING' },
-      });
-      expect(h.commands).toHaveLength(0);
-    },
-  );
-
-  it('o pedido do cliente NEGADO pelo parceiro solta o aviso', async () => {
-    const h = buildHarness(
-      channelOrder({
-        status: OrderStatus.READY,
-        channel: 'TAKEAWAY',
-        channelLink: {
-          ...LINK,
-          externalStatus: 'CONFIRMED',
-          logisticsEvents: [
-            consumerRequested,
-            {
-              fullCode: 'CONSUMER_CANCELLATION_DENIED',
-              at: '2026-11-15T14:05:00.000Z',
-            },
-          ],
-        },
-      }),
-    );
-    await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
-      enqueued: true,
-      resent: false,
-    });
-    expect(h.commands).toHaveLength(1);
-  });
-
-  /**
-   * O FALSO SUCESSO DO REENVIO: com a linha recusada no diario, o upsert de
-   * `update: {}` achava a linha velha e nao escrevia nada, e o botao dizia
-   * "avisado". Agora a recusa definitiva ganha uma linha NOVA, com o epoch da
-   * contagem, e a auditoria diz que foi reenvio.
-   */
-  it.each([
-    ProviderCommandStatus.REJECTED,
-    ProviderCommandStatus.FAILED,
-    ProviderCommandStatus.ABANDONED,
-  ])(
-    'a ultima linha %s: linha NOVA com epoch e auditoria do reenvio',
-    async (status) => {
-      const h = buildHarness(
-        channelOrder({
-          status: OrderStatus.READY,
-          channel: 'DELIVERY',
-          channelLink: courierLink,
-        }),
-        {
-          readySignalJournal: [
-            journalRow(status, 30),
-            journalRow(ProviderCommandStatus.REJECTED, 10),
-          ],
-        },
-      );
-      await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
-        enqueued: true,
-        resent: true,
-      });
-      expect(h.commands).toHaveLength(1);
-      expect(h.commands[0].create.idempotencyKey).toBe(readyKey(2));
-      expect(h.commands[0].create.idempotencyKey).not.toBe(readyKey());
-      expect(h.audits[0].metadata).toEqual({ resent: true });
-    },
-  );
-
-  // H4a-4 (16/11/2026): "enfileirado" so com aviso na fila. Ja valeu: o 202
-  // diz `enqueued: false`, e a trilha nao ganha linha em nome de quem tocou.
-  it.each([
-    [ProviderCommandStatus.PENDING, true],
-    [ProviderCommandStatus.IN_FLIGHT, true],
-    [ProviderCommandStatus.SUCCEEDED, false],
-  ])(
-    'a ultima linha %s: nenhuma linha nova (ja na fila ou ja valeu), enqueued %s',
-    async (status, enqueued) => {
-      const h = buildHarness(
-        channelOrder({
-          status: OrderStatus.READY,
-          channel: 'DELIVERY',
-          channelLink: courierLink,
-        }),
-        { readySignalJournal: [journalRow(status, 30)] },
-      );
-      await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
-        enqueued,
-        resent: false,
-      });
-      expect(h.commands).toHaveLength(0);
-      expect(h.audits).toHaveLength(0);
-    },
-  );
-
-  /**
-   * DOIS APARELHOS NO "AVISAR O iFOOD" AO MESMO TEMPO (H1-2 e H1-3,
-   * 16/11/2026). Medido na conta de teste: [202 resent=true, 500] no reenvio
-   * depois da recusa e [202, 500] no primeiro aviso, com P2002 na chave do
-   * diario; com quatro toques, duas respostas diziam `resent: true` para UMA
-   * linha nova, e a trilha tinha uma linha por toque. Agora todos respondem
-   * 202, o diario guarda uma linha, so quem a gravou diz reenvio e a trilha
-   * tem uma linha por aviso que de fato entrou no diario.
-   */
-  const readyTrail = (h: ReturnType<typeof buildHarness>) =>
-    h.audits.filter(
-      (entry) => entry.action === 'channel_order.ready_to_pickup',
-    );
-
-  it.each([2, 4])(
-    'reenvio depois da recusa com %i toques ao mesmo tempo: todos 202, UMA linha nova e um so diz reenvio',
-    async (taps) => {
-      const h = buildHarness(
-        channelOrder({
-          status: OrderStatus.READY,
-          channel: 'DELIVERY',
-          channelLink: courierLink,
-        }),
-        {
-          readySignalJournal: [journalRow(ProviderCommandStatus.REJECTED, 30)],
-        },
-      );
-      const results = await Promise.all(
-        Array.from({ length: taps }, () =>
-          h.service.notifyReady(USER, 'order-1'),
-        ),
-      );
-      expect(results.every((result) => result.enqueued === true)).toBe(true);
-      expect(results.filter((result) => result.resent === true)).toHaveLength(
-        1,
-      );
-      expect(h.commands).toHaveLength(1);
-      expect(h.commands[0].create.idempotencyKey).toBe(readyKey(1));
-      expect(readyTrail(h)).toHaveLength(1);
-      expect(readyTrail(h)[0].metadata).toEqual({ resent: true });
-    },
-  );
-
-  it('primeiro aviso em dois aparelhos ao mesmo tempo (sem linha ainda): os dois 202 e UMA linha', async () => {
-    const h = buildHarness(
-      channelOrder({ status: OrderStatus.READY, channel: 'TAKEAWAY' }),
-    );
-    const results = await Promise.all([
-      h.service.notifyReady(USER, 'order-1'),
-      h.service.notifyReady(USER, 'order-1'),
-    ]);
-    expect(results).toEqual([
-      { enqueued: true, resent: false },
-      { enqueued: true, resent: false },
-    ]);
-    expect(h.commands).toHaveLength(1);
-    expect(h.commands[0].create.idempotencyKey).toBe(readyKey());
-    expect(readyTrail(h)).toHaveLength(1);
-    expect(readyTrail(h)[0]).not.toHaveProperty('metadata');
-  });
-
-  it.each(['RTP', 'READY_TO_PICKUP', 'READY'])(
-    'o parceiro ja publicou %s: nada (sem linha e sem reenvio)',
-    async (externalStatus) => {
-      const h = buildHarness(
-        channelOrder({
-          status: OrderStatus.READY,
-          channel: 'TAKEAWAY',
-          channelLink: { ...LINK, externalStatus },
-        }),
-        {
-          readySignalJournal: [journalRow(ProviderCommandStatus.REJECTED, 30)],
-        },
-      );
-      await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
-        enqueued: false,
-        resent: false,
-      });
-      expect(h.commands).toHaveLength(0);
-      expect(h.audits).toHaveLength(0);
-    },
-  );
-
-  /**
-   * H4a-4 (16/11/2026, medido na conta de teste): a varredura ja tinha
-   * mandado o readyToPickup (SUCCEEDED, vinculo READY) e garcom, bar e
-   * gerente tocaram "Avisar o iFood": 3 respostas `{ enqueued: true }` e 3
-   * linhas `channel_order.ready_to_pickup` na trilha, em nome de quem tocou,
-   * com 1 readyToPickup so no falso. Nenhum toque enfileira, nenhum diz que
-   * enfileirou, e a trilha fica vazia.
-   */
-  it('parceiro ja avisado pela varredura: tres papeis tocam Avisar, nenhum 202 diz enfileirado e a trilha fica vazia', async () => {
-    const h = buildHarness(
-      channelOrder({
-        status: OrderStatus.READY,
-        channel: 'TAKEAWAY',
-        channelLink: { ...LINK, externalStatus: 'READY' },
-      }),
-      {
-        readySignalJournal: [journalRow(ProviderCommandStatus.SUCCEEDED, 30)],
-      },
-    );
-    const results = [];
-    for (const sub of ['garcom-1', 'bar-1', 'gerente-1']) {
-      results.push(await h.service.notifyReady({ ...USER, sub }, 'order-1'));
-    }
-    expect(results).toEqual([
-      { enqueued: false, resent: false },
-      { enqueued: false, resent: false },
-      { enqueued: false, resent: false },
-    ]);
-    expect(h.commands).toHaveLength(0);
-    expect(h.audits).toHaveLength(0);
   });
 
   it('canal sem readyToPickup no parceiro (ex.: COUNTER): 409, nada enfileirado', async () => {
@@ -4109,16 +3328,16 @@ describe('readyToPickup (avisar que esta pronto)', () => {
         },
       }),
     );
-    await expect(h.service.notifyReady(USER, 'order-1')).rejects.toMatchObject({
-      response: { code: 'CHANNEL_READY_BEFORE_PREPARATION' },
-    });
+    await expect(h.service.notifyReady(USER, 'order-1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
     expect(h.commands).toHaveLength(0);
   });
 
-  it('agendado cuja hora JA chegou, com a cozinha pronta, avisa normalmente', async () => {
+  it('agendado cuja hora JA chegou avisa normalmente', async () => {
     const h = buildHarness(
       channelOrder({
-        status: OrderStatus.READY,
+        status: OrderStatus.SENT,
         channel: 'TAKEAWAY',
         channelLink: {
           ...LINK,
@@ -4128,61 +3347,7 @@ describe('readyToPickup (avisar que esta pronto)', () => {
     );
     await expect(h.service.notifyReady(USER, 'order-1')).resolves.toEqual({
       enqueued: true,
-      resent: false,
     });
-  });
-});
-
-describe('readyNotReadyMessage (a frase do 409 do aviso de pronto)', () => {
-  it('uma praca, duas pracas e o artigo do parceiro', () => {
-    expect(readyNotReadyMessage(['Cozinha'], 'o iFood')).toBe(
-      'Falta Cozinha marcar pronto antes de avisar o iFood.',
-    );
-    expect(readyNotReadyMessage(['Cozinha', 'Bar'], 'a 99Food')).toBe(
-      'Falta Cozinha e Bar marcar pronto antes de avisar a 99Food.',
-    );
-  });
-
-  it('sem praca conhecida, a frase generica', () => {
-    expect(readyNotReadyMessage([], 'o iFood')).toBe(
-      'Falta uma praça marcar pronto antes de avisar o iFood.',
-    );
-  });
-
-  it('acima do teto de 80 caracteres, a frase generica (cabe sempre)', () => {
-    const long = readyNotReadyMessage(
-      ['Cozinha quente', 'Bar de drinques', 'Confeitaria'],
-      'a 99Food',
-    );
-    expect(long).toBe(
-      'Falta uma praça marcar pronto antes de avisar a 99Food.',
-    );
-    expect(long.length).toBeLessThanOrEqual(READY_NOT_READY_MESSAGE_MAX);
-  });
-});
-
-/**
- * `readySignalReady` (S7): a regra (a) do aviso de pronto, entregue a tela
- * pela logistica, para o "Avisar" nunca aparecer onde o servidor recusaria.
- */
-describe('logistica: readySignalReady', () => {
-  it.each<[string, OrderStatus, boolean]>([
-    ['TAKEAWAY', OrderStatus.IN_PREPARATION, false],
-    ['TAKEAWAY', OrderStatus.READY, true],
-    ['DINE_IN', OrderStatus.READY, true],
-    ['DELIVERY', OrderStatus.IN_PREPARATION, false],
-    ['DELIVERY', OrderStatus.READY, true],
-    ['COUNTER', OrderStatus.READY, false],
-  ])('%s %s: %s', async (channel, status, ready) => {
-    const h = buildHarness(channelOrder({ status, channel }));
-    const logistics = await h.service.logistics(USER, 'order-1');
-    expect(logistics.readySignalReady).toBe(ready);
-    // Na entrega e a mesma resposta do "Saiu para entrega".
-    if (channel === 'DELIVERY') {
-      expect(logistics.dispatchReady).toBe(ready);
-    } else {
-      expect(logistics.dispatchReady).toBe(false);
-    }
   });
 });
 
@@ -4327,140 +3492,6 @@ describe('cancelamento pedido pelo CLIENTE (decideConsumerCancellation)', () => 
     });
   });
 
-  /**
-   * H2-1 (16/11/2026): a 99Food reenvia o orderCancelApply com o MESMO
-   * apply_id a cada 2 minutos. O lembrete de um pedido ja negado nao reabre
-   * o card, e um pedido NOVO do cliente (apply_id novo) ganha uma resposta
-   * de verdade: a chave do diario e por tipo e pedido, e sem o epoch a
-   * segunda negativa respondia 202 sem gravar linha nem chamar a 99Food.
-   */
-  const APPLY = {
-    fullCode: 'CONSUMER_CANCELLATION_REQUESTED',
-    at: '2026-11-16T15:38:08.000Z',
-    metadata: { CANCEL_REASON: 'Cliente desistiu', CANCEL_CODE: '711195' },
-  };
-  const denySent = {
-    id: 'cmd-deny-1',
-    type: 'DENY_CONSUMER_CANCELLATION',
-    status: 'SUCCEEDED',
-    createdAt: new Date('2026-11-16T15:38:09.591Z'),
-    lastError: null,
-    abandonReason: null,
-  };
-  const consumerDenyKey = (attemptEpoch?: number) =>
-    deriveCommandIdempotencyKey({
-      connectionId: 'conn-1',
-      merchantRef: 'merchant-1',
-      externalId: 'ext-1',
-      type: DENY_CONSUMER_CANCELLATION_COMMAND,
-      ...(attemptEpoch ? { attemptEpoch } : {}),
-    });
-
-  it('H2-1: o lembrete (mesmo apply_id) depois da negativa nao reabre: 409 e nada enfileirado', async () => {
-    const h = buildHarness(
-      requestedOrder([APPLY, { ...APPLY, at: '2026-11-16T15:38:14.000Z' }]),
-      { consumerDecisions: [denySent] },
-    );
-    const logistics = await h.service.logistics(USER, 'order-1');
-    expect(logistics.consumerCancellation).toMatchObject({
-      state: 'DECISION_SENT',
-      decision: 'DENY',
-      requestedAt: APPLY.at,
-      canDecide: false,
-    });
-    await expect(
-      h.service.decideConsumerCancellation(USER, 'order-1', 'DENY'),
-    ).rejects.toMatchObject({
-      response: {
-        code: 'CHANNEL_CONSUMER_CANCELLATION_ALREADY_DECIDED',
-        state: 'DECISION_SENT',
-      },
-    });
-    expect(h.commands).toHaveLength(0);
-  });
-
-  it('H2-1: pedido NOVO (apply_id novo) depois da negativa: a nova negativa ganha chave nova no diario', async () => {
-    const h = buildHarness(
-      requestedOrder([
-        APPLY,
-        {
-          ...APPLY,
-          at: '2026-11-16T15:38:14.000Z',
-          metadata: { ...APPLY.metadata, CANCEL_CODE: '711196' },
-        },
-      ]),
-      { consumerDecisions: [denySent] },
-    );
-    await expect(
-      h.service.decideConsumerCancellation(USER, 'order-1', 'DENY'),
-    ).resolves.toEqual({ enqueued: true, decision: 'DENY' });
-    expect(h.commands).toHaveLength(1);
-    expect(h.commands[0].create.type).toBe('DENY_CONSUMER_CANCELLATION');
-    expect(h.commands[0].create.payload).toMatchObject({
-      consumerCode: '711196',
-      consumerRequestedAt: '2026-11-16T15:38:14.000Z',
-    });
-    const key = h.commands[0].create.idempotencyKey;
-    expect(key === consumerDenyKey(1)).toBe(true);
-    expect(key === consumerDenyKey()).toBe(false);
-  });
-
-  it('H2-1: a primeira resposta ao primeiro pedido segue com a chave de sempre (epoch 0)', async () => {
-    const h = buildHarness(requestedOrder([APPLY]));
-    await h.service.decideConsumerCancellation(USER, 'order-1', 'DENY');
-    expect(h.commands[0].create.idempotencyKey === consumerDenyKey()).toBe(
-      true,
-    );
-  });
-
-  /**
-   * H2-2 (16/11/2026), o iFood: o parceiro publicou o DENIED e o cliente
-   * pediu DE NOVO (o iFood repete o codigo do motivo). Medido na conta de
-   * teste: o segundo Negar respondia 202 sem linha nova, o iFood falso ouviu
-   * um denyCancellation so e o pronto ficou HELD. A negativa nova ganha o
-   * epoch 1, e dois aparelhos negando juntos guardam UMA linha, sem 500.
-   */
-  it('H2-2: iFood, segundo pedido depois do DENIED publicado: o Negar grava linha nova, e dois toques juntos guardam UMA', async () => {
-    const h = buildHarness(
-      requestedOrder([
-        REQUESTED,
-        {
-          fullCode: 'CONSUMER_CANCELLATION_DENIED',
-          at: '2026-08-22T12:03:00.000Z',
-        },
-        { ...REQUESTED, at: '2026-08-22T12:10:00.000Z' },
-      ]),
-      {
-        consumerDecisions: [
-          {
-            id: 'cmd-1',
-            type: 'DENY_CONSUMER_CANCELLATION',
-            status: 'SUCCEEDED',
-            createdAt: new Date('2026-08-22T12:01:00.000Z'),
-            lastError: null,
-            abandonReason: null,
-          },
-        ],
-      },
-    );
-    const results = await Promise.all([
-      h.service.decideConsumerCancellation(USER, 'order-1', 'DENY'),
-      h.service.decideConsumerCancellation(USER, 'order-1', 'DENY'),
-    ]);
-    expect(results).toEqual([
-      { enqueued: true, decision: 'DENY' },
-      { enqueued: true, decision: 'DENY' },
-    ]);
-    expect(h.commands).toHaveLength(1);
-    expect(h.commands[0].create.idempotencyKey === consumerDenyKey(1)).toBe(
-      true,
-    );
-    expect(h.commands[0].create.payload).toMatchObject({
-      consumerRequestedAt: '2026-08-22T12:10:00.000Z',
-      consumerCode: '902',
-    });
-  });
-
   it('pedido sem vinculo de canal: 404', async () => {
     const h = buildHarness(channelOrder({ channelLink: null }));
     await expect(
@@ -4470,9 +3501,9 @@ describe('cancelamento pedido pelo CLIENTE (decideConsumerCancellation)', () => 
 });
 
 describe('dispatch (saiu para entrega, frota propria)', () => {
-  it('pedido de entrega PRONTO enfileira DISPATCH_ORDER com {deliveredBy: MERCHANT}', async () => {
+  it('pedido de entrega aceito enfileira DISPATCH_ORDER com {deliveredBy: MERCHANT}', async () => {
     const h = buildHarness(
-      channelOrder({ status: OrderStatus.READY, channel: 'DELIVERY' }),
+      channelOrder({ status: OrderStatus.SENT, channel: 'DELIVERY' }),
     );
 
     await expect(h.service.notifyDispatched(USER, 'order-1')).resolves.toEqual({
@@ -4484,34 +3515,10 @@ describe('dispatch (saiu para entrega, frota propria)', () => {
     expect(h.audits[0].action).toBe('channel_order.dispatched');
   });
 
-  /**
-   * O PEDIDO 6124 (Caserita, 14/11/2026): despachado no iFood ainda EM
-   * PREPARO. O vinculo virou DISPATCHED, a comanda sumiu do passe e a Central
-   * recusou a saida. A ordem e pronto, depois despacho — em todo status de
-   * cozinha antes de PRONTO.
-   */
-  it.each([
-    OrderStatus.SENT,
-    OrderStatus.IN_PREPARATION,
-    OrderStatus.PARTIALLY_READY,
-  ])(
-    'pedido %s (ainda na cozinha): 409 CHANNEL_DISPATCH_NOT_READY e nada enfileirado',
-    async (status) => {
-      const h = buildHarness(channelOrder({ status, channel: 'DELIVERY' }));
-      await expect(
-        h.service.notifyDispatched(USER, 'order-1'),
-      ).rejects.toMatchObject({
-        response: { code: 'CHANNEL_DISPATCH_NOT_READY' },
-      });
-      expect(h.commands).toHaveLength(0);
-      expect(h.audits).toHaveLength(0);
-    },
-  );
-
   it('entrega do PARCEIRO: 409 — quem despacha e ele', async () => {
     const h = buildHarness(
       channelOrder({
-        status: OrderStatus.READY,
+        status: OrderStatus.SENT,
         channel: 'DELIVERY',
         channelLink: { ...LINK, deliveredBy: 'IFOOD' },
       }),
@@ -4524,7 +3531,7 @@ describe('dispatch (saiu para entrega, frota propria)', () => {
 
   it('deliveredBy ausente conta como frota propria (o payload nem sempre traz)', async () => {
     const h = buildHarness(
-      channelOrder({ status: OrderStatus.READY, channel: 'DELIVERY' }),
+      channelOrder({ status: OrderStatus.SENT, channel: 'DELIVERY' }),
     );
     await expect(h.service.notifyDispatched(USER, 'order-1')).resolves.toEqual({
       enqueued: true,
@@ -4532,223 +3539,13 @@ describe('dispatch (saiu para entrega, frota propria)', () => {
   });
 
   it('TAKEOUT nao despacha: usa o aviso de pronto', async () => {
-    // PRONTO de proposito: com o pedido na cozinha, a recusa de "nao esta
-    // pronto" encobriria a guarda de retirada e o teste passaria sem ela.
     const h = buildHarness(
-      channelOrder({ status: OrderStatus.READY, channel: 'TAKEAWAY' }),
+      channelOrder({ status: OrderStatus.SENT, channel: 'TAKEAWAY' }),
     );
     await expect(
       h.service.notifyDispatched(USER, 'order-1'),
-    ).rejects.toMatchObject({
-      response: { code: 'CHANNEL_DISPATCH_NOT_DELIVERY' },
-    });
+    ).rejects.toBeInstanceOf(ConflictException);
     expect(h.commands).toHaveLength(0);
-  });
-
-  /**
-   * A COZINHA AINDA TEM ALGO A FAZER NESTE PEDIDO? (revisao de 15/11/2026).
-   * A regra unica (`channelDispatchReady`) contra cada forma de pedido que
-   * ainda nao esta PRONTO, nas duas pontas que a leem: a porta
-   * (`notifyDispatched`) e a tela (`logistics().dispatchReady`).
-   *
-   * - 6124: pizza na praca e comanda EM PREPARO. Nao sai.
-   * - Misto: a pizza ficou pronta e o servico sem praca segue SENT (nunca tem
-   *   comanda). Pedido parado em PARTIALLY_READY pela regra antiga do
-   *   recalculo, como os que ja estao assim no banco. Sai.
-   * - Encalhado: item que nao e SERVICE, sem praca so porque a filial esta sem
-   *   nenhuma ativa, sem comanda. A varredura abre a comanda quando a praca
-   *   volta; despachado antes, a cozinha nunca receberia. Nao sai.
-   * - So servico sem praca: nada passa pela cozinha. Sai.
-   * - Cozinha no PDV externo: a conexao nao abre comanda aqui e nao ha
-   *   comanda. Sai.
-   * - Agendado: item na praca, comanda ainda nao nasceu. Nao sai.
-   */
-  const pizzaNaPraca = (status: OrderItemStatus): DispatchItemRow => ({
-    status,
-    kitchenStationId: 'station-kitchen',
-    productType: ProductType.SIMPLE,
-  });
-  const servicoSemPraca: DispatchItemRow = {
-    status: OrderItemStatus.SENT,
-    kitchenStationId: null,
-    productType: ProductType.SERVICE,
-  };
-  const dispatchCases: Array<{
-    caso: string;
-    status: OrderStatus;
-    facts: NonNullable<Parameters<typeof buildHarness>[1]>['dispatchFacts'];
-    ready: boolean;
-  }> = [
-    {
-      caso: '6124: pizza na praca com a comanda em preparo',
-      status: OrderStatus.IN_PREPARATION,
-      facts: {
-        tickets: [{ status: KitchenTicketStatus.IN_PREPARATION }],
-        items: [pizzaNaPraca(OrderItemStatus.IN_PREPARATION)],
-        policy: SOR_POLICY,
-      },
-      ready: false,
-    },
-    {
-      caso: 'misto: pizza pronta e servico sem praca ainda SENT',
-      status: OrderStatus.PARTIALLY_READY,
-      facts: {
-        tickets: [{ status: KitchenTicketStatus.READY }],
-        items: [pizzaNaPraca(OrderItemStatus.READY), servicoSemPraca],
-        policy: SOR_POLICY,
-      },
-      ready: true,
-    },
-    {
-      caso: 'encalhado: item que nao e SERVICE sem praca e sem comanda',
-      status: OrderStatus.SENT,
-      facts: {
-        tickets: [],
-        items: [
-          {
-            status: OrderItemStatus.SENT,
-            kitchenStationId: null,
-            productType: ProductType.SIMPLE,
-          },
-          servicoSemPraca,
-        ],
-        policy: SOR_POLICY,
-      },
-      ready: false,
-    },
-    {
-      caso: 'so servico sem praca: nada passa pela cozinha',
-      status: OrderStatus.SENT,
-      facts: { tickets: [], items: [servicoSemPraca], policy: SOR_POLICY },
-      ready: true,
-    },
-    {
-      caso: 'cozinha no PDV externo: a conexao nao abre comanda, nenhuma comanda',
-      status: OrderStatus.SENT,
-      facts: {
-        tickets: [],
-        items: [
-          pizzaNaPraca(OrderItemStatus.SENT),
-          pizzaNaPraca(OrderItemStatus.SENT),
-        ],
-        policy: { ...SOR_POLICY, ownsKitchenTickets: false },
-      },
-      ready: true,
-    },
-    {
-      caso: 'agendado: item na praca e conexao que abre comanda, comanda ainda nao nasceu',
-      status: OrderStatus.SENT,
-      facts: {
-        tickets: [],
-        items: [pizzaNaPraca(OrderItemStatus.SENT)],
-        policy: SOR_POLICY,
-      },
-      ready: false,
-    },
-    // As duas clausulas que so decidem sozinhas (revisao de 15/11/2026):
-    // sem estes casos, tirar a trava da comanda em preparo ou o ramo da praca
-    // passava em todos os testes.
-    {
-      caso: 'comanda ainda em preparo com os itens ja prontos (dado legado)',
-      status: OrderStatus.IN_PREPARATION,
-      facts: {
-        tickets: [{ status: KitchenTicketStatus.IN_PREPARATION }],
-        items: [pizzaNaPraca(OrderItemStatus.READY)],
-        policy: SOR_POLICY,
-      },
-      ready: false,
-    },
-    {
-      caso: 'servico COM praca por fazer, comanda ainda nao nasceu',
-      status: OrderStatus.SENT,
-      facts: {
-        tickets: [],
-        items: [
-          {
-            status: OrderItemStatus.SENT,
-            kitchenStationId: 'station-kitchen',
-            productType: ProductType.SERVICE,
-          },
-        ],
-        policy: SOR_POLICY,
-      },
-      ready: false,
-    },
-  ];
-
-  it.each(dispatchCases)(
-    '$caso: a porta responde pela regra unica',
-    async ({ status, facts, ready }) => {
-      const h = buildHarness(channelOrder({ status, channel: 'DELIVERY' }), {
-        dispatchFacts: facts,
-      });
-      if (ready) {
-        await expect(
-          h.service.notifyDispatched(USER, 'order-1'),
-        ).resolves.toEqual({ enqueued: true });
-        expect(h.commands).toHaveLength(1);
-        expect(h.commands[0].create.type).toBe(
-          ProviderCommandType.DISPATCH_ORDER,
-        );
-      } else {
-        await expect(
-          h.service.notifyDispatched(USER, 'order-1'),
-        ).rejects.toMatchObject({
-          response: { code: 'CHANNEL_DISPATCH_NOT_READY' },
-        });
-        expect(h.commands).toHaveLength(0);
-        expect(h.audits).toHaveLength(0);
-      }
-    },
-  );
-
-  it.each(dispatchCases)(
-    '$caso: a tela le a mesma resposta (dispatchReady)',
-    async ({ status, facts, ready }) => {
-      const h = buildHarness(channelOrder({ status, channel: 'DELIVERY' }), {
-        dispatchFacts: facts,
-      });
-      const logistics = await h.service.logistics(USER, 'order-1');
-      expect(logistics.dispatchReady).toBe(ready);
-    },
-  );
-
-  it('toda leitura da regra leva o tenant, a filial e o pedido', async () => {
-    const h = buildHarness(
-      channelOrder({ status: OrderStatus.SENT, channel: 'DELIVERY' }),
-      {
-        dispatchFacts: {
-          tickets: [],
-          items: [pizzaNaPraca(OrderItemStatus.SENT)],
-          policy: SOR_POLICY,
-        },
-      },
-    );
-    await expect(
-      h.service.notifyDispatched(USER, 'order-1'),
-    ).rejects.toMatchObject({
-      response: { code: 'CHANNEL_DISPATCH_NOT_READY' },
-    });
-    const counts = [
-      ...h.prisma.kitchenTicket.count.mock.calls,
-      ...h.prisma.orderItem.count.mock.calls,
-    ] as unknown as Array<[{ where: Record<string, unknown> }]>;
-    // Comandas em preparo, itens por fazer e comandas de qualquer status.
-    expect(counts).toHaveLength(3);
-    for (const [{ where }] of counts) {
-      expect(where).toMatchObject(DISPATCH_SCOPE);
-    }
-    expect(h.prisma.integrationAuthorityPolicy.findUnique).toHaveBeenCalledWith(
-      {
-        where: {
-          connectionId_entityType: {
-            connectionId: 'conn-1',
-            entityType: 'ORDER',
-          },
-          tenantId: 'tenant-1',
-        },
-      },
-    );
   });
 
   it('pedido ainda DRAFT nao despacha: aceite vem primeiro', async () => {
@@ -4769,7 +3566,7 @@ describe('dispatch (saiu para entrega, frota propria)', () => {
   it('agendado com preparo FUTURO: 409 e nada enfileirado', async () => {
     const h = buildHarness(
       channelOrder({
-        status: OrderStatus.READY,
+        status: OrderStatus.SENT,
         channel: 'DELIVERY',
         channelLink: {
           ...LINK,
@@ -4831,98 +3628,6 @@ describe('dispatch (saiu para entrega, frota propria)', () => {
       expect(h.commands).toHaveLength(0);
     },
   );
-
-  /**
-   * TRAVA 3 NO DESPACHO (H2-5 da conta de teste local, 16/11/2026): com o
-   * pedido de cancelamento do cliente aberto, o despacho respondia 202 e a
-   * 99Food falsa recebia o /order/ready (que na 99Food e a saida) com o
-   * cancelamento PENDING; o iFood falso recebia o dispatch com o CCR aberto.
-   * Nada avisa o parceiro com cancelamento aberto: responder antes.
-   */
-  const dispatchRequested = {
-    fullCode: 'CONSUMER_CANCELLATION_REQUESTED',
-    at: '2026-11-16T13:10:00.000Z',
-  };
-
-  it.each([OrderOrigin.IFOOD, OrderOrigin.NINETYNINE_FOOD])(
-    '%s: o cliente pediu cancelamento: 409 CHANNEL_DISPATCH_CANCEL_PENDING, nada no diario',
-    async (origin) => {
-      const h = buildHarness(
-        channelOrder({
-          status: OrderStatus.READY,
-          channel: 'DELIVERY',
-          origin,
-          channelLink: {
-            ...LINK,
-            externalStatus: 'CONFIRMED',
-            logisticsEvents: [dispatchRequested],
-          },
-        }),
-      );
-      await expect(
-        h.service.notifyDispatched(USER, 'order-1'),
-      ).rejects.toMatchObject({
-        response: {
-          code: 'CHANNEL_DISPATCH_CANCEL_PENDING',
-          message: 'Há pedido de cancelamento: responda antes de despachar.',
-        },
-      });
-      expect(h.commands).toHaveLength(0);
-      expect(h.audits).toHaveLength(0);
-    },
-  );
-
-  it.each([ProviderCommandStatus.PENDING, ProviderCommandStatus.IN_FLIGHT])(
-    'nosso REQUEST_CANCELLATION %s: 409 CHANNEL_DISPATCH_CANCEL_PENDING',
-    async (status) => {
-      const h = buildHarness(
-        channelOrder({ status: OrderStatus.READY, channel: 'DELIVERY' }),
-        {
-          readySignalJournal: [
-            {
-              id: 'cmd-cancelamento',
-              type: ProviderCommandType.REQUEST_CANCELLATION,
-              status,
-              createdAt: new Date('2026-11-16T13:10:00.000Z'),
-              lastError: null,
-              abandonReason: null,
-            },
-          ],
-        },
-      );
-      await expect(
-        h.service.notifyDispatched(USER, 'order-1'),
-      ).rejects.toMatchObject({
-        response: { code: 'CHANNEL_DISPATCH_CANCEL_PENDING' },
-      });
-      expect(h.commands).toHaveLength(0);
-    },
-  );
-
-  it('o pedido do cliente NEGADO pelo parceiro solta o despacho', async () => {
-    const h = buildHarness(
-      channelOrder({
-        status: OrderStatus.READY,
-        channel: 'DELIVERY',
-        channelLink: {
-          ...LINK,
-          externalStatus: 'CONFIRMED',
-          logisticsEvents: [
-            dispatchRequested,
-            {
-              fullCode: 'CONSUMER_CANCELLATION_DENIED',
-              at: '2026-11-16T13:12:00.000Z',
-            },
-          ],
-        },
-      }),
-    );
-    await expect(h.service.notifyDispatched(USER, 'order-1')).resolves.toEqual({
-      enqueued: true,
-    });
-    expect(h.commands).toHaveLength(1);
-    expect(h.commands[0].create.type).toBe(ProviderCommandType.DISPATCH_ORDER);
-  });
 });
 
 describe('fila de aceite (listAwaiting) com agendamento', () => {
@@ -5178,9 +3883,9 @@ describe('acceptAutomatic (aceite automatico da conexao)', () => {
       sequence.push('grava');
       return Promise.resolve({ count: 1 });
     });
-    h.tx.providerCommandJournal.createMany.mockImplementation(() => {
+    h.tx.providerCommandJournal.upsert.mockImplementation(() => {
       sequence.push('confirma-no-parceiro');
-      return Promise.resolve({ count: 1 });
+      return Promise.resolve({});
     });
 
     await h.service.acceptAutomatic(SCOPE);
@@ -5402,7 +4107,7 @@ describe('acceptAutomatic (aceite automatico da conexao)', () => {
     expect(automatico.commands[0].create.idempotencyKey).toBe(
       humano.commands[0].create.idempotencyKey,
     );
-    expect(automatico.commands[0].skipDuplicates).toBe(true);
+    expect(automatico.commands[0].update).toEqual({});
   });
 });
 

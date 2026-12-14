@@ -167,7 +167,6 @@ const { WaiterOrder } = loadComponent("waiter/routes/WaiterOrder.tsx", {
   "../../ui/formatters": { getActiveFormatting: () => ({ locale: "pt-BR" }) },
   "../../lib/haptics": { haptic() {} },
   "../../ui/components": modalStub,
-  "../../ui/components/Modal": modalStub,
   "../waiter-demo-data": { useWaiterDemo: () => ({ demoMode: false }) },
   "../waiter-data": {
     money: (value) => `R$ ${(value / 100).toFixed(2)}`,
@@ -246,7 +245,6 @@ const { WaiterOrder } = loadComponent("waiter/routes/WaiterOrder.tsx", {
 const { ModifierSheet } = loadComponent("waiter/components/ModifierSheet.tsx", {
   "react-i18next": { useTranslation: () => ({ t: translate }) },
   "../../ui/components": modalStub,
-  "../../ui/components/Modal": modalStub,
   "../waiter-data": { money: (value) => `R$ ${(value / 100).toFixed(2)}` },
 });
 

@@ -14,10 +14,6 @@ import {
   findDefaultStation,
 } from '../products/sale-availability';
 import { CHANNEL_LEFT_KITCHEN_STATUSES } from './channel-left-kitchen';
-import {
-  readyClockColumns,
-  readyClockForNewTickets,
-} from '../kitchen/ready-clock-context';
 
 /**
  * A COMANDA DO PEDIDO DE CANAL, QUANDO A PRACA DO CADASTRO NAO SERVE.
@@ -201,15 +197,7 @@ export async function routeChannelOrderItems(
   return { items, detours, clearedProductIds: [...cleared] };
 }
 
-/**
- * Uma comanda POR ESTACAO: juntar bar e cozinha poe o item na tela errada.
- *
- * PRONTO PELO TEMPO (15/11/2026): todas as comandas do lote nascem no MESMO
- * instante (`startedAt`) e com o relogio congelado (`readyDueAt`,
- * `readyDeadlineAt`). O prazo do agendado de canal sai do vinculo, lido pelo
- * contexto (`kitchen/ready-clock-context.ts`): aqui o vinculo ja aponta para o
- * pedido (aceite, tique do agendado e encalhado).
- */
+/** Uma comanda POR ESTACAO: juntar bar e cozinha poe o item na tela errada. */
 export async function openTicketsByStation(
   tx: Prisma.TransactionClient,
   scope: Scope & { orderId: string },
@@ -222,18 +210,6 @@ export async function openTicketsByStation(
     list.push(item.id);
     byStation.set(item.kitchenStationId, list);
   }
-  if (byStation.size === 0) return 0;
-  const startedAt = new Date();
-  const clocks = await readyClockForNewTickets(
-    tx,
-    { tenantId: scope.tenantId, branchId: scope.branchId },
-    scope.orderId,
-    [...byStation].map(([kitchenStationId, orderItemIds]) => ({
-      kitchenStationId,
-      orderItemIds,
-    })),
-    startedAt,
-  );
   for (const [kitchenStationId, orderItemIds] of byStation) {
     const ticket = await tx.kitchenTicket.create({
       data: {
@@ -243,8 +219,7 @@ export async function openTicketsByStation(
         kitchenStationId,
         // Direto em preparo: quem chega aqui ja esta correndo contra o prazo.
         status: KitchenTicketStatus.IN_PREPARATION,
-        startedAt,
-        ...readyClockColumns(clocks.get(kitchenStationId)),
+        startedAt: new Date(),
       },
       select: { id: true },
     });

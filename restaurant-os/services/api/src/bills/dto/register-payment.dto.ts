@@ -1,7 +1,6 @@
 import { PaymentMethod } from '@prisma/client';
 import { MAX_MONEY_INPUT_CENTS } from '@restaurant-os/money-core';
 import {
-  IsBoolean,
   IsEnum,
   IsInt,
   IsOptional,
@@ -77,14 +76,4 @@ export class RegisterPaymentDto {
   @MinLength(3)
   @MaxLength(200)
   walletReason?: string;
-
-  /**
-   * "A entrega foi cancelada, mas o dinheiro dela entrou: registre mesmo
-   * assim." Sem este sim explicito, a conta de entrega cancelada continua
-   * recusando pagamento (DELIVERY_CANCELLED_PAYMENT_BLOCKED). A releitura da
-   * entrega sob a trava continua igual; o registro fica auditado.
-   */
-  @IsOptional()
-  @IsBoolean()
-  acknowledgeCancelledDelivery?: boolean;
 }

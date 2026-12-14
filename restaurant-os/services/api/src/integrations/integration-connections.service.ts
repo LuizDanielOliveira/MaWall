@@ -6,8 +6,6 @@ import {
   Injectable,
   Optional,
 } from '@nestjs/common';
-import { NINETYNINE_FOOD_PROVIDER } from './adapters/ninetynine-food.protocol';
-import { ninetyNineFoodProductionOpenFor } from './ninetynine-food-production';
 import {
   IntegrationConnectionStatus,
   IntegrationMode,
@@ -95,10 +93,6 @@ export class IntegrationConnectionsService {
       (this.configService?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
         'production' &&
       connection.provider !== 'ifood' &&
-      !ninetyNineFoodProductionOpenFor(
-        connection.provider,
-        (key) => this.configService?.get<string>(key) ?? process.env[key],
-      ) &&
       !resolveReleaseCapabilitiesFrom(
         (key) => this.configService?.get(key) ?? process.env[key],
       ).INTEGRATION_WRITES_ENABLED
@@ -126,73 +120,6 @@ export class IntegrationConnectionsService {
       managedCredentialsAvailable: configured,
       clientId: configured ? clientId : null,
     };
-  }
-
-  /**
-   * 99FOOD GERENCIADA PELO MAWALL: o APP ID e o secret do aplicativo "MaWall"
-   * moram no ambiente (`NINETYNINE_FOOD_APP_ID`, `NINETYNINE_FOOD_APP_SECRET`),
-   * uma vez so para todas as lojas. Ao contrario do iFood, vale em qualquer
-   * ambiente: a homologacao usa o app de teste, a producao o de producao.
-   * So metadado publico sai daqui; o secret nunca.
-   */
-  ninetyNineFoodOnboarding() {
-    const appId = this.configService
-      ?.get<string>('NINETYNINE_FOOD_APP_ID')
-      ?.trim();
-    const secret = this.configService?.get<string>(
-      'NINETYNINE_FOOD_APP_SECRET',
-    );
-    const configured = Boolean(
-      appId && /^[0-9]{1,32}$/.test(appId) && secret?.trim(),
-    );
-    return {
-      managedCredentialsAvailable: configured,
-      appId: configured ? appId : null,
-    };
-  }
-
-  /**
-   * "Conectar 99Food" em um clique: cria a conexao da loja com as credenciais
-   * da plataforma (lacradas no cofre, como no iFood) e o AppShopID gerado
-   * aqui — `mw-` + o id da marca (ou da filial). O dono da loja so autoriza o
-   * MaWall pelo link da aba Loja. Repetir o clique devolve a mesma conexao.
-   */
-  async createManagedNinetyNineFoodConnection(input: {
-    tenantId: string;
-    branchId: string;
-    actorId: string;
-    displayName?: string;
-    brandId?: string | null;
-  }) {
-    const metadata = this.ninetyNineFoodOnboarding();
-    if (!metadata.managedCredentialsAvailable || !metadata.appId) {
-      throw new ConflictException({
-        code: 'NINETYNINE_FOOD_PLATFORM_CREDENTIALS_MISSING',
-        message:
-          'O aplicativo da 99Food ainda nao foi configurado no servidor do MaWall.',
-      });
-    }
-    const merchantId = `mw-${input.brandId || input.branchId}`;
-    return this.createConnection(
-      {
-        tenantId: input.tenantId,
-        branchId: input.branchId,
-        provider: NINETYNINE_FOOD_PROVIDER,
-        mode: IntegrationMode.READ_ONLY,
-        displayName: input.displayName?.trim() || '99Food',
-        createdBy: input.actorId,
-        brandId: input.brandId ?? null,
-        config: {
-          merchantId,
-          appId: metadata.appId,
-          onboardingMode: 'MAWALL',
-        },
-      },
-      {
-        merchantId,
-        secret: this.configService?.get<string>('NINETYNINE_FOOD_APP_SECRET'),
-      },
-    );
   }
 
   async createManagedIfoodConnection(input: {
@@ -591,7 +518,7 @@ export class IntegrationConnectionsService {
           where: {
             tenantId: input.tenantId,
             branchId: input.branchId,
-            provider: input.provider,
+            provider: 'ifood',
             status: { not: IntegrationConnectionStatus.DISCONNECTED },
             config: { path: ['merchantId'], equals: managed.merchantId },
           },
@@ -704,7 +631,7 @@ export class IntegrationConnectionsService {
             await this.registerSecret({
               tenantId: input.tenantId,
               branchId: input.branchId,
-              provider: input.provider,
+              provider: 'ifood',
               secret: managed.secret,
               actorId: input.createdBy,
               via: 'environment-import',
@@ -1015,20 +942,10 @@ export class IntegrationConnectionsService {
 
   async test(tenantId: string, branchId: string, publicId: string) {
     const connection = await this.findScoped(tenantId, branchId, publicId);
-    const env = (key: string) =>
-      this.configService?.get<string>(key) ?? process.env[key];
-    // A 99Food entra pela chave de producao PROPRIA (H-3, 16/11/2026): este
-    // teste e a UNICA rota que tira uma conexao do rascunho, e sem ele a
-    // conexao da 99Food nascia DRAFT e nunca vendia em producao (a sincronia,
-    // o escoamento e o webhook so atendem conexao viva).
-    const ninetyNineOpen = ninetyNineFoodProductionOpenFor(
-      connection.provider,
-      env,
-    );
     if (
-      env('NODE_ENV') === 'production' &&
-      connection.provider !== 'ifood' &&
-      !ninetyNineOpen
+      (this.configService?.get<string>('NODE_ENV') ?? process.env.NODE_ENV) ===
+        'production' &&
+      connection.provider !== 'ifood'
     )
       throw new ForbiddenException(
         'Diagnostico externo deste provider indisponivel no release.',
@@ -1043,25 +960,22 @@ export class IntegrationConnectionsService {
     // DEGRADED is live. An initial iFood failure must not activate a draft.
     // Existing live rows are preserved; their historical status is not proof
     // of application approval or a durable merchant authorization grant.
-    // A 99Food de producao segue as mesmas duas guardas: falha no primeiro
-    // teste fica DRAFT, e o resultado vale so para a fonte lida antes da
-    // chamada.
-    const provenBeforeLive = connection.provider === 'ifood' || ninetyNineOpen;
     const failureStatus = (code: string) =>
       CONNECTION_UNPROVEN_OWNERSHIP_CODES.has(code) ||
-      (provenBeforeLive &&
+      (connection.provider === 'ifood' &&
         connection.status === IntegrationConnectionStatus.DRAFT)
         ? IntegrationConnectionStatus.DRAFT
         : IntegrationConnectionStatus.DEGRADED;
-    const testedSource = provenBeforeLive
-      ? {
-          tenantId,
-          branchId,
-          status: connection.status,
-          updatedAt: connection.updatedAt,
-          executionRevision: connection.executionRevision,
-        }
-      : {};
+    const testedIfoodSource =
+      connection.provider === 'ifood'
+        ? {
+            tenantId,
+            branchId,
+            status: connection.status,
+            updatedAt: connection.updatedAt,
+            executionRevision: connection.executionRevision,
+          }
+        : {};
     /*
      * O desfecho da sonda de merchants sobrevive ao `lastErrorCode` (que o
      * polling limpa e sobrescreve): e ele que a tela le como `merchantProbe`
@@ -1099,7 +1013,7 @@ export class IntegrationConnectionsService {
             updatedAt: current.updatedAt,
             // The health result belongs to the source read before the call.
             // Re-reading a changed credential does not validate that source.
-            ...testedSource,
+            ...testedIfoodSource,
           },
           data: {
             status: health.ok
@@ -1166,7 +1080,7 @@ export class IntegrationConnectionsService {
             ],
           },
           updatedAt: connection.updatedAt,
-          ...testedSource,
+          ...testedIfoodSource,
         },
         data: knownModuleRefusal
           ? { lastHealthAt: now, ...probeColumns(code, now) }

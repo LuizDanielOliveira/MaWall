@@ -1169,11 +1169,7 @@ test("o painel so aparece para provider que sabe receber cardapio", () => {
     center,
     /providerSupportsCatalogPublication\(selected\.provider\) && \(/,
   );
-  // A lista explicita mora num modulo pequeno (o Cardapio pergunta ao abrir);
-  // o modulo das regras a reexporta, e quem importa dele continua igual.
-  const providers = read("./catalog-publication-providers.js");
-  assert.match(providers, /new Set\(\["ifood"\]\)/);
-  assert.match(rules, /export \{ providerSupportsCatalogPublication \} from "\.\/catalog-publication-providers\.js";/);
+  assert.match(rules, /new Set\(\["ifood"\]\)/);
 });
 
 test("publicar descarta o plano em vez de deixar deltas mortos na tela", () => {

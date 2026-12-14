@@ -275,9 +275,7 @@ test("bypasses de mutação profunda são guardados antes da chamada à API", as
     initiative,
     delivery,
     storefrontAlert,
-    storefrontActions,
-    storefrontSheet,
-    storefrontTickets,
+    storefrontInbox,
   ] = await Promise.all([
     source("components/table-action/TableOperationModal.tsx"),
     source("components/table-action/OrderPad.tsx"),
@@ -287,12 +285,7 @@ test("bypasses de mutação profunda são guardados antes da chamada à API", as
     source("components/brain/Initiative.tsx"),
     source("components/delivery/RoutesDeliveries.tsx"),
     source("features/commerce/StorefrontAlert.tsx"),
-    // A decisao do pedido do link saiu da caixa "Pedidos do link" (Onda 2):
-    // a chamada que reconfere a autoridade mora no gancho, e a coluna da acao
-    // do ticket so oferece a decisao com a permissao.
-    source("features/commerce/use-storefront-ticket-actions.ts"),
-    source("components/orders/StorefrontTicketSheet.tsx"),
-    source("components/orders/use-storefront-tickets.ts"),
+    source("features/commerce/StorefrontInbox.tsx"),
   ]);
 
   for (const permission of [
@@ -349,23 +342,10 @@ test("bypasses de mutação profunda são guardados antes da chamada à API", as
   for (const marker of [
     "reviewAuthorityRef.current = canReview",
     "if (!token || !reviewAuthorityRef.current)",
-  ]) {
-    assert.ok(storefrontActions.includes(marker), `aceite/recusa do link sem ${marker}`);
-  }
-  for (const marker of [
-    "if (!canReview || busy) return;",
-    "{canReview ? (",
-    "{rejecting && canReview ? (",
-  ]) {
-    assert.ok(storefrontSheet.includes(marker), `coluna do ticket sem ${marker}`);
-  }
-  // A leitura dos tickets para a FILA (Onda 2): sem permissao, nada.
-  for (const marker of [
-    "enabled: Boolean(token) && canReview",
     "canReview ? (data ?? []) : []",
-    "canReview ? (scheduledData ?? []) : []",
+    "if (!reviewAuthorityRef.current) return",
   ]) {
-    assert.ok(storefrontTickets.includes(marker), `gancho dos tickets sem ${marker}`);
+    assert.ok(storefrontInbox.includes(marker), `inbox sem ${marker}`);
   }
 });
 

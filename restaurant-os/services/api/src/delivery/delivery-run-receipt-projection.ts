@@ -81,8 +81,6 @@ export type RunReceiptStop = RunStopInput & {
   distanceMeters: number | null;
   plannedLegMeters: number | null;
   deliveryFeeCents: number | null;
-  /** A taxa cotada (o "% da taxa" do entregador e sobre ela). */
-  quotedFeeCents?: number | null;
 };
 
 /** De onde veio a forma eletronica que o recibo registra. */
@@ -324,7 +322,6 @@ export function buildRunReceiptProjection(
         distanceMeters: stop.distanceMeters,
         plannedLegMeters: stop.plannedLegMeters,
         deliveryFeeCents: stop.deliveryFeeCents,
-        quotedFeeCents: stop.quotedFeeCents ?? null,
       })),
       payConfig: input.pay.config,
       deliveryConfig: input.pay.deliveryConfig,

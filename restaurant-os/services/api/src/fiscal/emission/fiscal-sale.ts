@@ -183,11 +183,8 @@ const DECLARED_AT_DOOR: ReadonlySet<PaymentMethod> = new Set([
   'VOUCHER',
 ] as PaymentMethod[]);
 
-/**
- * A linha da taxa que o balcao/entrega e o canal gravam. O residual do canal
- * ("Outros valores do canal") e o acrescimo do painel vao como outros valores.
- */
-const DELIVERY_FEE_LINE = 'Taxa de entrega';
+/** A linha residual que o canal grava (`channel-bill.ts`). */
+const RESIDUAL_LINE = 'Outros valores do canal';
 
 /** O pagamento que a cobranca do MaWall lanca (`lancamentoDoTrilho`). */
 function chargeMethod(charge: FiscalChargeFact): PaymentMethod {
@@ -303,15 +300,8 @@ export function fiscalLines(
   const categories = new Map(catalog.categories.map((row) => [row.id, row]));
   return items.map((item): NfceLine => {
     if (!item.orderItemId || !item.productId) {
-      /*
-       * SO A TAXA E TAXA (11/11/2026). O acrescimo do painel ("Embalagem",
-       * `order-adjustments.ts`) tambem e linha sem item; antes caia aqui como
-       * DELIVERY_FEE e saia na NFC-e como "TAXA DE ENTREGA" num pedido de
-       * balcao. Linha sem item que nao e a taxa vai como outros valores.
-       */
       return {
-        kind:
-          item.name.trim() === DELIVERY_FEE_LINE ? 'DELIVERY_FEE' : 'RESIDUAL',
+        kind: item.name.trim() === RESIDUAL_LINE ? 'RESIDUAL' : 'DELIVERY_FEE',
         description: item.name,
         totalCents: item.totalCents,
       };
@@ -361,13 +351,6 @@ export function decideFiscalSale(
       recipientTaxId,
       fiscalLines(facts.items, facts.catalog),
     );
-  }
-  if (origin === 'NINETYNINE_FOOD') {
-    // A 99Food ainda nao tem contrato fiscal aqui. O fiscal do marketplace e
-    // intermediado pelo CNPJ do parceiro, e so o do iFood esta implementado:
-    // emitir uma nota comum para esta venda declararia ao Fisco uma operacao
-    // direta que nao aconteceu. Fora de escopo, em voz alta.
-    return { kind: 'OUT_OF_SCOPE', reason: 'MARKETPLACE' };
   }
   if (facts.payments.some((payment) => payment.method === 'CHANNEL_PREPAID')) {
     return { kind: 'OUT_OF_SCOPE', reason: 'MARKETPLACE' };

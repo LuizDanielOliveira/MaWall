@@ -93,7 +93,6 @@ function prismaFor(world: World) {
   };
   return {
     service: new OrderIntakeContextService(prisma as unknown as PrismaService),
-    prisma: prisma as unknown as PrismaService,
     queries,
   };
 }
@@ -103,51 +102,8 @@ describe('OrderIntakeContextService', () => {
     const { service } = prismaFor({});
     const context = await service.read(USER, NOW);
 
-    expect(context.features).toEqual([
-      'item-notes',
-      'delivery-note',
-      // Ajustes do pedido (10/11/2026).
-      'order-discount',
-      'delivery-fee-override',
-      'order-surcharge',
-      'bill-service-adjust',
-      'manager-approval',
-    ]);
+    expect(context.features).toEqual(['item-notes', 'delivery-note']);
     expect(context.features).toEqual([...ORDER_INTAKE_FEATURES]);
-  });
-
-  it('anuncia as regras do desconto que o servidor usa (11/11/2026)', async () => {
-    const { prisma } = prismaFor({
-      settings: {
-        publicStorePrepMinutesMin: 15,
-        publicStorePrepMinutesMax: 35,
-        publicStorePausedUntil: null,
-        mainStorePausedUntil: null,
-        allowDiscounts: false,
-        defaultDiscountLimitPercent: 12.5,
-      },
-    });
-    const service = new OrderIntakeContextService(prisma, {
-      discountApprovalThresholdCents: () => 3_000,
-    } as never);
-    const context = await service.read(USER, NOW);
-
-    expect(context).toMatchObject({
-      allowDiscounts: false,
-      defaultDiscountLimitPercent: 12.5,
-      discountApprovalCents: 3_000,
-    });
-  });
-
-  it('sem linha de configuracao: os padroes do schema e R$ 50', async () => {
-    const { service } = prismaFor({ settings: null });
-    const context = await service.read(USER, NOW);
-
-    expect(context).toMatchObject({
-      allowDiscounts: true,
-      defaultDiscountLimitPercent: 20,
-      discountApprovalCents: 5_000,
-    });
   });
 
   it('returns the real brands and the prep minutes of the public store', async () => {

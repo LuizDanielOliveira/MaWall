@@ -1,17 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useShopShell } from "../state/shop-shell";
-import { liveHomeTargets } from "../state/home-target";
+import { resolveHomeTarget } from "../state/home-target";
 import { ta } from "../strings-app";
 import { CampaignArt } from "./CampaignArt";
 export function BannerCarousel({ large = false }: { large?: boolean }) {
   const shell = useShopShell();
-  /*
-   * SO BANNER COM DESTINO (Loja publica 2.0, 17/11/2026): o que apontava para
-   * um produto ou categoria que nao existe virava um cartao morto (`<div>`
-   * bonito que nao respondia). Agora some; cada um sai com a acao resolvida.
-   */
-  const live = liveHomeTargets(shell, shell.store?.banners ?? []);
-  const banners = live.map(({ entry }) => entry);
+  const banners = shell.store?.banners ?? [];
   const rail = useRef<HTMLDivElement>(null);
   const pausedUntil = useRef(0);
   const hovered = useRef(false);
@@ -56,10 +50,10 @@ export function BannerCarousel({ large = false }: { large?: boolean }) {
       onFocusCapture={() => { focused.current = true; }} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) focused.current = false; }}
       onScroll={() => { const node = rail.current; if (node) { const first = (node.children[0] as HTMLElement).offsetLeft; const children = [...node.children] as HTMLElement[]; const nearest = children.reduce((closest, child, index) => Math.abs(child.offsetLeft - first - node.scrollLeft) < Math.abs(children[closest].offsetLeft - first - node.scrollLeft) ? index : closest, 0); setActive(nearest); } }}>
       {banners.map((banner, index) => {
-        const action = live[index].action;
+        const action = resolveHomeTarget(shell, banner.targetKind, banner.targetRef);
         const content = <><CampaignArt className="shop-banner__art" imageUrl={banner.imageUrl} gradientKey={banner.gradientKey} glyph={banner.emoji} width={600} height={360} eager={index === 0 && large} focalX={banner.focalX} focalY={banner.focalY} />
-          <span className="shop-banner__copy">{banner.eyebrow ? <span className="shop-banner__eyebrow">{banner.eyebrow}</span> : null}<strong>{banner.title}</strong>{banner.subtitle ? <span>{banner.subtitle}</span> : null}{large ? <span className="shop-banner__offer">{ta.banners.offer}</span> : null}</span><span className="shop-sr">{ta.home.banner(index + 1, banners.length)}</span></>;
-        return <button type="button" className="shop-banner" key={banner.id} onClick={action}>{content}</button>;
+          <span className="shop-banner__copy">{banner.eyebrow ? <span className="shop-banner__eyebrow">{banner.eyebrow}</span> : null}<strong>{banner.title}</strong>{banner.subtitle ? <span>{banner.subtitle}</span> : null}{large && action ? <span className="shop-banner__offer">{ta.banners.offer}</span> : null}</span><span className="shop-sr">{ta.home.banner(index + 1, banners.length)}</span></>;
+        return action ? <button type="button" className="shop-banner" key={banner.id} onClick={action}>{content}</button> : <div className="shop-banner" key={banner.id}>{content}</div>;
       })}
     </div>
     {banners.length > 1 ? <div className="shop-banners__dots" aria-hidden="true">{banners.map((banner, i) => <span key={banner.id} className={i === active ? "is-active" : ""} />)}</div> : null}

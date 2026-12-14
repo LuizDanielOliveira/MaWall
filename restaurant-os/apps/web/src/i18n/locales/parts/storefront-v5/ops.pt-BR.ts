@@ -212,7 +212,6 @@ export default {
     labels: {
       minOrderCents: "Pedido mínimo",
       autoAccept: "Aceitar pedidos sozinho",
-      autoAcceptDelivery: "Entrega: aceitar sozinho",
       acceptsOnlineCard: "Aceitar cartão de crédito pelo site",
       cardMaxInstallments: "Parcelar em até",
       cardMinInstallmentCents: "Valor mínimo de cada parcela",
@@ -390,7 +389,6 @@ export default {
       categories_other: "{{count}} categorias",
       categoriesNote:
         "Para montar o cardápio, escolha a marca em cada categoria, na tela de Cardápio.",
-      categoriesLink: "Abrir Cardápio › Categorias",
     },
     campanhas: {
       count: "{{used}} de {{max}}",
@@ -499,9 +497,11 @@ export default {
       count_one: "{{count}} produto montável",
       count_other: "{{count}} produtos montáveis",
       fromMenu: "As metades, fotos e preços são os do seu cardápio.",
-      step1: "No Cardápio › Sabores, ponha o preço de cada sabor em cada tamanho.",
-      step2: "No produto da pizza, ligue 'Inteira ou meio a meio'.",
-      step3: "Borda e adicionais ficam em Cardápio › Complementos.",
+      step1:
+        "No Cardápio, crie os grupos de opções: Tamanho, Metades e acompanhamentos.",
+      step2:
+        "Em cada tamanho, informe o acréscimo ao preço-base e o multiplicador dos sabores.",
+      step3: "No produto, escolha “Montar meio a meio” e vincule os grupos.",
       footer: "Nada para salvar aqui: é um atalho para o Cardápio.",
     },
     recebe: {
@@ -549,28 +549,6 @@ export default {
         "Confirma na hora, até {{count}} por hora. Se o preço mudou ou faltou item, volta para a sua fila.",
       autoOn_other:
         "Confirma na hora, até {{count}} por hora. Se o preço mudou ou faltou item, volta para a sua fila.",
-      autoDelivery: {
-        option: {
-          OFF: "Nunca",
-          PAID_ONLINE: "Pagas no link",
-          ALL: "Todas",
-        },
-        hint: {
-          OFF: "Você aceita cada entrega na tela de Pedidos.",
-          PAID_ONLINE:
-            "Entra sozinha a entrega já paga por Pix ou cartão no link. Quem paga na entrega espera você.",
-          ALL: "Toda entrega entra sozinha, também dinheiro e cartão na entrega.",
-          noOnline:
-            "A loja não recebe Pix nem cartão pelo link: nenhuma entrega entra sozinha.",
-        },
-        ask: "Aceitar sozinho também quem paga na entrega?",
-        askBody_one:
-          "Sem ninguém conferir, um pedido falso vira comida feita e entregador na rua. O limite de {{count}} por hora continua valendo.",
-        askBody_other:
-          "Sem ninguém conferir, um pedido falso vira comida feita e entregador na rua. O limite de {{count}} por hora continua valendo.",
-        askYes: "Aceitar todas",
-        askNo: "Manter",
-      },
       locationReady:
         "Localização e zonas de entrega prontas · a taxa é calculada no endereço.",
       locationMissing:

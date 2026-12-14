@@ -257,9 +257,7 @@ test("Vender abre a escolha em vez de mandar um pedido que sera recusado", () =>
 test("Novo Pedido tambem escolhe, e mostra o que foi escolhido", () => {
   // Produto com grupo abre a MONTAGEM no lugar do cardapio (nunca modal
   // sobre modal); as escolhas vao no corpo como ids e quantidades, ordenadas.
-  // "2 calabresa" + Enter abre a montagem com 2 (Quadro do cardapio, 11/11/2026).
-  // "2 smash" abre com 2 so no desenho novo (>= 1280 px); abaixo, com 1, como a main.
-  assert.match(intakeController, /if \(entry\.hasChoices\) \{[^}]*openBuilder\(product, desenhoNovo \? \{ qty \} : \{\}\);/);
+  assert.match(intakeController, /if \(entry\.hasChoices\) \{\s*openBuilder\(product\);/);
   assert.match(intakeBuilder, /queryFn: \(\) => api\.product\(np\.token, build\.productId\)/);
   assert.match(intakeController, /modifiers: choices,\s*summary: describeChoices\(/);
   assert.match(
@@ -269,7 +267,7 @@ test("Novo Pedido tambem escolhe, e mostra o que foi escolhido", () => {
   // A frase das escolhas aparece na linha da sacola (a previa da comanda).
   // (O nome longo leva o valor para o comeco dessa linha, A4.)
   assert.match(
-    read("../features/novo-pedido/ui/SacolaLinha.tsx"),
+    read("../features/novo-pedido/ui/Sacola.tsx"),
     /\{line\.summary \? \(\s*<span className="np-ch">\s*<span className="np-pr np-pr-ch">\{total\}<\/span>\s*\{line\.summary\}\s*<\/span>\s*\) : null\}/,
   );
 });
@@ -374,9 +372,6 @@ test("os dois catalogos falam do seletor", () => {
     // "Tirar a linha" do Editar pedido mora na parte dele.
     const edit = read(`../i18n/locales/parts/${locale}.ordersEdit.ts`);
     assert.match(edit, /dropLine:/, `${locale} sem orders.edit.dropLine`);
-    // `sell` saiu do nucleo (16/11/2026): o texto da tela Vender viaja no chunk
-    // da secao (`components/sell/sell-locale.ts`), lido da parte dela.
-    const sellPart = read(`../i18n/locales/parts/${locale}.sell.ts`);
-    assert.match(sellPart, /needsChoice:/, `${locale} sem sell.needsChoice`);
+    assert.match(catalog, /needsChoice:/, `${locale} sem sell.needsChoice`);
   }
 });

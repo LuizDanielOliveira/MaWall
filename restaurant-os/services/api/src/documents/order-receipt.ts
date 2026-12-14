@@ -11,8 +11,6 @@ import type {
   DocumentEnvelope,
   OrderReceiptDocumentData,
 } from './documents.types';
-import { sortModifiersByMenu } from '../orders/modifier-menu-order';
-import { MENU_ORDER_PRODUCT_INCLUDE } from '../orders/order-item-modifiers-menu-order';
 
 const code = (prefix: string, id: string) =>
   `${prefix}-${id.slice(0, 6).toUpperCase()}`;
@@ -72,10 +70,7 @@ export async function buildOrderReceipt(
         select: {
           quantity: true,
           notes: true,
-          // Os passos com a data e o id do vinculo: o empate de passos sai
-          // pelo produto, igual na comanda e na cozinha, e nao pelo uuid das
-          // opcoes que o `orderBy` abaixo traz (`modifier-menu-order.ts`).
-          product: { select: { name: true, ...MENU_ORDER_PRODUCT_INCLUDE } },
+          product: { select: { name: true } },
           modifiers: {
             where: { tenantId: user.tenantId, branchId },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -83,8 +78,6 @@ export async function buildOrderReceipt(
               groupNameSnapshot: true,
               nameSnapshot: true,
               quantity: true,
-              createdAt: true,
-              modifier: { select: { modifierGroupId: true, sortOrder: true } },
             },
           },
         },
@@ -119,11 +112,7 @@ export async function buildOrderReceipt(
     quantity: item.quantity,
     name: item.product.name,
     notes: textOrNull(item.notes),
-    // Na ordem do cardapio, nao na do uuid (`modifier-menu-order.ts`).
-    modifiers: sortModifiersByMenu(
-      item.modifiers,
-      item.product.modifierGroups,
-    ).map((modifier) => ({
+    modifiers: item.modifiers.map((modifier) => ({
       group: modifier.groupNameSnapshot,
       name:
         modifier.quantity > 1

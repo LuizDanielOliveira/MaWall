@@ -1,7 +1,7 @@
 import {
   BillStatus,
-  OrderChannel,
   PaymentMethod,
+  type OrderChannel,
   type Prisma,
 } from '@prisma/client';
 import {
@@ -148,34 +148,6 @@ export function planChannelBill(input: {
 }
 
 /**
- * O canal da CONTA de um pedido de canal: o do pedido, menos no salao.
- *
- * `Bill_origin_check` (migration 20260710160000_omnichannel_finance_couriers)
- * diz que conta DINE_IN e conta de MESA: tem `tableSessionId` e nao tem
- * `orderId`. A conta do pedido de canal e o oposto — nasce do pedido, sem mesa
- * —, entao o pedido de salao do iFood (orderType INDOOR/DINE_IN, materializado
- * como `OrderChannel.DINE_IN`) nao cabia nela. Ate 16/11/2026 o INSERT violava
- * a CHECK, abortava a transacao da sincronizacao e levava junto os outros
- * pedidos da loja (H-1).
- *
- * BALCAO e a leitura que nao exige migracao e que nao mente sobre o dinheiro:
- * venda presencial, sem mesa, recebida ali (ou no aplicativo). O resto do
- * sistema de contas le "DINE_IN" como "tem mesa" (a declaracao de recibo, por
- * exemplo, exige a sessao), e afrouxar a CHECK ensinaria essas leituras a
- * mentir.
- *
- * O PEDIDO continua DINE_IN, de proposito: e o canal do pedido que faz o pronto
- * obrigatorio sair para o iFood e que tira o pedido da Central de Rotas. O
- * salao do marketplace segue separavel no relatorio pela origem do pedido
- * (IFOOD/NINETYNINE_FOOD) junto com o canal DINE_IN dele.
- */
-export function channelBillChannel(orderChannel: OrderChannel): OrderChannel {
-  return orderChannel === OrderChannel.DINE_IN
-    ? OrderChannel.COUNTER
-    : orderChannel;
-}
-
-/**
  * Grava a conta do pedido de canal DENTRO da transacao do chamador.
  *
  * Dentro, e nao depois, pelo mesmo motivo que a comanda e a entrega ja estao la:
@@ -290,9 +262,7 @@ export async function openChannelBillWithin(
       // conta para a mesma venda.
       tableSessionId: null,
       orderId: input.orderId,
-      // Nunca DINE_IN: sem mesa, a CHECK do banco recusa (ver
-      // `channelBillChannel`).
-      channel: channelBillChannel(input.channel),
+      channel: input.channel,
       // A RECEBER nasce PAYMENT_REQUESTED e nao OPEN: nao ha mesa consumindo, o
       // valor ja esta fechado e o proximo gesto e receber. OPEN ainda faria
       // `recalculateBill` recalcular a taxa de servico da filial sobre uma venda

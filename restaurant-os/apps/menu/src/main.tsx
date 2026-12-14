@@ -43,7 +43,6 @@ import "./checkout-experience.css";
 // o Vite empacota-las; a posicao documenta a hierarquia real.
 import "./shop-app.css";
 import "./shop-catalog.css";
-import "./shop-home-v6.css";
 import "./shop-account.css";
 import "./shop-order.css";
 import "./error-boundary.css";

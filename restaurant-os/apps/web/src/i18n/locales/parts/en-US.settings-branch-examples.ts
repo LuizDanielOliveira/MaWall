@@ -112,9 +112,6 @@ export const branchExampleLabels = {
     directOff: "The flow passes through preparation before becoming ready.",
     deliveredOn: "Delivered tickets remain visible in the KDS.",
     deliveredOff: "Delivered tickets leave the KDS.",
-    // The ready-by-time scene arrives with the lazy piece (`settingsReady`);
-    // only the name of the field it needs lives here.
-    prep: "Store prep time",
   },
   bookings: {
     example: "Example reservation",

@@ -15,7 +15,6 @@ import {
   PaymentMethod,
   PaymentReversalKind,
   Prisma,
-  RefundIntentStatus,
   TableSessionStatus,
   TableStatus,
 } from '@prisma/client';
@@ -51,11 +50,6 @@ import {
 import { RealtimeService } from '../realtime/realtime.service';
 import { billRealtimeRef } from '../realtime/realtime-refs';
 import { ORDER_ITEM_OMIT, ORDER_PRODUCT_OMIT } from '../orders/order-read-omit';
-import {
-  entriesInMenuOrder,
-  MENU_ORDER_MODIFIERS,
-  MENU_ORDER_PRODUCT_INCLUDE,
-} from '../orders/order-item-modifiers-menu-order';
 import { SettingsService } from '../settings/settings.service';
 import { StockService } from '../inventory/stock.service';
 import { CashWalletService } from '../cash-registers/cash-wallet.service';
@@ -71,20 +65,7 @@ import { IdempotencyService } from '../domain-events/idempotency.service';
 import { requireIdempotencyKey } from '../domain-events/idempotency-key';
 import { MONEY_COMMAND_SCOPES } from '../domain-events/money-command-scopes';
 import { assertBillTotalCoversPaid } from './bill-financial-floor';
-import {
-  billNeedsHouseServicePercent,
-  billServiceFeeCents,
-} from './bill-service-fee';
-import { billItemsCents } from './bill-discount-floor';
 import { ApplyDiscountDto } from './dto/apply-discount.dto';
-import { AdjustServiceDto } from './dto/adjust-service.dto';
-import type { Approver } from '../auth/approval-grant.service';
-import {
-  checkBranchDiscountLimit,
-  discountApprovalRefusal,
-  normalizeAdjustmentReason,
-  type DiscountLimitCheck,
-} from '../orders/order-adjustments';
 import { BillQueryDto, BillScope, BillSortMode } from './dto/bill-query.dto';
 import { CloseBillDto } from './dto/close-bill.dto';
 import { RegisterPaymentDto } from './dto/register-payment.dto';
@@ -93,103 +74,6 @@ import { RequestPaymentDto } from './dto/request-payment.dto';
 import { BillSplitInputMode, type SplitBillDto } from './dto/split-bill.dto';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { DELIVERY_WITHOUT_DOOR_CODE } from '../delivery/delivery-door-code';
-import { OrderAmendService } from '../orders/order-amend.service';
-import { BillEventType } from './bill-events';
-import { isChannelOrderOrigin } from '../orders/channel-origin';
-
-/**
- * DEVOLUCAO EM CURSO (12/11/2026, revisao do #523). A entrega cancelada com
- * Pix integrado abre a devolucao na PROPRIA transacao do cancelamento
- * (`createForPaidDeliveryWithin`); ate ela terminar, o dinheiro ainda esta no
- * meio do caminho. `DEAD_LETTER` conta como em curso: ninguem devolveu nada e
- * um humano ainda vai tentar de novo.
- */
-const REFUND_IN_PROGRESS_STATUSES: RefundIntentStatus[] = [
-  RefundIntentStatus.PENDING,
-  RefundIntentStatus.PROCESSING,
-  RefundIntentStatus.RETRYING,
-  RefundIntentStatus.DEAD_LETTER,
-];
-
-/** O "fechar sem receber": a conta, o pedido dela e o motivo. */
-type VoidScope = {
-  user: JwtPayload;
-  branchId: string;
-  billId: string;
-  orderId: string;
-  reason: string;
-};
-
-const voidOrderSelect = {
-  status: true,
-  origin: true,
-  items: { select: { status: true, kitchenStationId: true } },
-} satisfies Prisma.OrderSelect;
-
-/**
- * O QUE O "FECHAR SEM RECEBER" FAZ COM O PEDIDO (revisao do #523), NESTA
- * ORDEM — e a ordem e a regra:
- * 1. `CANCELLED`: ja cancelado, com a conta ainda aberta — so a conta cai;
- * 2. `DELIVERED` pelo status do PEDIDO (inclusive do iFood terminal) — so a
- *    conta cai, pedido e estoque ficam;
- * 3. `CHANNEL`: pedido do iFood ainda VIVO — recusa, cancela-se pelo iFood,
- *    tenha ou nao item entregue (cancelar itens dele aqui seria cancelar
- *    localmente uma venda que o parceiro ainda considera viva);
- * 4. `DELIVERED` por ITEM (misto: algum item com praca entregue; o item sem
- *    praca nasce entregue no balcao e nao conta) — os nao entregues saem e a
- *    conta cai;
- * 5. `CANCEL`: cancela pela porta do cancelamento do pedido.
- */
-function voidOrderMode(order: {
-  status: OrderStatus;
-  origin: string;
-  items: Array<{ status: string; kitchenStationId: string | null }>;
-}): 'CANCELLED' | 'DELIVERED' | 'CHANNEL' | 'CANCEL' {
-  if (order.status === OrderStatus.CANCELLED) return 'CANCELLED';
-  if (order.status === OrderStatus.DELIVERED) return 'DELIVERED';
-  if (isChannelOrderOrigin(order.origin)) return 'CHANNEL';
-  if (
-    order.items.some(
-      (item) => item.kitchenStationId !== null && item.status === 'DELIVERED',
-    )
-  ) {
-    return 'DELIVERED';
-  }
-  return 'CANCEL';
-}
-
-/**
- * Sentinela so para quem constroi o servico por posicao (specs). Em producao
- * o container INJETA o `OrderAmendService` — sem `@Optional()`: ligacao
- * quebrada derruba o boot, em vez de virar 503 no caixa.
- */
-const ORDER_CANCELLATION_NOT_WIRED = {
-  cancel: () => {
-    throw new ServiceUnavailableException({
-      code: 'ORDER_CANCELLATION_UNAVAILABLE',
-      message: 'Cancelamento do pedido indisponível.',
-    });
-  },
-} as unknown as OrderAmendService;
-
-function billChangedWhileVoiding() {
-  return new ConflictException({
-    code: 'BILL_HAS_PAYMENT',
-    message: 'A conta mudou enquanto era fechada. Atualize e tente novamente.',
-  });
-}
-
-function deliveryNotCancelled() {
-  return new ConflictException({
-    code: 'DELIVERY_NOT_CANCELLED',
-    message:
-      'A entrega desta conta não está cancelada. Receba o pagamento normalmente.',
-  });
-}
-
-/** Motivo do cancelamento do pedido quando o caixa nao escreve um. */
-const VOID_CANCELLED_DELIVERY_REASON =
-  'Entrega cancelada: conta fechada sem receber';
 
 const PERMANENT_PAYMENT_IDEMPOTENCY_EXPIRY = new Date(
   '9999-12-31T23:59:59.999Z',
@@ -376,7 +260,6 @@ export class BillsService {
     @Optional()
     private readonly idempotencyService?: IdempotencyService,
     @Optional() private readonly config?: ConfigService,
-    private readonly orderCancellation: OrderAmendService = ORDER_CANCELLATION_NOT_WIRED,
   ) {}
 
   private getBranchId(user: JwtPayload) {
@@ -586,11 +469,9 @@ export class BillsService {
         .map((bill) => bill.id);
       const records = await this.prisma.bill.findMany({
         where: { id: { in: pageIds } },
-        include: this.billReadInclude(),
+        include: this.billInclude(),
       });
-      const recordById = new Map(
-        records.map((bill) => [bill.id, entriesInMenuOrder(bill)]),
-      );
+      const recordById = new Map(records.map((bill) => [bill.id, bill]));
 
       return {
         data: pageIds
@@ -622,15 +503,13 @@ export class BillsService {
         orderBy,
         skip: (page - 1) * limit,
         take: limit,
-        include: this.billReadInclude(),
+        include: this.billInclude(),
       }),
       this.prisma.bill.count({ where }),
     ]);
 
     return {
-      data: data.map((bill) =>
-        withReceivedSplitState(entriesInMenuOrder(bill)),
-      ),
+      data: data.map(withReceivedSplitState),
       total,
       page,
       limit,
@@ -646,14 +525,14 @@ export class BillsService {
         tenantId: user.tenantId,
         branchId,
       },
-      include: this.billReadInclude(),
+      include: this.billInclude(),
     });
 
     if (!bill) {
       throw new NotFoundException('Conta não encontrada');
     }
 
-    return withReceivedSplitState(entriesInMenuOrder(bill));
+    return withReceivedSplitState(bill);
   }
 
   async findOne(user: JwtPayload, billId: string) {
@@ -665,14 +544,14 @@ export class BillsService {
         tenantId: user.tenantId,
         branchId,
       },
-      include: this.billReadInclude(),
+      include: this.billInclude(),
     });
 
     if (!bill) {
       throw new NotFoundException('Conta não encontrada');
     }
 
-    return withReceivedSplitState(entriesInMenuOrder(bill));
+    return withReceivedSplitState(bill);
   }
 
   async recalculateBySession(user: JwtPayload, tableSessionId: string) {
@@ -1185,233 +1064,8 @@ export class BillsService {
     return fullBill;
   }
 
-  /**
-   * O SERVICO DESTA CONTA (10/11/2026). Decisao do dono: o caixa TIRA o
-   * servico da mesa sozinho, com motivo; outro percentual e do gerente
-   * (`bill.service.adjust`, ou o comprovante dele). `null` volta ao da casa.
-   * Mesmas travas do desconto: conta aberta e sem cobranca viva.
-   */
-  async adjustService(
-    user: JwtPayload,
-    billId: string,
-    dto: AdjustServiceDto,
-    authorize: (
-      tx: Prisma.TransactionClient,
-      percent: number,
-    ) => Promise<Approver | null>,
-  ) {
+  async applyDiscount(user: JwtPayload, billId: string, dto: ApplyDiscountDto) {
     const branchId = this.getBranchId(user);
-    const percent = dto.servicePercent;
-    if (
-      percent !== null &&
-      (!Number.isInteger(percent) || percent < 0 || percent > 20)
-    ) {
-      throw new BadRequestException({
-        statusCode: 400,
-        code: 'SERVICE_PERCENT_INVALID',
-        message: 'O serviço vai de 0% a 20%.',
-      });
-    }
-    const reasoned =
-      percent === null ? null : normalizeAdjustmentReason(dto.reason, dto.note);
-    // "Sem servico" (0) e o mesmo % da casa sao do caixa (regra do dono); so
-    // OUTRO percentual pede o gerente (comprovante ou o step-up dele).
-    const housePercent =
-      percent === null || percent === 0
-        ? null
-        : (
-            await this.settingsService.ensureBranchSettings(
-              user.tenantId,
-              branchId,
-            )
-          ).serviceFeePercent;
-    const needsManager =
-      percent !== null && percent !== 0 && percent !== housePercent;
-    const bill = await this.getBillForAction(user.tenantId, branchId, billId);
-    /*
-     * SO A CONTA DE MESA (revisao do #527, 11/11/2026). Balcao, entrega e
-     * canal nao tem servico: o percentual cairia sobre a taxa e o acrescimo, e
-     * no pedido pre-pago do iFood subiria o total acima do que ja foi pago.
-     */
-    if (!bill.tableSessionId) {
-      throw recusa(
-        'SERVICE_TABLE_ONLY',
-        'O serviço só se ajusta na conta de mesa.',
-      );
-    }
-    if (bill.status === BillStatus.CANCELLED) {
-      throw recusa('BILL_CANCELLED', 'Conta cancelada');
-    }
-    if (bill.status === BillStatus.CLOSED || bill.closedAt) {
-      throw recusa('BILL_ALREADY_CLOSED', 'Conta já fechada');
-    }
-    await this.prisma.$transaction(async (tx) => {
-      const locked = await lockBillForUpdate(
-        tx,
-        user.tenantId,
-        branchId,
-        bill.id,
-      );
-      if (!locked) throw new NotFoundException('Conta não encontrada.');
-      const current = await tx.bill.findFirst({
-        where: { id: bill.id, tenantId: user.tenantId, branchId },
-        select: {
-          id: true,
-          status: true,
-          closedAt: true,
-          totalCents: true,
-          serviceFeeCents: true,
-          serviceFeeOverridePercent: true,
-          tableSessionId: true,
-        },
-      });
-      if (!current) throw new NotFoundException('Conta não encontrada.');
-      if (
-        current.status === BillStatus.CANCELLED ||
-        current.status === BillStatus.CLOSED ||
-        current.closedAt
-      ) {
-        throw new ConflictException(
-          'O estado da conta mudou. Atualize a tela antes de mudar o serviço.',
-        );
-      }
-      await this.assertNoLiveChargeWithin(tx, user.tenantId, branchId, bill.id);
-      const approver = needsManager ? await authorize(tx, percent) : null;
-      await tx.bill.update({
-        where: { id: bill.id, tenantId: user.tenantId },
-        data: {
-          serviceFeeOverridePercent: percent,
-          serviceReason: reasoned?.reason ?? null,
-          serviceNote: reasoned?.note ?? null,
-          serviceApprovedById: approver?.id ?? null,
-          serviceApprovedByName: approver?.name ?? null,
-        },
-      });
-      const recalculated = await this.recalculateBill(
-        tx,
-        bill.id,
-        user.tenantId,
-        branchId,
-      );
-      await this.reproportionSplits(
-        tx,
-        user.tenantId,
-        branchId,
-        bill.id,
-        recalculated.totalCents,
-        current.totalCents - recalculated.totalCents,
-      );
-      if (current.tableSessionId) {
-        await tx.tableSessionEvent.create({
-          data: {
-            tenantId: user.tenantId,
-            branchId,
-            tableSessionId: current.tableSessionId,
-            type: 'bill.service_adjusted',
-            message:
-              percent === null
-                ? 'Serviço da casa'
-                : percent === 0
-                  ? 'Sem serviço'
-                  : 'Serviço ' + String(percent) + '%',
-            createdBy: user.sub,
-            metadata: this.toJson({
-              billId: bill.id,
-              servicePercent: percent,
-              serviceFeeCents: recalculated.serviceFeeCents,
-              totalCents: recalculated.totalCents,
-            }),
-          },
-        });
-      }
-      await this.auditLogService.createWithin(tx, {
-        tenantId: user.tenantId,
-        branchId,
-        userId: effectiveActorId(user),
-        action: 'bill.service_adjusted',
-        entity: 'Bill',
-        entityId: bill.id,
-        before: this.toJson({
-          serviceFeeCents: current.serviceFeeCents,
-          serviceFeeOverridePercent: current.serviceFeeOverridePercent,
-          totalCents: current.totalCents,
-        }),
-        after: this.toJson({
-          serviceFeeCents: recalculated.serviceFeeCents,
-          serviceFeeOverridePercent: percent,
-          totalCents: recalculated.totalCents,
-        }),
-        metadata: this.toJson(
-          withAuditSubject(user, {
-            reason: reasoned?.reason ?? null,
-            note: reasoned?.note ?? null,
-            approvedBy: approver?.id ?? null,
-          }),
-        ),
-      });
-    });
-    const fullBill = await this.findOne(user, bill.id);
-    this.realtimeService.emitToBranch(user.tenantId, branchId, 'bill.updated', {
-      bill: billRealtimeRef(fullBill),
-    });
-    this.realtimeService.emitToSession(
-      user.tenantId,
-      branchId,
-      bill.tableSessionId,
-      'bill.updated',
-      { bill: billRealtimeRef(fullBill) },
-    );
-    return fullBill;
-  }
-
-  /** A trava do desconto: cobranca viva (maquininha ou online) congela o total. */
-  private async assertNoLiveChargeWithin(
-    tx: Prisma.TransactionClient,
-    tenantId: string,
-    branchId: string,
-    billId: string,
-  ) {
-    const activeCharge = await tx.paymentCharge.findFirst({
-      where: {
-        tenantId,
-        branchId,
-        billId,
-        status: { in: ['PENDING', 'PAID', 'DISPUTED'] },
-      },
-      select: { id: true, rail: true },
-    });
-    if (!activeCharge) return;
-    if (activeCharge.rail === 'TERMINAL')
-      throw new ConflictException({
-        code: 'TERMINAL_CHARGE_LIVE_LOCK',
-        message:
-          'Cancele ou concilie a cobranca na maquininha antes de alterar o total da conta.',
-      });
-    throw new ConflictException(
-      'Existe uma cobranca online ativa. Concilie-a antes de alterar o total da conta.',
-    );
-  }
-
-  async applyDiscount(
-    user: JwtPayload,
-    billId: string,
-    dto: ApplyDiscountDto,
-    /**
-     * Quem autoriza, DENTRO da transacao (comprovante do gerente, ou o
-     * proprio step-up de quem tem `bill.discount.high`). So e chamado quando o
-     * desconto precisa do gerente: alto (`options.high`) ou acima do limite
-     * da filial. Ausente nesse caso = `APPROVAL_REQUIRED`.
-     */
-    authorize?: (
-      tx: Prisma.TransactionClient,
-      check: DiscountLimitCheck,
-    ) => Promise<Approver | null>,
-    options: { high?: boolean } = {},
-  ) {
-    const branchId = this.getBranchId(user);
-    const reasoned = dto.reason
-      ? normalizeAdjustmentReason(dto.reason, dto.note)
-      : null;
 
     const bill = await this.getBillForAction(user.tenantId, branchId, billId);
 
@@ -1432,7 +1086,7 @@ export class BillsService {
         'Descontos estão desabilitados nas configurações da filial.',
       );
     }
-    if (settings.requireDiscountReason && !dto.note?.trim() && !reasoned) {
+    if (settings.requireDiscountReason && !dto.note?.trim()) {
       throw new BadRequestException('Informe o motivo do desconto.');
     }
     await this.prisma.$transaction(async (tx) => {
@@ -1504,48 +1158,22 @@ export class BillsService {
           'Existe uma cobranca online ativa. Concilie-a antes de alterar o total da conta.',
         );
       }
-      /*
-       * O DESCONTO E SO SOBRE OS ITENS (decisao do dono, 10/11/2026). Na conta
-       * de um pedido (balcao, retirada, entrega, canal) as linhas sem item sao
-       * a taxa de entrega, o acrescimo e o residual do canal: o desconto nao
-       * pode passar dos itens e comer essas linhas.
-       */
-      const itemsCents = billItemsCents(current);
-      /*
-       * O LIMITE DA FILIAL SOBRE OS ITENS, pela mesma funcao da criacao do
-       * pedido (decisao do dono, 11/11/2026: "gerente pode passar"). Acima do
-       * limite nao e mais recusa definitiva: e `APPROVAL_REQUIRED`, e com o
-       * gerente vale ate 100% dos itens.
-       */
-      const check = checkBranchDiscountLimit(
-        settings,
-        dto.discountCents,
-        itemsCents,
+      const subtotalCents = current.items.reduce(
+        (total, item) => total + item.totalCents,
+        0,
       );
-      const needsManager =
-        dto.discountCents > 0 && (options.high === true || check.overLimit);
-      let approver: Approver | null = null;
-      if (needsManager) {
-        if (!authorize) {
-          throw discountApprovalRefusal(
-            check.overLimit ? 'OVER_BRANCH_LIMIT' : 'HIGH_AMOUNT',
-            check,
-          );
-        }
-        approver = await authorize(tx, check);
+      const discountPercent =
+        subtotalCents > 0 ? (dto.discountCents / subtotalCents) * 100 : 0;
+      if (discountPercent > settings.defaultDiscountLimitPercent) {
+        throw recusa(
+          'BILL_DISCOUNT_OVER_LIMIT',
+          `Desconto de ${Math.round(discountPercent)}% excede o limite de ${settings.defaultDiscountLimitPercent}% permitido nas configurações.`,
+        );
       }
-      const kept = dto.discountCents > 0;
       await tx.bill.update({
         where: { id: bill.id },
         data: {
           discountCents: dto.discountCents,
-          // O porque do desconto (10/11/2026). Sem motivo novo, a nota antiga
-          // continua so na trilha, como sempre.
-          discountReason: kept ? (reasoned?.reason ?? null) : null,
-          discountNote: kept ? (reasoned?.note ?? null) : null,
-          discountApprovedById: kept ? (approver?.id ?? null) : null,
-          discountApprovedByName: kept ? (approver?.name ?? null) : null,
-          discountOverLimit: kept && check.overLimit,
         },
       });
 
@@ -1598,26 +1226,10 @@ export class BillsService {
         action: 'bill.discount_applied',
         entity: 'Bill',
         entityId: bill.id,
-        // O desconto ANTERIOR inteiro (motivo, gerente, "acima do limite"):
-        // as colunas sao sobrescritas por este, a trilha nao.
-        before: this.toJson({
-          ...before,
-          discountReason: current.discountReason,
-          // `note` e a chave que a redacao da trilha conhece; o gerente vai
-          // so por id (o nome copiado sai na anonimizacao, a trilha nao).
-          note: current.discountNote,
-          discountApprovedById: current.discountApprovedById,
-          discountOverLimit: current.discountOverLimit,
-        }),
+        before: this.toJson(before),
         after: this.toJson(recalculated),
         metadata: this.toJson(
-          withAuditSubject(user, {
-            note: dto.note ?? null,
-            reason: reasoned?.reason ?? null,
-            approvedBy: approver?.id ?? null,
-            overLimit: check.overLimit,
-            limitPercent: check.limitPercent,
-          }),
+          withAuditSubject(user, { note: dto.note ?? null }),
         ),
       });
 
@@ -2074,7 +1686,6 @@ export class BillsService {
         );
       }
 
-      let cancelledDeliveryAcknowledged = false;
       // A conta ja esta sob FOR UPDATE por `recalculateBill`. Entrega vem
       // depois dela na hierarquia global; cancelamento usa a mesma ordem. A
       // releitura sob as duas travas elimina os dois interleavings perigosos:
@@ -2104,32 +1715,11 @@ export class BillsService {
             },
             select: { status: true },
           });
-          if (
-            delivery?.status === 'CANCELLED' &&
-            dto.acknowledgeCancelledDelivery !== true
-          ) {
+          if (delivery?.status === 'CANCELLED') {
             throw new ConflictException({
               code: 'DELIVERY_CANCELLED_PAYMENT_BLOCKED',
               message:
                 'A entrega foi cancelada. Nenhum novo pagamento pode ser registrado nesta conta.',
-            });
-          }
-          // Entrega cancelada com o "receber mesmo assim" explicito do caixa:
-          // o pagamento entra e fica marcado na auditoria.
-          if (delivery?.status === 'CANCELLED') {
-            cancelledDeliveryAcknowledged = true;
-            /*
-             * DEVOLUCAO EM CURSO TRAVA O "RECEBER MESMO ASSIM" (revisao do
-             * #523). Conta de R$ 100 com Pix de R$ 40 liquidado: a entrega
-             * cancelada abre a devolucao dos R$ 40; se o caixa recebe R$ 60
-             * agora, a conta fecha paga e a devolucao estorna R$ 40 DEPOIS,
-             * numa conta fechada de R$ 100 com R$ 60 no caixa.
-             */
-            await this.assertNoRefundInProgressWithin(tx, {
-              tenantId: user.tenantId,
-              branchId,
-              billId: bill.id,
-              deliveryId: deliveryRef.id,
             });
           }
         }
@@ -2560,29 +2150,9 @@ export class BillsService {
             changeCents,
             cashRegisterId: openCashRegister?.id ?? null,
             billSplitId: dto.billSplitId ?? null,
-            ...(cancelledDeliveryAcknowledged
-              ? { cancelledDeliveryAcknowledged: true }
-              : {}),
           }),
         ),
       });
-      if (cancelledDeliveryAcknowledged) {
-        await this.auditLogService.createWithin(tx, {
-          tenantId: user.tenantId,
-          branchId,
-          userId: effectiveActorId(user),
-          action: 'bill.payment_on_cancelled_delivery',
-          entity: 'Bill',
-          entityId: bill.id,
-          metadata: this.toJson(
-            withAuditSubject(user, {
-              method: dto.method,
-              amountCents: creditedCents,
-              deliveryId: paidDelivery.id,
-            }),
-          ),
-        });
-      }
 
       // Sob o kernel transacional, quem conclui a linha e o proprio kernel,
       // nesta mesma transacao e sob a cerca do `leaseOwner`. Concluir aqui
@@ -3098,9 +2668,6 @@ export class BillsService {
   }
 
   async close(user: JwtPayload, billId: string, dto: CloseBillDto) {
-    if (dto.voidCancelledDelivery === true) {
-      return this.voidCancelledDeliveryBill(user, billId, dto);
-    }
     const branchId = this.getBranchId(user);
 
     const [bill, regionalization] = await Promise.all([
@@ -3393,393 +2960,6 @@ export class BillsService {
   }
 
   /**
-   * "FECHAR SEM RECEBER" A CONTA DE UMA ENTREGA CANCELADA.
-   *
-   * A conta ficava pendente para sempre: a entrega cancelada recusa pagamento
-   * e o fechamento exige a conta PAGA, e o caixa nao fechava. So `bill.close`
-   * autoriza (decisao do dono, 12/11/2026: "Caixa fecha sozinho").
-   *
-   * O PEDIDO CAI JUNTO, PELA PORTA DO CANCELAMENTO (revisao do #523). Ate
-   * aqui a conta caia sozinha por um CAS e o pedido ficava SENT/READY: na
-   * fila da cozinha, nos relatorios (que cortam por `status != CANCELLED`) e
-   * com o estoque baixado. Agora o "fechar sem receber" e o cancelamento do
-   * pedido enviado (`OrderAmendService.cancel`) com as regras desta conta por
-   * dentro: aviso CANCELADA por praca, o estoque do que nao virou prato volta
-   * (o prato pronto e desperdicio), a conta cai pelo CAS de `paidCents: 0` e
-   * o evento `order.cancelled` sai — tudo numa transacao, sob conta -> pedido
-   * -> entrega, a mesma ordem do pagamento e do cancelamento da entrega.
-   *
-   * Recusa com dinheiro registrado, cobranca viva ou DEVOLUCAO EM CURSO:
-   * dinheiro no meio do caminho e estorno no caixa, nao perdao.
-   *
-   * AS GUARDAS DE DINHEIRO VEM PRIMEIRO, sob a trava da conta: entrega
-   * cancelada, pago recalculado zero, nenhuma cobranca viva, nenhuma
-   * devolucao em curso. So depois o PEDIDO, conforme o estado dele:
-   * - cancelavel (inclusive o pedido do link pago online cujo dinheiro ja
-   *   voltou): cancela pela porta do cancelamento, como acima;
-   * - JA ENTREGUE (pedido DELIVERED ou item com praca DELIVERED — o motoboy
-   *   tocou "Entreguei", o acerto nao veio, a casa cancelou a corrida): o que
-   *   saiu fica (e perda); o que ainda estava na praca SAI pela retirada da
-   *   alteracao do pedido; e a CONTA cai pelo mesmo CAS de `paidCents: 0`;
-   * - JA CANCELADO com a conta aberta: so a CONTA cai. A trilha diz
-   *   `orderLeft` e, no entregue, quantos itens ficaram e quantos sairam;
-   * - do iFood ainda vivo: recusa, cancela-se pelo iFood.
-   * Sem isto, as recusas de EDICAO do pedido voltavam a prender a conta e o
-   * fechamento do caixa, que e o defeito que este caminho existe para fechar.
-   */
-  private async voidCancelledDeliveryBill(
-    user: JwtPayload,
-    billId: string,
-    dto: CloseBillDto,
-  ) {
-    const branchId = this.getBranchId(user);
-    const bill = await this.getBillForAction(user.tenantId, branchId, billId);
-    if (bill.status === BillStatus.CANCELLED) {
-      throw recusa('BILL_CANCELLED', 'Conta cancelada');
-    }
-    if (bill.status === BillStatus.CLOSED || bill.closedAt) {
-      throw recusa('BILL_ALREADY_CLOSED', 'Conta já fechada');
-    }
-    const orderId = bill.orderId;
-    if (!orderId) {
-      throw new BadRequestException(
-        'Só a conta de uma entrega cancelada fecha sem receber.',
-      );
-    }
-    // Leitura sem trava so para a recusa certa sair primeiro: uma entrega
-    // ainda na rua cairia no "A entrega já saiu" do cancelamento do pedido.
-    // A decisao de verdade e refeita sob as travas, la dentro.
-    const preflight = await this.prisma.deliveryOrder.findFirst({
-      where: { tenantId: user.tenantId, branchId, orderId },
-      select: { status: true },
-    });
-    if (!preflight) {
-      throw new BadRequestException(
-        'Só a conta de uma entrega cancelada fecha sem receber.',
-      );
-    }
-    if (preflight.status !== 'CANCELLED') throw deliveryNotCancelled();
-    const orderNow = await this.prisma.order.findFirst({
-      where: { id: orderId, tenantId: user.tenantId, branchId },
-      select: voidOrderSelect,
-    });
-    if (!orderNow) {
-      throw new BadRequestException(
-        'Só a conta de uma entrega cancelada fecha sem receber.',
-      );
-    }
-    const note = dto.note?.trim() ?? '';
-    const reason =
-      note.length >= 3 ? note.slice(0, 200) : VOID_CANCELLED_DELIVERY_REASON;
-    const scope = { user, branchId, billId: bill.id, orderId, reason };
-
-    // AS GUARDAS DE DINHEIRO FALAM PRIMEIRO, nos dois caminhos: no que cancela
-    // o pedido, as regras de edicao rodariam antes do `within` e o caixa
-    // ouviria BILL_HAS_PAYMENT onde o certo e BILL_REFUND_IN_PROGRESS. Aqui e
-    // so a recusa certa sair primeiro; a decisao de verdade e refeita sob as
-    // travas, na escrita.
-    await this.prisma.$transaction(async (tx) => {
-      await lockBillForUpdate(tx, user.tenantId, branchId, bill.id);
-      await this.voidMoneyGuardsWithin(tx, scope);
-    });
-
-    const orderCancelled = voidOrderMode(orderNow) === 'CANCEL';
-    if (orderCancelled) {
-      await this.orderCancellation.cancel(
-        user,
-        orderId,
-        { reason },
-        {
-          source: 'BillsService.voidCancelledDelivery',
-          // O dinheiro e provado no `within`, antes de qualquer escrita.
-          prepaidMoneyResolved: true,
-          within: async (tx, order) => {
-            if (order.billId !== bill.id) throw billChangedWhileVoiding();
-            // A conta ja esta sob FOR UPDATE (cancelamento: conta -> pedido);
-            // o CAS da conta e do cancelamento, logo depois deste gancho.
-            const guards = await this.voidMoneyGuardsWithin(tx, scope);
-            await this.voidTrailWithin(tx, scope, guards, null);
-          },
-        },
-      );
-    } else {
-      const retired = await this.prisma.$transaction(async (tx) => {
-        // Conta -> pedido -> entrega: a mesma ordem do cancelamento do pedido.
-        await lockBillForUpdate(tx, user.tenantId, branchId, bill.id);
-        return this.voidBillOnlyWithin(tx, scope);
-      });
-      // Itens que sairam da praca: cozinha, bar e Pedidos ficam sabendo.
-      if (retired > 0) {
-        await this.orderCancellation.announceOrderUpdated(user, orderId);
-      }
-    }
-
-    const fullBill = await this.findOne(user, billId);
-    // Outra aba do caixa, a Central e Pedidos: o pedido cancelado ja foi
-    // avisado pelo cancelamento (`order.cancelled`); aqui vai a conta.
-    this.realtimeService.emitToBranch(user.tenantId, branchId, 'bill.updated', {
-      bill: billRealtimeRef(fullBill),
-    });
-    return fullBill;
-  }
-
-  /**
-   * O "FECHAR SEM RECEBER" QUE NAO MEXE NO PEDIDO: pedido ja entregue ou ja
-   * cancelado. Relido sob a trava; dinheiro primeiro; o iFood vivo recusa.
-   */
-  private async voidBillOnlyWithin(
-    tx: Prisma.TransactionClient,
-    scope: VoidScope,
-  ): Promise<number> {
-    const { user, branchId, billId, orderId } = scope;
-    const locked = await tx.$queryRaw<Array<{ id: string }>>(
-      Prisma.sql`SELECT "id" FROM "Order"
-          WHERE "id" = ${orderId}
-            AND "tenantId" = ${user.tenantId}
-            AND "branchId" = ${branchId}
-          FOR UPDATE`,
-    );
-    const order = await tx.order.findFirst({
-      where: { id: orderId, tenantId: user.tenantId, branchId },
-      select: { ...voidOrderSelect, bill: { select: { id: true } } },
-    });
-    if (locked.length !== 1 || !order || order.bill?.id !== billId) {
-      throw billChangedWhileVoiding();
-    }
-    const guards = await this.voidMoneyGuardsWithin(tx, scope);
-    const mode = voidOrderMode(order);
-    if (mode === 'CHANNEL') {
-      throw new ConflictException({
-        code: 'ORDER_EDIT_CHANNEL',
-        message: 'Pedido do iFood: altere ou cancele pelo iFood.',
-      });
-    }
-    // Ficou cancelavel entre a leitura e a trava: refazer pela porta certa.
-    if (mode === 'CANCEL') throw billChangedWhileVoiding();
-    /*
-     * O PEDIDO PELA METADE (revisao do #523, A): um item saiu entregue, outro
-     * ainda esta na praca. Os nao entregues saem pela retirada da alteracao do
-     * pedido (aviso CANCELADA, insumo de volta do que nao virou prato), senao
-     * a cozinha seguia fazendo comida para uma entrega cancelada e nada mais
-     * tirava o pedido da fila (a conta cancelada nao e editavel).
-     */
-    const items =
-      mode === 'DELIVERED'
-        ? await this.orderCancellation.retireUndeliveredWithin(
-            tx,
-            user,
-            orderId,
-            scope.reason,
-          )
-        : null;
-    await this.voidTrailWithin(tx, scope, guards, mode, items);
-    const voided = await tx.bill.updateMany({
-      where: {
-        id: billId,
-        tenantId: user.tenantId,
-        branchId,
-        status: { in: [BillStatus.OPEN, BillStatus.PAYMENT_REQUESTED] },
-        paidCents: 0,
-      },
-      data: {
-        status: BillStatus.CANCELLED,
-        closedAt: new Date(),
-        closedBy: user.sub,
-      },
-    });
-    if (voided.count !== 1) throw billChangedWhileVoiding();
-    return items?.retiredItems ?? 0;
-  }
-
-  /**
-   * AS GUARDAS DE DINHEIRO DO "FECHAR SEM RECEBER", nos dois caminhos e sob a
-   * trava da conta: entrega relida sob a trava dela, nenhuma devolucao em
-   * curso, nenhum dinheiro registrado nem cobranca viva.
-   */
-  private async voidMoneyGuardsWithin(
-    tx: Prisma.TransactionClient,
-    scope: VoidScope,
-  ) {
-    const { user, branchId, billId, orderId } = scope;
-    const recalculated = await this.recalculateBill(
-      tx,
-      billId,
-      user.tenantId,
-      branchId,
-    );
-    const deliveryRef = await tx.deliveryOrder.findFirst({
-      where: { tenantId: user.tenantId, branchId, orderId },
-      select: { id: true },
-    });
-    if (!deliveryRef) {
-      throw new BadRequestException(
-        'Só a conta de uma entrega cancelada fecha sem receber.',
-      );
-    }
-    await lockDeliveryForUpdate(tx, user.tenantId, branchId, deliveryRef.id);
-    const delivery = await tx.deliveryOrder.findFirst({
-      where: { id: deliveryRef.id, tenantId: user.tenantId, branchId },
-      select: { status: true },
-    });
-    if (delivery?.status !== 'CANCELLED') throw deliveryNotCancelled();
-    await this.assertNoRefundInProgressWithin(tx, {
-      tenantId: user.tenantId,
-      branchId,
-      billId,
-      deliveryId: deliveryRef.id,
-    });
-    /*
-     * A COBRANCA VIVA PODE TER FICADO NO TICKET DO LINK (revisao do #523, D):
-     * o aceite so migra para a conta a cobranca PAID/SETTLED. Um QR ainda
-     * PENDING no ticket, pago depois, chegaria orfao a uma conta cancelada.
-     */
-    const ticket = await tx.publicOrderTicket.findFirst({
-      where: { tenantId: user.tenantId, branchId, orderId },
-      select: { id: true },
-    });
-    const chargeTargets: Prisma.PaymentChargeWhereInput[] = [{ billId }];
-    if (ticket) chargeTargets.push({ publicOrderTicketId: ticket.id });
-    const liveCharge = await tx.paymentCharge.findFirst({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-        OR: chargeTargets,
-        status: { in: ['PENDING', 'PAID', 'DISPUTED'] },
-      },
-      select: { id: true },
-    });
-    if (liveCharge) {
-      throw new ConflictException({
-        code: 'PIX_CHARGE_ACTIVE',
-        message:
-          'Há uma cobrança online ativa: concilie ou espere o QR expirar.',
-      });
-    }
-    if (recalculated.paidCents > 0) {
-      throw new ConflictException({
-        code: 'BILL_HAS_PAYMENT',
-        message:
-          'A conta já tem pagamento registrado ou cobrança em andamento. Estorne no caixa antes de fechar sem receber.',
-      });
-    }
-    return { recalculated, deliveryId: deliveryRef.id };
-  }
-
-  /**
-   * A TRILHA do "fechar sem receber": quem fechou, o valor perdoado e o que
-   * aconteceu com o pedido; e o evento `bill.cancelled`, na mesma transacao.
-   */
-  private async voidTrailWithin(
-    tx: Prisma.TransactionClient,
-    scope: VoidScope,
-    guards: {
-      recalculated: { totalCents: number; paidCents: number };
-      deliveryId: string;
-    },
-    orderLeft: 'DELIVERED' | 'CANCELLED' | null,
-    items: { deliveredItems: number; retiredItems: number } | null = null,
-  ) {
-    const { user, branchId, billId, orderId, reason } = scope;
-    const { recalculated, deliveryId } = guards;
-    const forgivenCents = Math.max(
-      0,
-      recalculated.totalCents - recalculated.paidCents,
-    );
-    const outcome = {
-      totalCents: recalculated.totalCents,
-      forgivenCents,
-      reason,
-      // `null`: o pedido foi cancelado agora, pela porta do cancelamento.
-      orderLeft,
-      orderCancelled: orderLeft === null,
-      // So no pedido entregue: quantos itens ficaram e quantos sairam agora.
-      deliveredItems: items?.deliveredItems ?? null,
-      retiredItems: items?.retiredItems ?? null,
-    };
-    await this.auditLogService.createWithin(tx, {
-      tenantId: user.tenantId,
-      branchId,
-      userId: effectiveActorId(user),
-      action: 'bill.voided_cancelled_delivery',
-      entity: 'Bill',
-      entityId: billId,
-      before: this.toJson(recalculated),
-      metadata: this.toJson(
-        withAuditSubject(user, { deliveryId, orderId, ...outcome }),
-      ),
-    });
-    // O evento de dominio da conta: a projecao (BillStateView) e o outbox
-    // ficam sabendo que ela caiu, como sabem do fechamento.
-    await this.domainEventsService.appendWithin(tx, {
-      tenantId: user.tenantId,
-      branchId,
-      aggregateType: 'Bill',
-      aggregateId: billId,
-      correlationId: orderId,
-      eventType: BillEventType.Cancelled,
-      payload: this.toJson({
-        billId,
-        tableSessionId: null,
-        orderId,
-        status: BillStatus.CANCELLED,
-        paidCents: recalculated.paidCents,
-        ...outcome,
-      }),
-      metadata: this.toJson({
-        source: 'BillsService.voidCancelledDelivery',
-        deliveryId,
-      }),
-      createdBy: user.sub,
-    });
-  }
-
-  /**
-   * DEVOLUCAO EM CURSO NESTA CONTA? Procura pela conta, pela entrega e pelas
-   * cobrancas da conta: a devolucao da entrega cancelada nasce com
-   * `billId: null` e `deliveryOrderId` preenchido.
-   */
-  private async assertNoRefundInProgressWithin(
-    tx: Prisma.TransactionClient,
-    input: {
-      tenantId: string;
-      branchId: string;
-      billId: string;
-      deliveryId: string | null;
-    },
-  ) {
-    const charges = await tx.paymentCharge.findMany({
-      where: {
-        tenantId: input.tenantId,
-        branchId: input.branchId,
-        billId: input.billId,
-      },
-      select: { id: true },
-    });
-    const targets: Prisma.RefundIntentWhereInput[] = [{ billId: input.billId }];
-    if (input.deliveryId) targets.push({ deliveryOrderId: input.deliveryId });
-    if (charges.length > 0) {
-      targets.push({ paymentChargeId: { in: charges.map((c) => c.id) } });
-    }
-    const open = await tx.refundIntent.findFirst({
-      where: {
-        tenantId: input.tenantId,
-        branchId: input.branchId,
-        status: { in: REFUND_IN_PROGRESS_STATUSES },
-        OR: targets,
-      },
-      select: { id: true },
-    });
-    if (open) {
-      throw new ConflictException({
-        code: 'BILL_REFUND_IN_PROGRESS',
-        message:
-          'Há uma devolução em andamento nesta conta. Espere ela terminar para receber ou fechar.',
-        refundIntentId: open.id,
-      });
-    }
-  }
-
-  /**
    * FECHAMENTO CANÔNICO DA CONTA — o único lugar onde uma Bill vira CLOSED.
    *
    * Fechar não é escrever `status = CLOSED`. É também o gatilho de estoque da
@@ -3982,30 +3162,19 @@ export class BillsService {
       (total, item) => total + item.totalCents,
       0,
     );
-    // SEM a rede do desconto aqui, de proposito (revisao do #527, N6): este
-    // recalculo e o de pagar, fechar, estornar e pedir a conta, e nenhum deles
-    // pode ser recusado por desconto - um subtotal gravado defasado faria o
-    // caixa nao receber. A rede mora nos caminhos que TIRAM item:
-    // `OrdersService.cancel` (via `recalculateBill(..., { itemsRemoved })`) e
-    // `OrderAmendService` (previa e gravacao).
 
     // Taxa de serviço configurável: acompanha o subtotal enquanto a conta está
     // OPEN e TRAVA ao solicitar a conta (não muda contas já solicitadas/pagas).
-    // O servico DESTA conta vence o da filial (`bill-service-fee.ts`, a mesma
-    // regra de `OrdersService.recalculateBill`).
-    const housePercent = billNeedsHouseServicePercent(bill)
-      ? (
-          await this.settingsService.ensureBranchSettings(
-            bill.tenantId,
-            bill.branchId,
-          )
-        ).serviceFeePercent
-      : null;
-    const serviceFeeCents = billServiceFeeCents(
-      bill,
-      subtotalCents,
-      housePercent,
-    );
+    let serviceFeeCents = bill.serviceFeeCents;
+    if (bill.status === BillStatus.OPEN) {
+      const settings = await this.settingsService.ensureBranchSettings(
+        bill.tenantId,
+        bill.branchId,
+      );
+      serviceFeeCents = Math.round(
+        subtotalCents * (settings.serviceFeePercent / 100),
+      );
+    }
 
     const totalCents = Math.max(
       subtotalCents + serviceFeeCents - bill.discountCents,
@@ -4469,42 +3638,6 @@ export class BillsService {
               outcome: true,
               providerConfirmedAt: true,
               providerRefundedCents: true,
-            },
-          },
-        },
-      },
-    } satisfies Prisma.BillInclude;
-  }
-
-  /**
-   * A CONTA COMO AS TELAS A LEEM (14/11/2026): a de `billInclude`, mais o que
-   * por as opcoes de cada item na ordem do cardapio precisa — os passos do
-   * produto e o grupo e a posicao de cada opcao. `entriesInMenuOrder`
-   * ordena e tira esses campos, e a resposta fica igual a de antes, so que em
-   * ordem.
-   *
-   * So as leituras (`findAll`, `findBySession`, `findOne`) usam esta: a conta
-   * das acoes (`getBillForAction`) nao mostra opcao nenhuma e nao paga as duas
-   * consultas a mais (nem engorda o `before` da auditoria).
-   */
-  private billReadInclude() {
-    const include = this.billInclude();
-    const orderItem = include.items.include.orderItem;
-    return {
-      ...include,
-      items: {
-        ...include.items,
-        include: {
-          ...include.items.include,
-          orderItem: {
-            ...orderItem,
-            include: {
-              ...orderItem.include,
-              product: {
-                ...orderItem.include.product,
-                include: MENU_ORDER_PRODUCT_INCLUDE,
-              },
-              modifiers: MENU_ORDER_MODIFIERS,
             },
           },
         },

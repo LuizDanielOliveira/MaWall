@@ -5,9 +5,7 @@
  * Sem gradiente (contrato de desenho). `tudo.css` so carrega com a Tela de
  * Tudo; os primitivos usados aqui (botao, chip, cartao de raio 12 com barra
  * de 3 px, pilula) sao copiados com os MESMOS valores, e um contrato confere
- * os dois para nao se afastarem. Nada rola por dentro: tudo pagina (fora a
- * lista branca da Comanda viva, de 1280 px para cima: o cardapio, o trilho, os
- * sabores e as linhas da comanda; `test-support/novo-pedido-rolagem.mjs`).
+ * os dois para nao se afastarem. Nada rola por dentro: tudo pagina.
  */
 
 .np-scrim.ds-modal-backdrop {
@@ -21,12 +19,11 @@
   --np-pad: 16px;
   --np-gap: 12px;
   --np-sunk: color-mix(in srgb, var(--ros-text) 7%, var(--ros-surface-raised));
-  --np-cart-w: clamp(400px, calc(400px + (100vw - 1366px) * 0.45), 470px);
+  --np-cart-w: clamp(464px, calc(430px + (80vw - 1040px) / 4), 470px);
   display: flex;
   flex-direction: column;
-  /* Quadro do cardapio (o dono, 11/11/2026): a janela toda, com 16 px de margem. */
-  width: calc(100vw - 32px);
-  height: calc(100dvh - 32px);
+  width: min(clamp(1040px, 80vw, 1240px), calc(100vw - 64px));
+  height: min(clamp(680px, 85vh, 760px), calc(100dvh - 64px));
   max-width: none;
   max-height: none;
   overflow: hidden;
@@ -40,20 +37,20 @@
   animation: np-modal-in 360ms var(--ros-ease-spring) both;
 }
 
-/* O teto de 1560 x 940 so vale em tela muito alta (acima de ~1200 px). */
-@media (min-height: 1200px) {
+/* Janela baixa (notebook com a barra do navegador, 1280 x 640): a margem de
+   16 px da janela estreita, 32 px a mais para a sacola caber. */
+@media (max-height: 720px) {
   .np-modal.ds-modal[data-mode="wide"] {
-    width: min(calc(100vw - 32px), 1560px);
-    height: min(calc(100dvh - 32px), 940px);
+    height: calc(100dvh - 32px);
   }
 }
 
-/* Modo largo abaixo de 1280 px (sem `data-novo`, o sinal `desenhoNovo`): a
-   casca da producao de 11/11/2026 (o prototipo aprovado nao desenha aqui). */
-.np-modal.ds-modal[data-mode="wide"]:not([data-novo]) {
-  --np-cart-w: 464px;
-  width: calc(100vw - 32px);
-  height: min(680px, calc(100dvh - 32px));
+@media (max-width: 1279px) {
+  .np-modal.ds-modal[data-mode="wide"] {
+    --np-cart-w: 464px;
+    width: calc(100vw - 32px);
+    height: min(680px, calc(100dvh - 32px));
+  }
 }
 
 .np-modal.ds-modal[data-mode="portrait"] {
@@ -1132,11 +1129,6 @@
   flex-direction: column;
   gap: 10px;
   min-height: 0;
-}
-
-/* Esperando o detalhe, o foco mora na montagem inteira: sem anel nela. */
-.np-build[data-wait]:focus {
-  outline: none;
 }
 
 .np-build-head {
@@ -3324,322 +3316,6 @@
   }
 }
 
-/* ---------------- Ajustes (desconto, taxa, servico, acrescimo) ---------------- */
-
-@keyframes np-aj-up {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-.np-build.aj {
-  container-type: inline-size;
-  container-name: aj;
-}
-
-.aj-total {
-  margin-left: auto;
-  color: var(--ros-text-soft);
-  font-size: var(--ros-text-xs);
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-
-.aj-body {
-  display: grid;
-  flex: 1 1 auto;
-  grid-template-columns: minmax(0, 1fr) minmax(170px, 30%);
-  grid-template-rows: minmax(0, 1fr);
-  gap: 10px;
-  min-height: 0;
-}
-
-/* Coluna estreita (1024): a comanda desce para baixo da lista; com uma secao
-   aberta, mostra so o TOTAL. */
-@container aj (max-width: 560px) {
-  .aj-body {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-
-  .np-build.aj[data-open] .aj-paper > .aj-pl:not(.big) {
-    display: none;
-  }
-
-  .np-build.aj[data-open] .aj-paper > .aj-pl.big {
-    margin-top: 0;
-    padding-top: 0;
-    border-top: 0;
-  }
-}
-
-.np-modal:not([data-mode="wide"]) .aj-body {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-
-.aj-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-height: 0;
-}
-
-.aj-sec {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 6px;
-  padding: 0 0 6px;
-  border-bottom: 1px solid var(--ros-border);
-}
-
-.aj-sec[data-open] {
-  flex: 0 1 auto;
-  padding: 4px 10px 10px;
-  border: 1px solid var(--ros-border-strong);
-  border-radius: var(--ros-radius-md);
-  background: var(--ros-surface-raised);
-  animation: np-aj-up var(--ros-duration-base) var(--ros-ease-enter) both;
-}
-
-.aj-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 48px;
-  padding: 0 4px;
-  border: 0;
-  border-radius: var(--ros-radius-sm);
-  background: transparent;
-  color: var(--ros-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.aj-row:hover {
-  background: var(--ros-surface-soft);
-}
-
-.aj-row:focus-visible {
-  outline: none;
-  box-shadow: var(--ros-focus-ring);
-}
-
-.aj-row > svg {
-  flex: none;
-  color: var(--ros-text-soft);
-}
-
-.aj-row > b {
-  flex: none;
-  font-size: var(--ros-text-sm);
-  font-weight: 750;
-}
-
-.aj-row > .v {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--ros-text-soft);
-  font-size: var(--ros-text-sm);
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.aj-sec[data-tone="ok"] .aj-row > .v {
-  color: var(--ros-text);
-  font-weight: 750;
-}
-
-.aj-sec[data-tone="danger"] .aj-row > .v {
-  color: var(--ros-danger-strong);
-  font-weight: 750;
-}
-
-.aj-sec[data-tone="muted"] .aj-row > .v {
-  color: var(--ros-text-muted);
-}
-
-.aj-ed {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-}
-
-.aj-fld {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.aj-chips,
-.aj-amt {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.aj-seg button {
-  min-width: 52px;
-  padding: 0 14px;
-  font-weight: 750;
-}
-
-.aj-in {
-  flex: 1 1 96px;
-  width: auto;
-  min-width: 84px;
-  max-width: 150px;
-  font-variant-numeric: tabular-nums;
-}
-
-.aj-in.aj-in-s {
-  flex: 0 0 72px;
-  min-width: 72px;
-}
-
-.aj-calc {
-  margin: 0;
-  color: var(--ros-text-soft);
-  font-size: var(--ros-text-xs);
-  font-weight: 600;
-  line-height: 1.35;
-  font-variant-numeric: tabular-nums;
-}
-
-.aj-msg:empty {
-  display: block;
-  min-height: 0;
-  margin: 0;
-}
-
-.aj-acts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.aj-acts .np-btn[data-v="primary"] {
-  min-width: 150px;
-}
-
-.aj-acts.aj-left {
-  justify-content: flex-start;
-}
-
-.aj-deny {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 8px 10px;
-  animation: np-aj-up var(--ros-duration-base) var(--ros-ease-enter) both;
-}
-
-.aj-fb {
-  animation: np-aj-up var(--ros-duration-base) var(--ros-ease-enter) both;
-}
-
-.aj-absent {
-  margin: 2px 4px 0;
-}
-
-.aj-comanda {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-height: 0;
-}
-
-.aj-paper {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 10px 12px;
-  border: 1px dashed var(--ros-border-strong);
-  border-radius: var(--ros-radius-sm);
-  background: var(--ros-surface-soft);
-  color: var(--ros-text);
-  font: 600 var(--ros-text-xs) / 1.35 var(--ros-font-mono);
-}
-
-.aj-pl {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.aj-pl span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.aj-pl b {
-  flex: none;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-
-.aj-pl.big {
-  margin-top: 3px;
-  padding-top: 5px;
-  border-top: 1px dashed var(--ros-border-strong);
-  font-size: var(--ros-text-sm);
-  font-weight: 800;
-}
-
-.aj-pl.big b {
-  font-weight: 800;
-}
-
-.aj-pl.sm {
-  color: var(--ros-text-soft);
-}
-
-/* Sacola: o botao Ajustes e a linha do desconto nos totais. */
-#np-adj-btn[data-on] {
-  border-color: var(--ros-brand);
-}
-
-#np-adj-btn[data-on] svg {
-  color: var(--ros-brand-strong);
-}
-
-#np-adj-btn[data-bad] {
-  border-color: var(--ros-danger);
-  color: var(--ros-danger-strong);
-}
-
-#np-adj-btn[data-bad] svg {
-  color: var(--ros-danger-strong);
-}
-
-#np-adj-btn small {
-  color: var(--ros-text-soft);
-  font-size: var(--ros-text-xs);
-  font-weight: 650;
-}
-
-.np-det .aj-dl {
-  color: var(--ros-text);
-  font-weight: 700;
-  animation: np-aj-up var(--ros-duration-base) var(--ros-ease-enter) both;
-}
-
-.np-det .aj-dl.bad {
-  color: var(--ros-danger-strong);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .np-modal.ds-modal,
   .np-modal.ds-modal[data-mode="phone"],
@@ -3655,11 +3331,7 @@
   .np-qty .np-up,
   .np-qty .np-down,
   .np-pop,
-  .np-nudge,
-  .aj-sec[data-open],
-  .aj-deny,
-  .aj-fb,
-  .np-det .aj-dl {
+  .np-nudge {
     animation-name: np-fade !important;
     animation-duration: 140ms !important;
   }
@@ -3695,11 +3367,7 @@ html[data-ros-power="lite"] .np-step .np-n > span,
 html[data-ros-power="lite"] .np-qty .np-up,
 html[data-ros-power="lite"] .np-qty .np-down,
 html[data-ros-power="lite"] .np-pop,
-html[data-ros-power="lite"] .np-nudge,
-html[data-ros-power="lite"] .aj-sec[data-open],
-html[data-ros-power="lite"] .aj-deny,
-html[data-ros-power="lite"] .aj-fb,
-html[data-ros-power="lite"] .np-det .aj-dl {
+html[data-ros-power="lite"] .np-nudge {
   animation-name: np-fade !important;
   animation-duration: 140ms !important;
 }

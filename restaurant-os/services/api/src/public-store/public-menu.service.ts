@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { OrderStatus } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import {
@@ -99,22 +98,6 @@ export type PublicMenuItem = {
    * ela precisa (a ordem) sem contar o que não é dela.
    */
   popularity: number | null;
-  /**
-   * O SELO "MAIS PEDIDO" (Loja publica 2.0, 17/11/2026): `true` so para os
-   * `POPULAR_TOP` itens mais vendidos DESTA loja nos ultimos
-   * `POPULAR_WINDOW_DAYS` dias, e so com `POPULAR_MIN_UNITS` vendas ou mais.
-   * Ausente = sem selo (a chave nem viaja, para nao pesar o payload).
-   *
-   * E booleano, e nao contagem, pelo mesmo motivo de `popularity`: a rota e
-   * anonima, e o volume de venda do restaurante nao e da conta de ninguem.
-   */
-  popular?: true;
-  /**
-   * PRECO DE ANTES (Loja publica 2.0): o "De R$ X" riscado. So viaja quando e
-   * MAIOR que o preco que o cartao mostra (`priceFromCents`); um valor velho,
-   * abaixo do preco de hoje, nao sai. Ver `publicCompareAtCents`.
-   */
-  compareAtCents?: number;
   /**
    * Etiquetas curtas do card (Loja App v5, linha 34): "vegano", "picante".
    * Vem do cadastro (`Product.tags`, ate 3 de 18 caracteres); a lista vazia
@@ -231,19 +214,6 @@ const POPULARITY_TTL_MS = 10 * 60_000;
 
 /** Teto de filiais mantidas em memória antes de varrer o que já venceu. */
 const POPULARITY_CACHE_MAX = 256;
-
-/**
- * O SELO "MAIS PEDIDO" (Loja publica 2.0). Outra régua que a do ranking, de
- * propósito: o ranking ordena a coleção (30 dias, 20 posições); o selo é uma
- * AFIRMAÇÃO no cartão ("este sai muito"), e afirmação precisa de prova
- * recente e de volume. Sete dias fazem o selo acompanhar a semana; três itens
- * mantêm o selo raro (selo em todo cartão não diz nada); e o piso de cinco
- * vendas impede a loja nova de chamar de "mais pedido" o item que vendeu duas
- * vezes.
- */
-export const POPULAR_WINDOW_DAYS = 7;
-export const POPULAR_TOP = 3;
-export const POPULAR_MIN_UNITS = 5;
 
 type SoldRow = { productId: string; quantity: number };
 
@@ -392,53 +362,6 @@ export function rankPopularity(
   return ranking;
 }
 
-/**
- * Quem ganha o selo "mais pedido": os `top` mais vendidos entre os VISÍVEIS,
- * cada um com pelo menos `minUnits` unidades na janela. Mesmo desempate por id
- * de `rankPopularity`, pelo mesmo motivo (ETag estável).
- */
-export function pickPopular(
-  sold: readonly SoldRow[],
-  visibleProductIds: ReadonlySet<string>,
-  top = POPULAR_TOP,
-  minUnits = POPULAR_MIN_UNITS,
-): Set<string> {
-  return new Set(
-    sold
-      .filter(
-        (row) =>
-          row.quantity >= minUnits && visibleProductIds.has(row.productId),
-      )
-      .sort(
-        (a, b) =>
-          b.quantity - a.quantity || a.productId.localeCompare(b.productId),
-      )
-      .slice(0, top)
-      .map((row) => row.productId),
-  );
-}
-
-/**
- * O preço de antes que a loja pode mostrar riscado, ou `null`.
- *
- * Compara com o preço que o CARTÃO mostra (`priceFromCents`, o "a partir de"),
- * e não com o preço-base: numa pizza de base zero com tamanho obrigatório, um
- * "De R$ 50" contra a base riscaria um preço que ninguém paga.
- */
-export function publicCompareAtCents(
-  compareAtCents: number | null | undefined,
-  shownPriceCents: number,
-): number | null {
-  if (
-    typeof compareAtCents !== 'number' ||
-    !Number.isSafeInteger(compareAtCents) ||
-    compareAtCents > MAX_PUBLIC_ORDER_CENTS
-  ) {
-    return null;
-  }
-  return compareAtCents > shownPriceCents ? compareAtCents : null;
-}
-
 @Injectable()
 export class PublicMenuService {
   constructor(private readonly prisma: PrismaService) {}
@@ -462,12 +385,6 @@ export class PublicMenuService {
      * resolvida.
      */
     const soldRecently = this.soldRecently(store);
-    // O selo "mais pedido" e DESTA loja: na loja de uma marca, so os pedidos
-    // dela; na principal, so os sem marca. A leitura interna (allBrands) nao
-    // mostra selo a ninguem e nao paga a consulta.
-    const soldThisWeek = store.allBrands
-      ? Promise.resolve([] as SoldRow[])
-      : this.soldRecently(store, POPULAR_WINDOW_DAYS, true);
     const now = new Date();
 
     /*
@@ -525,9 +442,6 @@ export class PublicMenuService {
         name: true,
         description: true,
         priceCents: true,
-        // O "De R$ X" riscado. Publicado so quando maior que o preco do
-        // cartao (`publicCompareAtCents`).
-        compareAtCents: true,
         imageUrl: true,
         videoUrl: true,
         galleryImageUrls: true,
@@ -801,22 +715,14 @@ export class PublicMenuService {
       // link, sem nenhuma explicação.
       const bucketId = product.categoryId ?? UNCATEGORIZED;
       const bucket = byCategory.get(bucketId) ?? [];
-      const shownPriceCents = Number.isFinite(priceFrom)
-        ? priceFrom
-        : product.priceCents;
-      const compareAt = publicCompareAtCents(
-        product.compareAtCents,
-        shownPriceCents,
-      );
       bucket.push({
         id: product.id,
         name: product.name,
         description: product.description,
         priceCents: product.priceCents,
-        priceFromCents: shownPriceCents,
-        // A chave so existe quando ha o que riscar: o cartao sem promocao nao
-        // paga bytes por um `null`.
-        ...(compareAt !== null ? { compareAtCents: compareAt } : {}),
+        priceFromCents: Number.isFinite(priceFrom)
+          ? priceFrom
+          : product.priceCents,
         imageUrl: product.imageUrl,
         videoUrl: product.videoUrl ?? null,
         galleryImageUrls: product.galleryImageUrls ?? [],
@@ -845,13 +751,13 @@ export class PublicMenuService {
      * `rankPopularity`: a posição é entre os produtos exibidos, e não entre
      * tudo que a filial já vendeu.
      */
-    const visibleIds = new Set(products.map((product) => product.id));
-    const ranking = rankPopularity(await soldRecently, visibleIds);
-    const popular = pickPopular(await soldThisWeek, visibleIds);
+    const ranking = rankPopularity(
+      await soldRecently,
+      new Set(products.map((product) => product.id)),
+    );
     for (const items of byCategory.values()) {
       for (const item of items) {
         item.popularity = ranking.get(item.id) ?? null;
-        if (popular.has(item.id)) item.popular = true;
       }
     }
 
@@ -910,27 +816,16 @@ export class PublicMenuService {
    * expiração: cem visitantes simultâneos no minuto seguinte ao vencimento
    * compartilham uma agregação, não disparam cem.
    */
-  /*
-   * `windowDays` e `byStore` existem para o selo "mais pedido" (Loja publica
-   * 2.0): a mesma consulta, com janela de 7 dias e presa aos pedidos DESTA
-   * loja (`Order.brandId` da marca, ou nulo na principal). Cada combinacao tem
-   * a propria entrada no MESMO cache, com a mesma validade e a mesma protecao
-   * contra debandada. O pedido cancelado inteiro sai junto do item cancelado.
-   */
   private soldRecently(
-    store: Pick<ResolvedStore, 'tenantId' | 'branchId' | 'brandId'>,
-    windowDays = POPULARITY_WINDOW_DAYS,
-    byStore = false,
+    store: Pick<ResolvedStore, 'tenantId' | 'branchId'>,
   ): Promise<SoldRow[]> {
-    const key = byStore
-      ? `${store.tenantId}:${store.branchId}:${windowDays}:${store.brandId ?? '-'}`
-      : `${store.tenantId}:${store.branchId}`;
+    const key = `${store.tenantId}:${store.branchId}`;
     const now = Date.now();
 
     const cached = this.soldCache.get(key);
     if (cached && cached.expiresAt > now) return cached.rows;
 
-    const since = new Date(now - windowDays * 86_400_000);
+    const since = new Date(now - POPULARITY_WINDOW_DAYS * 86_400_000);
     const rows = this.prisma.orderItem
       .groupBy({
         by: ['productId'],
@@ -939,14 +834,6 @@ export class PublicMenuService {
           branchId: store.branchId,
           cancelledAt: null,
           createdAt: { gte: since },
-          ...(byStore
-            ? {
-                order: {
-                  brandId: store.brandId ?? null,
-                  status: { not: OrderStatus.CANCELLED },
-                },
-              }
-            : {}),
         },
         _sum: { quantity: true },
       })

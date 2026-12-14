@@ -1,5 +1,5 @@
 import { operatorErrorMessage } from "../../lib/operator-error";
-import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -11,22 +11,13 @@ import {
   CircleDollarSign,
 } from "lucide-react";
 import { api, type DeliveryZone } from "../../lib/api";
-import { retryableLazyComponent } from "../../lib/retryable-lazy";
+import { AddressMiniMap } from "./AddressMiniMap";
 import {
   MAX_PUBLIC_ORDER_CENTS,
   formatCurrency,
   moneyInputErrorKey,
   parseMoneyInput,
 } from "../../ui/formatters";
-
-/*
- * O mapa do ponto de saida chega por import(), so quando o passo do mapa abre
- * (28/11/2026): Configuracoes abria ja com o mapa e a simulacao de rota no
- * pacote da rota, colada no teto de bytes, sem ninguem ter pedido o mapa.
- */
-const AddressMiniMap = retryableLazyComponent(() =>
-  import("./AddressMiniMap").then((module) => ({ default: module.AddressMiniMap })),
-);
 
 type OriginPoint = { lat: number; lng: number };
 
@@ -529,18 +520,16 @@ export function DeliveryLocationCard({
               >
                 <div inert={save.isPending} aria-busy={save.isPending}>
                   {mapVisible ? (
-                    <Suspense fallback={null}>
-                      <AddressMiniMap
-                        token={loc?.mapboxToken ?? null}
-                        origin={null}
-                        point={point}
-                        zones={[]}
-                        maxKm={10}
-                        outOfRange={false}
-                        onPinMove={confirmPoint}
-                        onReadyChange={setMapReady}
-                      />
-                    </Suspense>
+                    <AddressMiniMap
+                      token={loc?.mapboxToken ?? null}
+                      origin={null}
+                      point={point}
+                      zones={[]}
+                      maxKm={10}
+                      outOfRange={false}
+                      onPinMove={confirmPoint}
+                      onReadyChange={setMapReady}
+                    />
                   ) : null}
                 </div>
                 <p role="status" className="dloc-note">

@@ -405,40 +405,17 @@ describe('AF8 e AF4b — o caminho automatico ganha freio proprio', () => {
     aceitosNaHora?: number;
     doMesmoRemetente?: number;
     hashDoRemetente?: string | null;
-    /** Canal do ticket; ausente = como antes (o mock nem devolvia canal). */
-    canal?: 'DELIVERY' | 'TAKEAWAY';
-    nivelEntrega?: string;
-    intencao?: string;
-    /** Cobrancas PAGAS do ticket que o banco devolve. */
-    cobrancasPagas?: Array<{ amountCents: number; rail?: 'PIX' | 'CARD' }>;
   }) {
     const aceitarTicket = jest.fn().mockResolvedValue(undefined);
-    const cobrancas = jest.fn().mockResolvedValue(
-      (opcoes.cobrancasPagas ?? []).map((cobranca) => ({
-        publicOrderTicketId: 'ticket-1',
-        billId: null,
-        rail:
-          cobranca.rail ?? (opcoes.intencao === 'CARD_ONLINE' ? 'CARD' : 'PIX'),
-        amountCents: cobranca.amountCents,
-      })),
-    );
     const prisma = {
       branchSettings: {
         findFirst: jest.fn().mockResolvedValue({
           publicOrderAutoAccept: opcoes.autoAccept,
           publicOrderAutoAcceptHourlyCap: opcoes.teto ?? 20,
-          publicOrderAutoAcceptDelivery: opcoes.nivelEntrega ?? 'OFF',
         }),
       },
-      paymentCharge: { findMany: cobrancas },
-      bill: { findMany: jest.fn().mockResolvedValue([]) },
       publicOrderTicket: {
         findFirst: jest.fn().mockResolvedValue({
-          id: 'ticket-1',
-          channel: opcoes.canal,
-          orderId: null,
-          paymentIntent: opcoes.intencao ?? 'CASH_ON_DELIVERY',
-          totalCents: 5_000,
           sourceIpHash:
             opcoes.hashDoRemetente === undefined
               ? 'hash-x'
@@ -469,158 +446,8 @@ describe('AF8 e AF4b — o caminho automatico ganha freio proprio', () => {
     // O aceite em si tem spec proprio; aqui interessa QUEM chega ate ele.
     (service as unknown as Record<string, unknown>).aceitarTicket =
       aceitarTicket;
-    return { service, aceitarTicket, cobrancas };
+    return { service, aceitarTicket };
   }
-
-  describe('entrega: o nivel que a loja escolheu', () => {
-    const aceita = async (opcoes: Parameters<typeof inbox>[0]) => {
-      const { service, aceitarTicket, cobrancas } = inbox(opcoes);
-      const aceitou = await service.aceitarAutomaticamente(
-        't',
-        'b',
-        'ticket-1',
-      );
-      // As duas leituras tem de concordar: `true` sem aceite (ou o contrario)
-      // e um caso que nenhum dos `expect` abaixo deveria deixar passar.
-      expect(aceitarTicket.mock.calls.length).toBe(aceitou ? 1 : 0);
-      return { aceitou, cobrancas };
-    };
-
-    it('OFF (padrao): entrega espera alguem, mesmo ja paga pelo link', async () => {
-      const naPorta = await aceita({ autoAccept: true, canal: 'DELIVERY' });
-      expect(naPorta.aceitou).toBe(false);
-
-      const paga = await aceita({
-        autoAccept: true,
-        canal: 'DELIVERY',
-        intencao: 'PIX_ONLINE',
-        cobrancasPagas: [{ amountCents: 5_000 }],
-      });
-      expect(paga.aceitou).toBe(false);
-    });
-
-    it('OFF nao segura a retirada: ela continua aceita sozinha', async () => {
-      const { aceitou } = await aceita({ autoAccept: true, canal: 'TAKEAWAY' });
-      expect(aceitou).toBe(true);
-    });
-
-    it('PAID_ONLINE: aceita a entrega com a cobranca paga no valor do pedido', async () => {
-      for (const intencao of ['PIX_ONLINE', 'CARD_ONLINE']) {
-        const { aceitou } = await aceita({
-          autoAccept: true,
-          canal: 'DELIVERY',
-          nivelEntrega: 'PAID_ONLINE',
-          intencao,
-          cobrancasPagas: [{ amountCents: 5_000 }],
-        });
-        expect(aceitou).toBe(true);
-      }
-    });
-
-    it('PAID_ONLINE: intencao online SEM cobranca paga nao basta', async () => {
-      const { aceitou, cobrancas } = await aceita({
-        autoAccept: true,
-        canal: 'DELIVERY',
-        nivelEntrega: 'PAID_ONLINE',
-        intencao: 'PIX_ONLINE',
-        cobrancasPagas: [],
-      });
-      expect(aceitou).toBe(false);
-      // A recusa veio de PERGUNTAR ao banco, e nao de pular a pergunta.
-      expect(cobrancas).toHaveBeenCalledTimes(1);
-    });
-
-    it('PAID_ONLINE: cobranca paga MENOR que o pedido nao basta', async () => {
-      const { aceitou } = await aceita({
-        autoAccept: true,
-        canal: 'DELIVERY',
-        nivelEntrega: 'PAID_ONLINE',
-        intencao: 'PIX_ONLINE',
-        cobrancasPagas: [{ amountCents: 4_999 }],
-      });
-      expect(aceitou).toBe(false);
-    });
-
-    it('PAID_ONLINE: Pix pago num pedido de cartao online nao basta', async () => {
-      const { aceitou } = await aceita({
-        autoAccept: true,
-        canal: 'DELIVERY',
-        nivelEntrega: 'PAID_ONLINE',
-        intencao: 'CARD_ONLINE',
-        cobrancasPagas: [{ amountCents: 5_000, rail: 'PIX' }],
-      });
-      expect(aceitou).toBe(false);
-    });
-
-    it('PAID_ONLINE: quem paga na porta espera alguem', async () => {
-      for (const intencao of [
-        'CASH_ON_DELIVERY',
-        'CARD_ON_DELIVERY',
-        'PIX_ON_DELIVERY',
-        'VOUCHER_ON_DELIVERY',
-      ]) {
-        const { aceitou } = await aceita({
-          autoAccept: true,
-          canal: 'DELIVERY',
-          nivelEntrega: 'PAID_ONLINE',
-          intencao,
-          // Mesmo que existisse cobranca paga solta, intencao da porta nao
-          // e pagamento online.
-          cobrancasPagas: [{ amountCents: 5_000 }],
-        });
-        expect(aceitou).toBe(false);
-      }
-    });
-
-    it('ALL: aceita a entrega que paga na porta', async () => {
-      for (const intencao of ['CASH_ON_DELIVERY', 'CARD_ON_DELIVERY']) {
-        const { aceitou } = await aceita({
-          autoAccept: true,
-          canal: 'DELIVERY',
-          nivelEntrega: 'ALL',
-          intencao,
-        });
-        expect(aceitou).toBe(true);
-      }
-    });
-
-    it('ALL nao fura o teto por hora nem o remetente reincidente', async () => {
-      const noTeto = await aceita({
-        autoAccept: true,
-        canal: 'DELIVERY',
-        nivelEntrega: 'ALL',
-        teto: 5,
-        aceitosNaHora: 5,
-      });
-      expect(noTeto.aceitou).toBe(false);
-
-      const reincidente = await aceita({
-        autoAccept: true,
-        canal: 'DELIVERY',
-        nivelEntrega: 'ALL',
-        doMesmoRemetente: 4,
-      });
-      expect(reincidente.aceitou).toBe(false);
-    });
-
-    it('nivel desconhecido cai em conferir: na duvida, alguem olha', async () => {
-      const { aceitou } = await aceita({
-        autoAccept: true,
-        canal: 'DELIVERY',
-        nivelEntrega: 'SEMPRE',
-      });
-      expect(aceitou).toBe(false);
-    });
-
-    it('com o automatico desligado o nivel nao vale nada', async () => {
-      const { aceitou } = await aceita({
-        autoAccept: false,
-        canal: 'DELIVERY',
-        nivelEntrega: 'ALL',
-      });
-      expect(aceitou).toBe(false);
-    });
-  });
 
   it('AF8: com o teto automatico cheio o pedido NAO e recusado — ele espera humano', async () => {
     const { service, aceitarTicket } = inbox({

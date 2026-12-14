@@ -14,7 +14,6 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
-  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -42,7 +41,6 @@ import {
   MERCHANT_LIST_MAX_SIZE,
   WEEK_DAYS,
 } from './channel-merchant.service';
-import { NinetyNineFoodMenuService } from './ninetynine-food-menu.service';
 
 /**
  * Query do cadastro: releitura forcada + PAGINACAO (29/08/2026).
@@ -82,16 +80,6 @@ export class MerchantProfileQueryDto {
   @Min(1)
   @Max(MERCHANT_LIST_MAX_SIZE)
   size?: number;
-}
-
-export class SetMerchantCustomerRequestsDto {
-  /** Receber os pedidos de CANCELAMENTO do cliente para a loja decidir. */
-  @IsBoolean()
-  cancel!: boolean;
-
-  /** Receber os pedidos de REEMBOLSO do cliente para a loja decidir. */
-  @IsBoolean()
-  refund!: boolean;
 }
 
 export class CreateMerchantInterruptionDto {
@@ -165,59 +153,7 @@ export class SaveOpeningHoursDto {
 @Controller('integrations')
 @RequireTransactionalMutations('channel-merchant')
 export class ChannelMerchantController {
-  constructor(
-    private readonly merchant: ChannelMerchantService,
-    private readonly ninetyNineFoodMenu: NinetyNineFoodMenuService,
-  ) {}
-
-  /**
-   * Link de autoatendimento para a loja autorizar o MaWall no parceiro.
-   * `settings.manage`: e o passo que liga uma loja real a esta conexao.
-   */
-  @Get('connections/:publicId/merchant/authorization-url')
-  @RequirePermissions('settings.manage')
-  authorizationUrl(
-    @CurrentUser() user: JwtPayload,
-    @Param('publicId') publicId: string,
-  ) {
-    return this.merchant.authorizationUrl(user, publicId);
-  }
-
-  /** Previa do cardapio que subiria para a 99Food (sem rede). */
-  @Get('connections/:publicId/merchant/menu-upload')
-  @RequirePermissions('settings.view')
-  menuUploadPreview(
-    @CurrentUser() user: JwtPayload,
-    @Param('publicId') publicId: string,
-  ) {
-    return this.ninetyNineFoodMenu.preview(user, publicId);
-  }
-
-  /** Envia o cardapio INTEIRO a 99Food e grava o vinculo produto <-> item. */
-  @Post('connections/:publicId/merchant/menu-upload')
-  @HttpCode(202)
-  @RequireIdempotency({
-    scope: 'channel-merchant.menu-upload',
-    execution: 'domain',
-  })
-  @RequirePermissions('settings.manage')
-  menuUpload(
-    @CurrentUser() user: JwtPayload,
-    @Param('publicId') publicId: string,
-  ) {
-    return this.ninetyNineFoodMenu.upload(user, publicId);
-  }
-
-  /** Andamento da tarefa de envio do cardapio. */
-  @Get('connections/:publicId/merchant/menu-upload/:taskId')
-  @RequirePermissions('settings.view')
-  menuUploadTask(
-    @CurrentUser() user: JwtPayload,
-    @Param('publicId') publicId: string,
-    @Param('taskId') taskId: string,
-  ) {
-    return this.ninetyNineFoodMenu.task(user, publicId, taskId);
-  }
+  constructor(private readonly merchant: ChannelMerchantService) {}
 
   /**
    * Status por operacao (cache 30s no servico) com validations explicaveis.
@@ -311,28 +247,6 @@ export class ChannelMerchantController {
     @Param('interruptionId') interruptionId: string,
   ) {
     return this.merchant.deleteInterruption(user, publicId, interruptionId);
-  }
-
-  /**
-   * Pedidos de cancelamento/reembolso do CLIENTE: a loja decide (ligado) ou o
-   * atendimento do parceiro decide (desligado). Hoje so a 99Food.
-   */
-  @Put('connections/:publicId/merchant/customer-requests')
-  @HttpCode(200)
-  @RequireIdempotency({
-    scope: 'channel-merchant.customer-requests',
-    execution: 'domain',
-  })
-  @RequirePermissions('settings.manage')
-  setCustomerRequests(
-    @CurrentUser() user: JwtPayload,
-    @Param('publicId') publicId: string,
-    @Body() body: SetMerchantCustomerRequestsDto,
-  ) {
-    return this.merchant.setCustomerRequests(user, publicId, {
-      cancel: body.cancel,
-      refund: body.refund,
-    });
   }
 
   @Get('connections/:publicId/merchant/opening-hours')

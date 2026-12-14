@@ -5,7 +5,6 @@ import {
   getOrderTimeline,
   readPartnerCancelReason,
 } from "./orders.utils";
-import { isMarketplaceOrigin } from "../../lib/channel-origin.js";
 
 export function OrderTimeline({ order }: { order: Order }) {
   const { t } = useTranslation();
@@ -15,7 +14,7 @@ export function OrderTimeline({ order }: { order: Order }) {
    * imprimia cru. Aqui fica o rotulo traduzido e so o texto livre do motivo.
    */
   const entries = getOrderTimeline(t, order).map((entry) => {
-    if (entry.id !== "cancelled" || !isMarketplaceOrigin(order.origin)) return entry;
+    if (entry.id !== "cancelled" || order.origin !== "IFOOD") return entry;
     const partner = readPartnerCancelReason(order.cancelReason);
     if (!partner.partner) return entry;
     return {

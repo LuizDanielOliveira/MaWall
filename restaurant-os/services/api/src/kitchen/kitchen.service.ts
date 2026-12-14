@@ -12,16 +12,11 @@ import {
   OrderOrigin,
   OrderStatus,
   Prisma,
-  ProductType,
   StationType,
   TableStatus,
 } from '@prisma/client';
 import type { JwtPayload } from '../auth/auth.types';
-import { effectiveActorId, withAuditSubject } from '../auth/effective-actor';
-import {
-  AuditLogService,
-  type CreateAuditLogInput,
-} from '../audit/audit.service';
+import { AuditLogService } from '../audit/audit.service';
 import {
   lockCurrentAiActionLease,
   markAiActionEffectCommitted,
@@ -31,11 +26,6 @@ import { PrismaService } from '../database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { ticketRealtimeRef } from '../realtime/realtime-refs';
 import { CHANNEL_LEFT_KITCHEN_STATUSES } from '../integrations/channel-left-kitchen';
-import {
-  itemInMenuOrder,
-  type ItemWithMenuSupport,
-  MENU_ORDER_PRODUCT_INCLUDE,
-} from '../orders/order-item-modifiers-menu-order';
 import { StockService } from '../inventory/stock.service';
 import {
   DomainEventsService,
@@ -48,120 +38,8 @@ import {
   passMayConclude,
   passReleaseVerdict,
 } from './pass-release-policy';
-import { CHANNEL_ORDER_ORIGINS } from '../orders/channel-origin';
-import { KITCHEN_TICKET_READ_OMIT } from '../orders/order-read-omit';
-import {
-  ORDER_READY_OVERDUE,
-  READY_OVERDUE_ACTIVE_STATUSES,
-  READY_OVERDUE_ENTITY,
-  readyOverdueResolvedData,
-} from '../operational-alerts/ready-overdue-alert';
-import type { ReadyHow } from './ready-clock';
 
-export type TicketScope = 'kitchen' | 'bar';
-
-/** Comanda VIVA: na fila ou no fogo. So ela pode ficar pronta. */
-const LIVE_TICKET_STATUSES: KitchenTicketStatus[] = [
-  KitchenTicketStatus.OPEN,
-  KitchenTicketStatus.IN_PREPARATION,
-];
-
-/**
- * 409 do nucleo do pronto: a comanda deixou de estar viva (ou saiu da conta,
- * da filial ou do pedido) entre a leitura de quem chamou e a escrita. E o
- * mesmo codigo da disputa do confirmar da Tela de Tudo.
- */
-export const READY_CORE_CONCURRENT = 'ORDER_READY_CONCURRENT';
-
-/** A praca do bar responde pelo escopo `bar`; todas as outras, por `kitchen`. */
-export function ticketScopeOfStation(
-  type: string | null | undefined,
-): TicketScope {
-  return type === StationType.BAR ? 'bar' : 'kitchen';
-}
-
-/**
- * Uma comanda como o nucleo do pronto a recebe, JA TRAVADA por quem chama
- * (o KDS trava comanda e pedido; o confirmar trava o pedido e depois as
- * comandas). `readyDueAt` e `readyDeadlineAt` so servem para `howOf` e para
- * saber se ha aviso de atraso a fechar: o nucleo nunca os grava.
- */
-export type ReadyCoreTicket = {
-  id: string;
-  orderId: string;
-  kitchenStationId: string;
-  status: KitchenTicketStatus;
-  startedAt: Date | null;
-  readyDueAt: Date | null;
-  readyDeadlineAt: Date | null;
-  scope: TicketScope;
-  stationName: string;
-  tableSessionId: string | null;
-  orderItemIds: readonly string[];
-};
-
-export type ReadyCoreInput = {
-  tickets: ReadonlyArray<ReadyCoreTicket>;
-  /** Como o pronto entra no historico: `KITCHEN` no KDS, o relogio no confirmar. */
-  howOf: (ticket: ReadyCoreTicket) => ReadyHow;
-  now: Date;
-  /** Texto da linha do tempo da mesa (so pedido de mesa tem linha do tempo). */
-  note?: string | null;
-  /** `metadata.source` do evento de itens prontos. */
-  source?: string;
-  /**
-   * Onde a trilha de cada comanda e gravada. `within` (padrao): na transacao,
-   * junto com o pronto. `after-commit`: devolvida em `pendingAudits`, para
-   * quem chama gravar depois do commit (o KDS, como sempre fez).
-   */
-  audit?: 'within' | 'after-commit';
-};
-
-export type ReadyCoreResult = {
-  /** O ator efetivo gravado em `readyById` (`effectiveActorId`). */
-  readyById: string;
-  tickets: Array<{
-    id: string;
-    orderId: string;
-    scope: TicketScope;
-    statusBefore: KitchenTicketStatus;
-    readyHow: ReadyHow;
-    readyAt: Date;
-  }>;
-  /** O status de cada pedido depois da recontagem. */
-  orders: Array<{ orderId: string; status: OrderStatus }>;
-  /** Pedidos cujo aviso `ORDER_READY_OVERDUE` fechou nesta transacao. */
-  resolvedOverdueOrderIds: string[];
-  /** Trilhas a gravar depois do commit (so com `audit: 'after-commit'`). */
-  pendingAudits: CreateAuditLogInput[];
-};
-
-/*
- * A comanda como a tela de producao a recebe: `ticketInclude` le os passos do
- * produto e a posicao e a data de cada opcao so para ordenar, e
- * `withMenuOrderedModifiers` os tira depois. Tipos condicionais para que a
- * comanda que nao traz itens (o teste que monta a linha pela metade) passe
- * como esta.
- */
-type ScreenModifier<M> = Omit<M, 'modifier' | 'createdAt'>;
-type ScreenProduct<P> = P extends { modifierGroups: unknown }
-  ? Omit<P, 'modifierGroups'>
-  : P;
-type ScreenOrderItem<I> = I extends {
-  modifiers: Array<infer M>;
-  product: infer P;
-}
-  ? Omit<I, 'modifiers' | 'product'> & {
-      modifiers: Array<ScreenModifier<M>>;
-      product: ScreenProduct<P>;
-    }
-  : I;
-type ScreenEntry<E> = E extends { orderItem: infer I }
-  ? Omit<E, 'orderItem'> & { orderItem: ScreenOrderItem<I> }
-  : E;
-type KitchenScreenTicket<T> = T extends { items: Array<infer E> }
-  ? Omit<T, 'items'> & { items: Array<ScreenEntry<E>> }
-  : T;
+type TicketScope = 'kitchen' | 'bar';
 
 @Injectable()
 export class KitchenService {
@@ -219,16 +97,18 @@ export class KitchenService {
               },
             }
           : {}),
-        ...(onlyActive ? this.openOrderWhere() : {}),
+        ...(onlyActive ? this.activePassOrderWhere() : {}),
       },
-      ...(onlyActive ? { OR: this.passVisibleWhere() } : {}),
       // O painel precisa da fila viva e das entregas das ultimas duas horas,
       // nunca de todos os meses do restaurante. Tickets ainda ativos nao
       // recebem corte de idade; o filtro do passe acompanha o proprio KDS.
       ...(dashboard
         ? {
             OR: [
-              ...this.passVisibleWhere(),
+              {
+                status: { in: activeStatuses },
+                order: this.activePassOrderWhere(),
+              },
               {
                 status: KitchenTicketStatus.DELIVERED,
                 deliveredAt: {
@@ -246,9 +126,6 @@ export class KitchenService {
       { id: 'asc' },
     ];
     const include = this.ticketInclude();
-    // Pronto pelo tempo: a tela le o relogio e como o pronto foi dado, nunca
-    // o id de quem deu o pronto nem a memoria do +5 (`order-read-omit.ts`).
-    const omit = KITCHEN_TICKET_READ_OMIT;
     if (!dashboard && (query.includeFinished || query.status)) {
       // O historico continua completo. Hidratar todas as relacoes de meses
       // em uma unica consulta estoura o limite de parametros do Postgres.
@@ -257,10 +134,7 @@ export class KitchenService {
         orderBy,
         select: { id: true },
       });
-      type Ticket = Prisma.KitchenTicketGetPayload<{
-        include: typeof include;
-        omit: typeof omit;
-      }>;
+      type Ticket = Prisma.KitchenTicketGetPayload<{ include: typeof include }>;
       const byId = new Map<string, Ticket>();
       for (let offset = 0; offset < ids.length; offset += 250) {
         const batch = await this.prisma.kitchenTicket.findMany({
@@ -270,7 +144,6 @@ export class KitchenService {
             id: { in: ids.slice(offset, offset + 250).map((row) => row.id) },
           },
           include,
-          omit,
         });
         for (const ticket of batch) byId.set(ticket.id, ticket);
       }
@@ -284,7 +157,6 @@ export class KitchenService {
       where: { ...where, tenantId: user.tenantId },
       orderBy,
       include,
-      omit,
     });
 
     return this.attachWaiterNames(user.tenantId, tickets);
@@ -302,41 +174,10 @@ export class KitchenService {
    *
    * So LEITURA. Em pedido de salao nada vivo some: o pedido so vira DELIVERED
    * quando todas as comandas dele foram entregues.
-   *
-   * SO A COMANDA PRONTA SAI DO PASSE (14/11/2026). Antes o filtro valia para
-   * qualquer comanda ativa, e o pedido 6124 do iFood (Caserita, marca Sabor
-   * que Vicia) sumiu da cozinha EM PREPARO: "Despachar no iFood" mandou o DSP,
-   * o vinculo virou DISPATCHED, a comanda deixou de aparecer e ninguem
-   * conseguia marcar pronto — e sem pronto a Central recusa o despacho
-   * ("O pedido precisa estar pronto antes de sair para entrega"). Comanda
-   * ABERTA ou EM PREPARO aparece SEMPRE, diga o parceiro o que disser: so
-   * quem pode tira-la da tela e a propria cozinha, marcando pronto.
    */
-  private passVisibleWhere(): Prisma.KitchenTicketWhereInput[] {
-    return [
-      {
-        status: {
-          in: [KitchenTicketStatus.OPEN, KitchenTicketStatus.IN_PREPARATION],
-        },
-        order: this.openOrderWhere(),
-      },
-      {
-        status: KitchenTicketStatus.READY,
-        order: this.activePassOrderWhere(),
-      },
-    ];
-  }
-
-  /** Pedido encerrado (entregue ou cancelado) nao tem comanda viva no passe. */
-  private openOrderWhere() {
-    return {
-      status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
-    } satisfies Prisma.OrderWhereInput;
-  }
-
   private activePassOrderWhere() {
     return {
-      ...this.openOrderWhere(),
+      status: { notIn: [OrderStatus.DELIVERED, OrderStatus.CANCELLED] },
       NOT: [
         {
           channelLink: {
@@ -346,7 +187,7 @@ export class KitchenService {
         {
           // Corrida em rota ou entregue so tira do passe pedido de CANAL: a
           // entrega interna continua sendo concluida pelo passe, como sempre.
-          origin: { in: [...CHANNEL_ORDER_ORIGINS, OrderOrigin.PUBLIC_LINK] },
+          origin: { in: [OrderOrigin.IFOOD, OrderOrigin.PUBLIC_LINK] },
           delivery: {
             is: {
               status: {
@@ -359,51 +200,10 @@ export class KitchenService {
     } satisfies Prisma.OrderWhereInput;
   }
 
-  /**
-   * As opcoes de cada item na ordem do cardapio, nao na do uuid: elas nascem
-   * com o mesmo `createdAt` e a tela mostrava a 2a pizza antes da 1a
-   * (`modifier-menu-order.ts`).
-   *
-   * Depois de ordenar, SAEM os campos lidos so para isso (15/11/2026): os
-   * passos do produto (`product.modifierGroups`) e, em cada opcao, a posicao
-   * (`modifier`) e o `createdAt`. E o mesmo corte de `itemInMenuOrder`
-   * (`order-item-modifiers-menu-order.ts`), mais o `createdAt`, que a lista
-   * de pedidos devolve e a comanda nunca devolveu. A resposta volta ao
-   * contrato de `KitchenTicketOrderItem` (ver `ticketInclude`): esta e a
-   * leitura mais quente da casa, e os passos de cada item quase dobravam o
-   * que o servidor serializava para 400 comandas de pizza.
-   */
-  private withMenuOrderedModifiers<T>(ticket: T): KitchenScreenTicket<T> {
-    const items = (ticket as { items?: unknown }).items;
-    if (!Array.isArray(items)) return ticket as KitchenScreenTicket<T>;
-    return {
-      ...ticket,
-      items: items.map((entry: unknown) => {
-        const orderItem = (entry as { orderItem?: ItemWithMenuSupport | null })
-          .orderItem;
-        if (!orderItem || !Array.isArray(orderItem.modifiers)) return entry;
-        const { modifiers, ...visible } = itemInMenuOrder(orderItem);
-        return {
-          ...(entry as object),
-          orderItem: {
-            ...visible,
-            modifiers: modifiers.map(({ createdAt: _createdAt, ...option }) => {
-              void _createdAt;
-              return option;
-            }),
-          },
-        };
-      }),
-    } as KitchenScreenTicket<T>;
-  }
-
-  /**
-   * Anexa o nome do garçom (waiterId -> User.name) sem precisar de relação, e
-   * devolve cada comanda como a tela a recebe (`withMenuOrderedModifiers`).
-   */
+  /** Anexa o nome do garçom (waiterId -> User.name) sem precisar de relação. */
   private async attachWaiterNames<
     T extends { order: { session: { waiterId: string | null } | null } | null },
-  >(tenantId: string, tickets: T[]): Promise<Array<KitchenScreenTicket<T>>> {
+  >(tenantId: string, tickets: T[]): Promise<T[]> {
     const waiterIds = Array.from(
       new Set(
         tickets
@@ -411,6 +211,7 @@ export class KitchenService {
           .filter((id): id is string => Boolean(id)),
       ),
     );
+    if (waiterIds.length === 0) return tickets;
 
     const nameById = new Map<string, string>();
     for (let offset = 0; offset < waiterIds.length; offset += 250) {
@@ -428,9 +229,7 @@ export class KitchenService {
           nameById.get(session.waiterId) ?? null;
       }
     }
-    // A copia rasa de `withMenuOrderedModifiers` mantem o mesmo `order`: o
-    // nome do garcom gravado acima segue junto.
-    return tickets.map((ticket) => this.withMenuOrderedModifiers(ticket));
+    return tickets;
   }
 
   async findOne(user: JwtPayload, scope: TicketScope, ticketId: string) {
@@ -444,7 +243,6 @@ export class KitchenService {
         kitchenStation: this.getStationWhere(scope),
       },
       include: this.ticketInclude(),
-      omit: KITCHEN_TICKET_READ_OMIT,
     });
 
     if (!ticket) {
@@ -637,127 +435,22 @@ export class KitchenService {
         }
       }
 
-      // O pronto do KDS passa pelo MESMO nucleo do confirmar da Tela de
-      // Tudo (`readyTicketsWithin`): grava `KITCHEN` e o autor efetivo, com
-      // a escrita presa a conta, a filial, ao pedido e ao status vivo. A
-      // trilha continua saindo DEPOIS do commit, como sempre saiu aqui.
-      const core = await this.readyTicketsWithin(tx, user, {
-        tickets: [
-          {
-            id: ticket.id,
-            orderId: ticket.orderId,
-            kitchenStationId: ticket.kitchenStationId,
-            status: ticket.status,
-            startedAt: ticket.startedAt,
-            readyDueAt: ticket.readyDueAt,
-            readyDeadlineAt: ticket.readyDeadlineAt,
-            scope,
-            stationName: ticket.kitchenStation.name,
-            tableSessionId: ticket.order.tableSessionId,
-            orderItemIds: ticket.items.map((item) => item.orderItemId),
-          },
-        ],
-        howOf: () => 'KITCHEN',
-        now: new Date(),
-        note: dto.note,
-        source: 'KitchenService.readyTicket',
-        audit: 'after-commit',
-      });
+      const now = new Date();
 
-      return { jaCumprido: false as const, core };
-    });
-
-    // Nada mudou — ver o mesmo trecho em `startTicket`.
-    if (updated.jaCumprido) return this.findOne(user, scope, ticketId);
-
-    for (const entry of updated.core.pendingAudits) {
-      await this.auditLogService.create(entry);
-    }
-
-    const [fullTicket] = await this.publishReadyCommitted(user, updated.core);
-    return fullTicket;
-  }
-
-  /**
-   * O NUCLEO DO PRONTO (pronto pelo tempo, 15/11/2026): o UNICO lugar que
-   * leva comanda viva a PRONTA, para o KDS (`readyTicket`) e para o confirmar
-   * da Tela de Tudo. Roda dentro da transacao de quem chama, com as comandas
-   * JA TRAVADAS e julgadas por ele.
-   *
-   * O relogio NUNCA chega aqui sozinho: este metodo so roda por toque de
-   * pessoa, e o `readyById` gravado e sempre o ator efetivo
-   * (`effectiveActorId`: na impersonacao, o suporte, nunca o funcionario).
-   *
-   * Por comanda: `updateMany` com conta, filial, pedido, id e status vivo,
-   * conferindo `count === 1` (senao 409 `ORDER_READY_CONCURRENT`, sem escrever
-   * mais nada); os itens com o mesmo escopo; o evento de itens prontos com
-   * `readyHow`; a linha do tempo da mesa; a trilha (`${scope}.ticket_ready`,
-   * com `readyHow` e o autor no `after`). Depois, uma baixa de estoque
-   * `ON_ITEM_READY` para todos os itens, a recontagem de cada pedido e o
-   * fechamento do aviso `ORDER_READY_OVERDUE` do pedido que ficou sem comanda
-   * viva.
-   */
-  async readyTicketsWithin(
-    tx: Prisma.TransactionClient,
-    user: JwtPayload,
-    input: ReadyCoreInput,
-  ): Promise<ReadyCoreResult> {
-    const branchId = this.getBranchId(user);
-    const readyById = effectiveActorId(user);
-    const now = input.now;
-    const result: ReadyCoreResult = {
-      readyById,
-      tickets: [],
-      orders: [],
-      resolvedOverdueOrderIds: [],
-      pendingAudits: [],
-    };
-
-    const seen = new Set<string>();
-    const tickets = input.tickets.filter((ticket) => {
-      if (seen.has(ticket.id)) return false;
-      seen.add(ticket.id);
-      return true;
-    });
-    if (tickets.length === 0) return result;
-
-    const allItemIds = new Set<string>();
-    const orderIds: string[] = [];
-    const clockedOrderIds = new Set<string>();
-
-    for (const ticket of tickets) {
-      const readyHow = input.howOf(ticket);
-      const startedAt = ticket.startedAt ?? now;
-
-      const claimed = await tx.kitchenTicket.updateMany({
-        where: {
-          id: ticket.id,
-          tenantId: user.tenantId,
-          branchId,
-          orderId: ticket.orderId,
-          status: { in: LIVE_TICKET_STATUSES },
-        },
+      const updatedTicket = await tx.kitchenTicket.update({
+        where: { id: ticketId },
         data: {
           status: KitchenTicketStatus.READY,
           readyAt: now,
-          startedAt,
-          readyHow,
-          readyById,
+          startedAt: ticket.startedAt ?? now,
         },
       });
-      if (claimed.count !== 1) {
-        throw new ConflictException({
-          code: READY_CORE_CONCURRENT,
-          message: 'Este pedido mudou em outro aparelho. Confira de novo.',
-        });
-      }
 
-      const orderItemIds = [...new Set(ticket.orderItemIds)];
+      const orderItemIds = ticket.items.map((item) => item.orderItemId);
+
       await tx.orderItem.updateMany({
         where: {
           id: { in: orderItemIds },
-          tenantId: user.tenantId,
-          branchId,
           status: {
             in: [
               OrderItemStatus.QUEUED,
@@ -769,7 +462,7 @@ export class KitchenService {
         data: {
           status: OrderItemStatus.READY,
           readyAt: now,
-          startedAt,
+          startedAt: ticket.startedAt ?? now,
         },
       });
 
@@ -778,243 +471,65 @@ export class KitchenService {
         user,
         branchId,
         ticket.orderId,
-        ticket.tableSessionId,
+        ticket.order.tableSessionId,
         orderItemIds,
         OrderItemStatus.READY,
         'order.item.ready',
-        input.source ?? 'KitchenService.readyTicketsWithin',
-        readyHow,
+        'KitchenService.readyTicket',
       );
+
+      await this.stockService.consumeOrderItemsAtTiming(
+        tx,
+        user,
+        orderItemIds,
+        'ON_ITEM_READY',
+      );
+
+      await this.recalculateOrderStatus(tx, ticket.orderId);
 
       await this.createTimelineEvent(tx, {
         tenantId: user.tenantId,
         branchId,
-        tableSessionId: ticket.tableSessionId,
+        tableSessionId: ticket.order.tableSessionId,
         createdBy: user.sub,
-        type: `${ticket.scope}.ticket.ready`,
+        type: `${scope}.ticket.ready`,
         message:
-          input.note ??
-          `${this.scopeLabel(ticket.scope)} marcou ticket como pronto`,
+          dto.note ?? `${this.scopeLabel(scope)} marcou ticket como pronto`,
         metadata: {
-          ticketId: ticket.id,
+          ticketId,
           stationId: ticket.kitchenStationId,
-          stationName: ticket.stationName,
-          readyHow,
+          stationName: ticket.kitchenStation.name,
         },
       });
 
-      // A linha como ficou, para o `after` da trilha: o mesmo retrato inteiro
-      // de antes, agora com `readyHow` e o autor.
-      const written = await tx.kitchenTicket.findFirst({
-        where: { id: ticket.id, tenantId: user.tenantId, branchId },
-      });
-      const audit: CreateAuditLogInput = {
-        tenantId: user.tenantId,
-        branchId,
-        userId: readyById,
-        action: `${ticket.scope}.ticket_ready`,
-        entity: 'KitchenTicket',
-        entityId: ticket.id,
-        before: this.toJson({ status: ticket.status }),
-        after: this.toJson(
-          written ?? {
-            id: ticket.id,
-            status: KitchenTicketStatus.READY,
-            readyAt: now,
-            startedAt,
-            readyHow,
-            readyById,
-          },
-        ),
-        metadata: this.toJson(withAuditSubject(user, { readyHow })),
+      // Mesma razao do `startTicket`: o status anterior foi lido depois da
+      // trava e e o unico confiavel para a trilha.
+      return {
+        jaCumprido: false as const,
+        updatedTicket,
+        statusAnterior: ticket.status,
       };
-      if (input.audit === 'after-commit') {
-        result.pendingAudits.push(audit);
-      } else {
-        await this.auditLogService.createWithin(tx, audit);
-      }
-
-      for (const id of orderItemIds) allItemIds.add(id);
-      if (!orderIds.includes(ticket.orderId)) orderIds.push(ticket.orderId);
-      if (ticket.readyDeadlineAt) clockedOrderIds.add(ticket.orderId);
-      result.tickets.push({
-        id: ticket.id,
-        orderId: ticket.orderId,
-        scope: ticket.scope,
-        statusBefore: ticket.status,
-        readyHow,
-        readyAt: now,
-      });
-    }
-
-    await this.stockService.consumeOrderItemsAtTiming(
-      tx,
-      user,
-      [...allItemIds],
-      'ON_ITEM_READY',
-    );
-
-    for (const orderId of orderIds) {
-      const order = await this.recalculateOrderStatus(tx, orderId);
-      result.orders.push({ orderId, status: order.status });
-    }
-
-    // So o pedido que tinha relogio pode ter aviso de atraso aberto. A
-    // comanda fora do relogio (mesa, balcao desligado) nao paga as duas
-    // leituras a mais no gesto mais frequente do passe; o aviso que sobrar
-    // num caso torto o vigia fecha no tique seguinte.
-    for (const orderId of orderIds) {
-      if (!clockedOrderIds.has(orderId)) continue;
-      const resolved = await this.resolveReadyOverdueWithin(
-        tx,
-        { tenantId: user.tenantId, branchId },
-        orderId,
-        now,
-      );
-      if (resolved > 0) result.resolvedOverdueOrderIds.push(orderId);
-    }
-
-    return result;
-  }
-
-  /**
-   * FECHA O AVISO "PASSOU DO PRAZO SEM CONFIRMAR O PRONTO" do pedido que
-   * ficou sem comanda viva. Dentro da transacao do toque, para a Central
-   * nunca mostrar o aviso de um pedido que ja esta pronto. Pedido com outra
-   * comanda viva fica com o aviso: quem decide se ele ainda vale e o vigia.
-   * Devolve quantos avisos fecharam.
-   */
-  async resolveReadyOverdueWithin(
-    tx: Prisma.TransactionClient,
-    scope: { tenantId: string; branchId: string },
-    orderId: string,
-    now: Date,
-  ): Promise<number> {
-    const live = await tx.kitchenTicket.count({
-      where: {
-        tenantId: scope.tenantId,
-        branchId: scope.branchId,
-        orderId,
-        status: { in: LIVE_TICKET_STATUSES },
-      },
     });
-    if (live > 0) return 0;
 
-    const resolved = await tx.operationalAlert.updateMany({
-      where: {
-        tenantId: scope.tenantId,
-        branchId: scope.branchId,
-        type: ORDER_READY_OVERDUE,
-        entity: READY_OVERDUE_ENTITY,
-        entityId: orderId,
-        status: { in: [...READY_OVERDUE_ACTIVE_STATUSES] },
-      },
-      data: readyOverdueResolvedData(now),
-    });
-    return resolved.count;
-  }
+    // Nada mudou — ver o mesmo trecho em `startTicket`.
+    if (updated.jaCumprido) return this.findOne(user, scope, ticketId);
 
-  /**
-   * DEPOIS DO COMMIT do nucleo: le de novo cada comanda como a tela a recebe,
-   * anuncia `${scope}.ticket.ready` e, se um aviso de atraso fechou, avisa a
-   * Central. Devolve as comandas na ordem do resultado.
-   */
-  async publishReadyCommitted(
-    user: JwtPayload,
-    result: ReadyCoreResult,
-  ): Promise<Array<Awaited<ReturnType<KitchenService['findOne']>>>> {
-    const branchId = this.getBranchId(user);
-    const fullTickets: Array<Awaited<ReturnType<KitchenService['findOne']>>> =
-      [];
-    for (const ticket of result.tickets) {
-      const fullTicket = await this.findOne(user, ticket.scope, ticket.id);
-      this.emitTicketRealtime(
-        user,
-        branchId,
-        ticket.scope,
-        'ticket.ready',
-        fullTicket,
-      );
-      fullTickets.push(fullTicket);
-    }
-    this.emitReadyOverdueResolved(
-      user.tenantId,
+    await this.auditLogService.create({
+      tenantId: user.tenantId,
       branchId,
-      result.resolvedOverdueOrderIds,
-    );
-    return fullTickets;
-  }
-
-  /**
-   * As comandas VIVAS de um pedido, no formato do nucleo, com a praca de
-   * cada uma. Para o confirmar da Tela de Tudo: ler depois de travar o
-   * pedido e as comandas, julgar (relogio, praca, permissao) e entregar ao
-   * `readyTicketsWithin`.
-   */
-  async liveReadyTicketsWithin(
-    tx: Prisma.TransactionClient,
-    user: JwtPayload,
-    orderId: string,
-  ): Promise<Array<ReadyCoreTicket & { stationType: StationType }>> {
-    const branchId = this.getBranchId(user);
-    const rows = await tx.kitchenTicket.findMany({
-      where: {
-        tenantId: user.tenantId,
-        branchId,
-        orderId,
-        status: { in: LIVE_TICKET_STATUSES },
-      },
-      orderBy: { id: 'asc' },
-      select: {
-        id: true,
-        orderId: true,
-        kitchenStationId: true,
-        status: true,
-        startedAt: true,
-        readyDueAt: true,
-        readyDeadlineAt: true,
-        kitchenStation: { select: { name: true, type: true } },
-        order: { select: { tableSessionId: true } },
-        items: { select: { orderItemId: true } },
-      },
+      userId: user.sub,
+      action: `${scope}.ticket_ready`,
+      entity: 'KitchenTicket',
+      entityId: ticketId,
+      before: this.toJson({ status: updated.statusAnterior }),
+      after: this.toJson(updated.updatedTicket),
     });
-    return rows.map((row) => ({
-      id: row.id,
-      orderId: row.orderId,
-      kitchenStationId: row.kitchenStationId,
-      status: row.status,
-      startedAt: row.startedAt,
-      readyDueAt: row.readyDueAt,
-      readyDeadlineAt: row.readyDeadlineAt,
-      scope: ticketScopeOfStation(row.kitchenStation.type),
-      stationType: row.kitchenStation.type,
-      stationName: row.kitchenStation.name,
-      tableSessionId: row.order.tableSessionId,
-      orderItemIds: row.items.map((item) => item.orderItemId),
-    }));
-  }
 
-  /** O mesmo par de eventos de `OperationalAlertsService.resolveByReference`. */
-  private emitReadyOverdueResolved(
-    tenantId: string,
-    branchId: string,
-    orderIds: readonly string[],
-  ) {
-    if (orderIds.length === 0) return;
-    for (const orderId of orderIds) {
-      this.realtimeService.emitToBranch(
-        tenantId,
-        branchId,
-        'operational_alert.resolved',
-        { entity: READY_OVERDUE_ENTITY, entityId: orderId },
-      );
-    }
-    this.realtimeService.emitToBranch(
-      tenantId,
-      branchId,
-      'operational_alert.summary_updated',
-      {},
-    );
+    const fullTicket = await this.findOne(user, scope, ticketId);
+
+    this.emitTicketRealtime(user, branchId, scope, 'ticket.ready', fullTicket);
+
+    return fullTicket;
   }
 
   /**
@@ -1135,7 +650,6 @@ export class KitchenService {
           OrderItemStatus.READY,
           'order.item.ready',
           'KitchenService.readyItem',
-          'KITCHEN',
         );
 
         if (ticket.status === KitchenTicketStatus.OPEN) {
@@ -1176,9 +690,6 @@ export class KitchenService {
           i.status === OrderItemStatus.DELIVERED ||
           i.status === OrderItemStatus.CANCELLED,
       );
-      // O ultimo item pronto leva a comanda a PRONTA pela mao da cozinha:
-      // `KITCHEN` e o autor efetivo, como no `readyTicket`.
-      const readyById = effectiveActorId(user);
       if (allDone) {
         await tx.kitchenTicket.update({
           where: { id: ticketId },
@@ -1186,67 +697,16 @@ export class KitchenService {
             status: KitchenTicketStatus.READY,
             readyAt: now,
             startedAt: ticket.startedAt ?? now,
-            readyHow: 'KITCHEN',
-            readyById,
           },
         });
       }
 
       await this.recalculateOrderStatus(tx, ticket.orderId);
-
-      // O mesmo fechamento do nucleo (`readyTicketsWithin`): so comanda com
-      // relogio pode ter deixado aviso de atraso aberto.
-      const resolvedOverdue =
-        allDone && ticket.readyDeadlineAt
-          ? await this.resolveReadyOverdueWithin(
-              tx,
-              { tenantId: user.tenantId, branchId },
-              ticket.orderId,
-              now,
-            )
-          : 0;
-
-      // A TRILHA SO QUANDO ALGO MUDOU: o item virou pronto agora, ou a
-      // recontagem levou a comanda a PRONTA (a cura da comanda presa). Toque
-      // repetido num item ja pronto que nao fecha a comanda nao escreve nada
-      // e nao deixa trilha.
-      const statusDepois = allDone
-        ? KitchenTicketStatus.READY
-        : !jaPronto && ticket.status === KitchenTicketStatus.OPEN
-          ? KitchenTicketStatus.IN_PREPARATION
-          : ticket.status;
-      return {
-        jaCumprido: false as const,
-        orderId: ticket.orderId,
-        mudou: !jaPronto || allDone,
-        antes: { status: ticket.status, itemStatus: statusDoItem },
-        depois: {
-          status: statusDepois,
-          itemStatus: jaPronto ? statusDoItem : OrderItemStatus.READY,
-          ...(allDone
-            ? { readyAt: now, readyHow: 'KITCHEN' as const, readyById }
-            : {}),
-        },
-        resolvedOverdue,
-      };
+      return { jaCumprido: false as const };
     });
 
     // Nada mudou: devolve a verdade do ticket sem anunciar mudanca no realtime.
     if (resultado.jaCumprido) return this.findOne(user, scope, ticketId);
-
-    if (resultado.mudou) {
-      await this.auditLogService.create({
-        tenantId: user.tenantId,
-        branchId,
-        userId: effectiveActorId(user),
-        action: `${scope}.item_ready`,
-        entity: 'KitchenTicket',
-        entityId: ticketId,
-        before: this.toJson(resultado.antes),
-        after: this.toJson(resultado.depois),
-        metadata: this.toJson(withAuditSubject(user, { orderItemId })),
-      });
-    }
 
     const fullTicket = await this.findOne(user, scope, ticketId);
     this.emitTicketRealtime(
@@ -1256,11 +716,6 @@ export class KitchenService {
       'ticket.updated',
       fullTicket,
     );
-    if (resultado.resolvedOverdue > 0) {
-      this.emitReadyOverdueResolved(user.tenantId, branchId, [
-        resultado.orderId,
-      ]);
-    }
     return fullTicket;
   }
 
@@ -1809,8 +1264,6 @@ export class KitchenService {
 
   // Spine: emite transição em lote de itens do Order (order.item.ready /
   // order.item.delivered) para a projeção item-level. Append opcional.
-  // Pronto pelo tempo: o `order.item.ready` leva `readyHow` (como o pronto
-  // foi dado); os outros eventos e os de antes seguem sem o campo.
   private async emitItemsBatch(
     tx: Prisma.TransactionClient,
     user: JwtPayload,
@@ -1821,7 +1274,6 @@ export class KitchenService {
     status: OrderItemStatus,
     eventType: string,
     source: string,
-    readyHow?: ReadyHow,
   ) {
     if (orderItemIds.length === 0) {
       return;
@@ -1833,9 +1285,7 @@ export class KitchenService {
       aggregateId: orderId,
       correlationId: tableSessionId,
       eventType,
-      payload: readyHow
-        ? { orderId, orderItemIds, status, readyHow }
-        : { orderId, orderItemIds, status },
+      payload: { orderId, orderItemIds, status },
       metadata: { source },
       createdBy: user.sub,
     });
@@ -1853,13 +1303,7 @@ export class KitchenService {
         branchId: true,
         tableSessionId: true,
         status: true,
-        items: {
-          select: {
-            status: true,
-            kitchenStationId: true,
-            product: { select: { type: true } },
-          },
-        },
+        items: { select: { status: true } },
       },
     });
 
@@ -1882,33 +1326,9 @@ export class KitchenService {
     const isReadyOrDelivered = (status: OrderItemStatus) =>
       status === OrderItemStatus.READY || status === OrderItemStatus.DELIVERED;
 
-    /*
-     * O ITEM QUE NUNCA PASSA PELA COZINHA NAO SEGURA O PRONTO (15/11/2026).
-     *
-     * Sem praca e de produto SERVICE, ele nao ganha comanda, e nenhum toque da
-     * cozinha o alcanca. No pedido interno e no direto ele ja nasce DELIVERED
-     * no envio (`orders.service.ts`, `direct-order.service.ts`), e o
-     * resultado aqui e o mesmo de antes. No pedido de canal ele nasce SENT e so
-     * o CON do parceiro o leva adiante: com a pizza pronta, o pedido ficava
-     * PARTIALLY_READY para sempre, a Central recusava a saida e o "Saiu para
-     * entrega" sumia. Agora o pedido fica READY quando todo item ativo QUE
-     * PASSA PELA COZINHA (com praca, ou sem praca de produto que nao e
-     * SERVICE — o mesmo criterio de `strandedOrderFilter`) esta pronto ou
-     * entregue, e ha pelo menos um.
-     *
-     * Nenhum status de item muda: marcar o servico DELIVERED aqui mexeria em
-     * estoque e conta. DELIVERED do pedido continua exigindo TODO item
-     * entregue, e o parcial continua contando todos os itens ativos.
-     */
-    const kitchenItems = activeItems.filter(
-      (item) =>
-        item.kitchenStationId !== null ||
-        item.product.type !== ProductType.SERVICE,
+    const allReadyOrDelivered = activeItems.every((item) =>
+      isReadyOrDelivered(item.status),
     );
-
-    const allReadyOrDelivered =
-      kitchenItems.length > 0 &&
-      kitchenItems.every((item) => isReadyOrDelivered(item.status));
 
     const someReadyOrDelivered = activeItems.some((item) =>
       isReadyOrDelivered(item.status),
@@ -2160,9 +1580,6 @@ export class KitchenService {
    *
    * `session.waiterId` fica porque `attachWaiterNames` le dele; `delivery` e
    * `channelLink.deliveredBy` sao o que o passe usa (`pass-release-policy`).
-   * Os passos do produto e o `modifier` e o `createdAt` de cada opcao sao
-   * lidos so para ordenar as opcoes e SAEM da resposta em
-   * `withMenuOrderedModifiers`: nao fazem parte do contrato.
    */
   private ticketInclude() {
     return {
@@ -2216,16 +1633,7 @@ export class KitchenService {
               createdAt: true,
               updatedAt: true,
               product: {
-                select: {
-                  id: true,
-                  name: true,
-                  preparationTimeMinutes: true,
-                  // Os passos na ordem do cardapio (`modifier-menu-order.ts`),
-                  // com a data e o id do vinculo: no empate de passos a tela
-                  // sai igual a comanda impressa e ao recibo. So para ordenar:
-                  // saem em `withMenuOrderedModifiers`.
-                  ...MENU_ORDER_PRODUCT_INCLUDE,
-                },
+                select: { id: true, name: true, preparationTimeMinutes: true },
               },
               modifiers: {
                 select: {
@@ -2235,10 +1643,6 @@ export class KitchenService {
                   nameSnapshot: true,
                   priceCents: true,
                   quantity: true,
-                  createdAt: true,
-                  modifier: {
-                    select: { modifierGroupId: true, sortOrder: true },
-                  },
                 },
               },
             },

@@ -70,8 +70,6 @@ function isAuthFlowPath(path: string) {
     // 401 aqui e veredito sobre o FATOR, nao access token vencido: repetir
     // depois do refresh nao ajuda e gasta o contador do bloqueio da conta.
     path.startsWith("/auth/mfa/step-up") ||
-    // O codigo do gerente no aparelho do caixa: o 401 e do codigo dele.
-    path.startsWith("/auth/step-up/approve") ||
     path.startsWith("/auth/mfa/enrollment/confirm") ||
     path.startsWith("/auth/refresh") ||
     path.startsWith("/auth/logout") ||
@@ -811,11 +809,6 @@ export type OperationalAlertTarget = {
     | "alerts"
     /** O Cardapio: ligar a praca de um pedido que ficou sem comanda. */
     | "menu"
-    /**
-     * A Tela de Tudo com o pedido em foco: o pronto que passou do prazo sem
-     * confirmacao (ORDER_READY_OVERDUE, pronto pelo tempo, 15/11/2026).
-     */
-    | "tudo"
     /** A ocorrencia da entrega na Central (Entregas V3 4.8). */
     | "delivery";
   entity: string | null;
@@ -2065,24 +2058,6 @@ export type IntegrationProductLinks = {
     lastSeenAt: string;
   }>;
   summary: { linked: number; held: number };
-  /**
-   * Categorias ativas da marca desta conexao: onde "Criar produto e vincular"
-   * pode cadastrar o item retido sem ele sumir do cardapio da marca.
-   */
-  categories: Array<{ id: string; name: string }>;
-};
-
-/**
- * "Criar produto e vincular" um item retido (MFA recente, `product.manage`).
- * O nome e o codigo do item o servidor le da pendencia; a tela so escolhe a
- * categoria e o preco.
- */
-export type CreateProductFromHeldBody = {
-  issueId: string;
-  categoryId: string;
-  priceCents: number;
-  /** Justificativa OBRIGATORIA (12..500): fica na trilha de auditoria. */
-  reason: string;
 };
 
 export type SaveIntegrationProductLinksBody = {
@@ -3557,17 +3532,6 @@ export type ProductionReport = {
     toDeliverSampleCount: number;
     toDeliverExcludedCount: number;
   };
-  /**
-   * Pronto pelo tempo (R4-3): as comandas prontas no periodo, pela origem do
-   * pronto. `timeConfirmed` e `early` (confirmadas na Tela de Tudo) ficam
-   * fora das medias do pronto e so aparecem aqui. Servidor antigo nao manda.
-   */
-  readyHowCounts?: {
-    kitchen: number;
-    timeConfirmed: number;
-    early: number;
-    legacy: number;
-  };
   stations: Array<{
     station: string;
     tickets: number;
@@ -3736,124 +3700,8 @@ export type BranchSettings = {
   requireStrongPassword: boolean;
   /** Personalizacao: cor de acao do sistema (hex #rrggbb). null = coral padrao. */
   accentColor: string | null;
-  /**
-   * PRONTO PELO TEMPO (15/11/2026). Quem diz que o pedido ficou pronto:
-   * a tela da cozinha (o padrao, o comportamento de antes) ou o tempo de
-   * preparo da loja, com a confirmacao de uma pessoa na Tela de Tudo.
-   */
-  readyAuthority: ReadyAuthority;
-  /** O balcao tambem entra no relogio (so as comandas que nascerem depois). */
-  readyClockCounter: boolean;
-  /** Quando a Central avisa o gerente do pronto que ninguem confirmou. */
-  readyOverdueAlert: ReadyOverdueAlert;
-  /**
-   * O tempo de preparo da loja, que o relogio le (o "40 a 60"). Mora na
-   * Loja (`PUT v1/storefront/config`); aqui so para ler. Ausente na API antiga.
-   */
-  publicStorePrepMinutesMin?: number;
-  publicStorePrepMinutesMax?: number;
-  /** Os minutos de rua que a loja soma na entrega (a cozinha nao soma). */
-  publicDeliveryExtraMinutes?: number;
   createdAt: string;
   updatedAt: string;
-};
-
-/** Quem diz que o pedido ficou pronto (`BranchSettings.readyAuthority`). */
-export type ReadyAuthority = "KITCHEN_SCREEN" | "TIME_CONFIRM";
-
-/** Quando a Central avisa do pronto sem confirmacao (`readyOverdueAlert`). */
-export type ReadyOverdueAlert = "AT_DEADLINE" | "AFTER_5" | "AFTER_10" | "OFF";
-
-/**
- * Como a comanda ficou pronta: a cozinha marcou (`KITCHEN`), uma pessoa
- * confirmou depois do "deve estar pronta" (`TIME_CONFIRMED`) ou antes dele
- * (`EARLY`). Nulo no pronto de antes da mudanca.
- */
-export type ReadyHow = "KITCHEN" | "TIME_CONFIRMED" | "EARLY";
-
-/**
- * GET /kitchen/ready-clock: a hora do servidor e o modo do pronto da filial,
- * para quem tem `order.view` (Cozinha e Bar nao leem Configuracoes).
- */
-export type ReadyClock = {
-  serverNow: string;
-  authority: ReadyAuthority;
-  counterOnClock: boolean;
-  overdueAlert: ReadyOverdueAlert;
-  /** "Pedido atrasado apos" da filial: o atraso de quem esta fora do relogio. */
-  lateAfterMinutes: number;
-  prepMinutes: { min: number; max: number };
-  deliveryExtraMinutes: number;
-  snoozeMinutes: number;
-  snoozeUndoWindowMs: number;
-};
-
-/** Para o que serve o toque (so auditoria: o `readyHow` e do servidor). */
-export type ReadyConfirmIntent = "DUE" | "EARLY";
-
-/** De onde veio o toque: cartao, lote do grupo, selecao, folha ou polegar. */
-export type ReadyConfirmVia = "card" | "batch" | "selection" | "sheet" | "thumb";
-
-/** Corpo de PATCH /kitchen/orders/:orderId/ready. */
-export type ReadyConfirmInput = {
-  /** As comandas vivas que a tela via no toque (1 a 20). */
-  ticketIds: string[];
-  intent: ReadyConfirmIntent;
-  via: ReadyConfirmVia;
-};
-
-/**
- * O que o confirmar diz que aconteceu com o parceiro:
- * `IFOOD_COURIER_QUEUED` (o entregador do iFood vem buscar), `PARTNER_SWEEP`
- * (a varredura avisa a retirada), `ON_DISPATCH` (so na saida), `MANUAL`
- * (nada saiu; "Avisar" depois), `HELD` (ha cancelamento aberto: nada foi
- * avisado) e `NONE` (nao ha a quem avisar, ou o parceiro ja sabe).
- */
-export type ReadyChannelNotice =
-  | "IFOOD_COURIER_QUEUED"
-  | "PARTNER_SWEEP"
-  | "ON_DISPATCH"
-  | "MANUAL"
-  | "HELD"
-  | "NONE";
-
-export type ReadyTicketView = {
-  id: string;
-  status: KitchenTicketStatus;
-  readyAt: string | null;
-  readyHow: ReadyHow | null;
-  readyByName: string | null;
-};
-
-/** Resposta de PATCH /kitchen/orders/:orderId/ready. */
-export type ReadyConfirmResult = {
-  orderId: string;
-  /** `ALREADY_READY`: outro aparelho (ou a cozinha) confirmou antes. */
-  outcome: "CONFIRMED" | "ALREADY_READY";
-  orderStatus: OrderStatus;
-  tickets: ReadyTicketView[];
-  channelNotice: ReadyChannelNotice;
-  serverNow: string;
-};
-
-/** Resposta de PATCH /kitchen/orders/:orderId/snooze (o +5 min). */
-export type ReadySnoozeResult = {
-  orderId: string;
-  /** `ALREADY_SNOOZED`: outro aparelho ja deu o +5; `snoozeToken` nulo. */
-  outcome: "SNOOZED" | "ALREADY_SNOOZED";
-  dueAt: string;
-  deadlineAt: string;
-  /** Leva ao desfazer (PATCH .../snooze/undo) por ate 15 s. */
-  snoozeToken: string | null;
-  serverNow: string;
-};
-
-/** Resposta de PATCH /kitchen/orders/:orderId/snooze/undo. */
-export type ReadyUndoResult = {
-  orderId: string;
-  outcome: "UNDONE";
-  dueAt: string | null;
-  serverNow: string;
 };
 
 /** Contexto minimo, nao sensivel e autoritativo da filial autenticada. */
@@ -4120,11 +3968,6 @@ export type Product = {
   galleryImageUrls?: string[];
   priceCents: number;
   /**
-   * Preco de antes (Loja publica 2.0): o "De R$ X" riscado na loja. `null` =
-   * sem promocao. Ausente quando o servidor e anterior a esta versao.
-   */
-  compareAtCents?: number | null;
-  /**
    * Custo MANUAL — o campo editavel do formulario, e apenas o ultimo degrau da
    * precedencia. NAO derive margem daqui: use `effectiveCostCents`.
    */
@@ -4257,8 +4100,6 @@ export type ProductInput = {
   videoUrl?: string | null;
   galleryImageUrls?: string[];
   priceCents: number;
-  /** `null` limpa. So vai quando a API conhece o campo (ver ProductForm). */
-  compareAtCents?: number | null;
   costCents?: number;
   preparationTimeMinutes?: number | null;
   /**
@@ -4378,12 +4219,6 @@ export type Order = {
   paymentIntent?: PublicOrderPaymentIntent | null;
   /** Dinheiro: com quanto o cliente vai pagar; nulo = leva contado. */
   cashTenderedCents?: number | null;
-  /**
-   * Como o pedido da LOJA ONLINE foi pago, lido do ticket do link (PR S2).
-   * `null` fora do link, na mesa do link ou sem ticket; AUSENTE na API
-   * antiga (tratar como `null`). Ver `components/orders/link-payment.ts`.
-   */
-  linkPayment?: OrderLinkPayment | null;
   status: OrderStatus;
   createdBy?: string;
   sentAt: string | null;
@@ -4495,45 +4330,6 @@ export type OrderChannelSchedule = {
    * e de "o iFood recusou" sem uma chamada de logistica por pedido).
    */
   cancellation?: ChannelCancellationState | null;
-  /**
-   * Cancelamento pedido pelo CLIENTE, como a LISTA o traz (`GET /orders`).
-   * `null` = nunca houve; ausente = API antiga ou o detalhe (que le a
-   * logistica). `pending` e o `canDecide` da logistica.
-   */
-  consumerCancellation?: OrderListConsumerCancellation | null;
-  /**
-   * O aviso de pronto ao parceiro (pronto pelo tempo, 15/11/2026): a ultima
-   * linha `READY_TO_PICKUP` do diario, so em pedido READY/DELIVERED com
-   * vinculo. Nulo antes do pronto e sem linha; ausente na API antiga.
-   */
-  readyNotice?: OrderChannelReadyNotice | null;
-};
-
-/** Estado do aviso de pronto no diario de comandos ao parceiro. */
-export type OrderChannelReadyNotice = {
-  status:
-    | "PENDING"
-    | "IN_FLIGHT"
-    | "SUCCEEDED"
-    | "REJECTED"
-    | "FAILED"
-    | "ABANDONED";
-  /** Quando o aviso foi pedido (ISO). */
-  at: string;
-};
-
-export type OrderListConsumerCancellation = {
-  state:
-    | "PENDING"
-    | "DECISION_SENT"
-    | "DECISION_REFUSED"
-    | "ACCEPTED"
-    | "DENIED"
-    | "EXPIRED";
-  pending: boolean;
-  requestedAt: string;
-  /** Prazo para decidir, so se o parceiro o publicou. */
-  expiresAt: string | null;
 };
 
 export type DeliveryOrderSummary = {
@@ -4543,8 +4339,6 @@ export type DeliveryOrderSummary = {
   status: "PENDING" | "ASSIGNED" | "DISPATCHED" | "DELIVERED" | "CANCELLED";
   deliveryFeeCents: number | null;
   courierId: string | null;
-  /** Quando a corrida saiu da loja ("saiu ha N min"). Ja vem na lista. */
-  dispatchedAt?: string | null;
 };
 
 export type OrdersPage = {
@@ -4552,18 +4346,9 @@ export type OrdersPage = {
   total: number;
   page: number;
   limit: number;
-  /**
-   * A hora do SERVIDOR na resposta (pronto pelo tempo): o "deve estar
-   * pronta" de cada comanda conta contra ela. Ausente na API antiga.
-   */
-  serverNow?: string;
 };
 
-export type OrderOrigin =
-  | "INTERNAL"
-  | "PUBLIC_LINK"
-  | "IFOOD"
-  | "NINETYNINE_FOOD";
+export type OrderOrigin = "INTERNAL" | "PUBLIC_LINK" | "IFOOD";
 
 export type OrdersSummary = {
   asOf: string;
@@ -4704,20 +4489,6 @@ export type ChannelOrderLogistics = {
   pickupCode: string | null;
   customerPhoneLocalizer: string | null;
   deliveredBy: string | null;
-  /**
-   * O pedido pode "Sair para entrega" no parceiro: pronto (READY/DELIVERED) ou
-   * sem etapa de preparo aqui. Calculado no servidor pela MESMA regra com que
-   * `notifyDispatched` recusa (`channelDispatchReady`). Ausente na API antiga.
-   * Fica DEPOIS dos tres primeiros campos: `channel-logistics-contract` fixa
-   * que o tipo comeca por eles.
-   */
-  dispatchReady?: boolean;
-  /**
-   * O "Avisar" manual do pronto vale agora: a cozinha terminou (S7, pronto
-   * pelo tempo, 15/11/2026). A MESMA regra com que `notifyReady` recusa com
-   * 409; ausente na API antiga.
-   */
-  readySignalReady?: boolean;
   courier: {
     name: string | null;
     vehicleType: string | null;
@@ -5351,11 +5122,6 @@ export type IntegrationReadiness = {
 export type OrdersQuery = {
   status?: OrderStatus;
   origin?: OrderOrigin;
-  /**
-   * `MARKETPLACE` = iFood e 99Food juntos. So vai ao servidor por
-   * `originQueryOf` (lib/channel-origin.js), que sabe quando e seguro mandar.
-   */
-  originGroup?: "MARKETPLACE";
   brandId?: string;
   /** Public ID only; tenant/branch remain server-authoritative. */
   connectionPublicId?: string;
@@ -5368,18 +5134,13 @@ export type OrdersQuery = {
   limit?: number;
   sort?: "recent" | "oldest" | "late" | "table" | "status";
   lateOnly?: boolean;
-  /**
-   * O recorte da fila no servidor: `open` = Agora e Agendados, `done` =
-   * Concluidos. So na paginacao por pagina, e sempre com `from`.
-   */
-  view?: "open" | "done";
   pagination?: "cursor" | "offset";
   cursor?: string;
 };
 
 export type OrdersSummaryQuery = Pick<
   OrdersQuery,
-  "status" | "origin" | "originGroup" | "brandId" | "connectionPublicId" | "from" | "to" | "lateOnly" | "view"
+  "status" | "origin" | "brandId" | "connectionPublicId" | "from" | "to" | "lateOnly"
 >;
 
 export type BillItem = {
@@ -5836,21 +5597,6 @@ export type KitchenTicket = {
   deliveredAt?: string | null;
   createdAt: string;
   updatedAt?: string;
-  /**
-   * PRONTO PELO TEMPO (15/11/2026): congelados quando a comanda nasce. Quando
-   * ela deve estar pronta e o prazo da loja (ISO); nulos fora do relogio
-   * (mesa, balcao desligado, comanda de antes da mudanca). Ausentes na API
-   * antiga.
-   */
-  readyDueAt?: string | null;
-  readyDeadlineAt?: string | null;
-  /** Como ficou pronta; nulo enquanto viva e no pronto de antes da mudanca. */
-  readyHow?: ReadyHow | null;
-  /**
-   * Quem deu o pronto (so na lista e no detalhe do pedido, comanda READY ou
-   * DELIVERED); nulo na viva e no autor que nao e mais da conta.
-   */
-  readyByName?: string | null;
   kitchenStation?: Pick<KitchenStation, "id" | "name" | "type">;
   order?: KitchenTicketOrder;
   items?: KitchenTicketItem[];
@@ -8522,8 +8268,6 @@ export type PendingBill = {
   tableCode: string | null;
   orderCode: string | null;
   channel: string | null;
-  /** Entrega cancelada: pagamento comum e recusado; o caixa decide explicitamente. */
-  deliveryCancelled?: boolean;
 };
 
 export type PendingBillsSummary = {
@@ -9192,11 +8936,6 @@ export type TicketChannelInfo = {
   provider: string;
   /** Numero curto do pedido no app do parceiro (displayId). */
   displayId: string | null;
-  /**
-   * Numero LONGO do pedido no parceiro. So a 99Food manda: ela exige o longo
-   * junto do curto na tela e no papel. Ausente no iFood.
-   */
-  partnerOrderId?: string | null;
   customerName: string | null;
   customerPhone: string | null;
   /** Localizador que o ENTREGADOR digita no 0800 do parceiro. */
@@ -10338,30 +10077,6 @@ export const api = {
         body,
       },
     );
-  },
-
-  /**
-   * "Esgotar em todo lugar" (Loja publica 2.0): toda opcao com este NOME nos
-   * grupos do mesmo cardapio da filial. `groupId` e o grupo de onde o gesto
-   * partiu (decide o cardapio quando ha marca separada).
-   */
-  setOptionAvailabilityByName(
-    token: string,
-    body: { name: string; isActive: boolean; groupId: string },
-    options?: { signal?: AbortSignal },
-  ) {
-    return apiFetch<{
-      name: string;
-      isActive: boolean;
-      matched: number;
-      changed: number;
-      groups: number;
-    }>("/modifier-groups/options/availability-by-name", {
-      method: "POST",
-      token,
-      body,
-      signal: options?.signal,
-    });
   },
 
   syncModifierAvailability(
@@ -12184,16 +11899,12 @@ export const api = {
     body: {
       discountCents: number;
       note?: string;
-      reason?: "CORTESIA" | "ERRO_DA_CASA" | "CLIENTE_FREQUENTE" | "OUTRO";
-      approvalToken?: string;
     },
-    idempotencyKey?: string,
   ) {
     return apiFetch<Bill>(`/bills/${billId}/discount`, {
       method: "PATCH",
       token,
       body,
-      idempotencyKey,
     });
   },
 
@@ -12234,8 +11945,6 @@ export const api = {
        * carteira por este motivo." So surte efeito sem caixa aberto.
        */
       walletReason?: string;
-      /** "Receber mesmo assim" a conta de uma entrega cancelada. */
-      acknowledgeCancelledDelivery?: boolean;
     },
   ) {
     const intent = { billId, ...body };
@@ -12318,7 +12027,6 @@ export const api = {
       billSplitId?: string;
       /** Faz parte da identidade do intent; sem ele a chave limpa e outra. */
       walletReason?: string;
-      acknowledgeCancelledDelivery?: boolean;
     },
     idempotencyKey: string,
   ) {
@@ -12332,8 +12040,6 @@ export const api = {
     body?: {
       note?: string;
       force?: boolean;
-      /** "Fechar sem receber": conta de entrega cancelada, sem pagamento. */
-      voidCancelledDelivery?: boolean;
     },
   ) {
     return apiFetch<Bill>(`/bills/${billId}/close`, {
@@ -12341,8 +12047,7 @@ export const api = {
       token,
       body: body ?? {},
     }).then((bill) => {
-      // "Fechar sem receber" devolve a conta CANCELADA: sem nota fiscal a vigiar.
-      if (bill.status === "CLOSED") announceBillClosed(bill.id);
+      announceBillClosed(bill.id);
       return bill;
     });
   },
@@ -13380,27 +13085,6 @@ export const api = {
     }>(
       `/integrations/connections/${encodeURIComponent(publicId)}/product-links`,
       { method: "PUT", token, body },
-    );
-  },
-  /**
-   * Cria o produto com o nome do item retido do iFood, na categoria da marca,
-   * e ja vincula (MFA recente). Produto e vinculo sao uma transacao so.
-   */
-  createIntegrationProductFromHeld(
-    token: string,
-    publicId: string,
-    body: CreateProductFromHeldBody,
-  ) {
-    return apiFetch<{
-      productId: string;
-      productName: string;
-      saved: number;
-      unchanged: number;
-      archived: number;
-      resolvedIssues: number;
-    }>(
-      `/integrations/connections/${encodeURIComponent(publicId)}/product-links/create-from-held`,
-      { method: "POST", token, body },
     );
   },
   /** Desfaz o vinculo do produto (MFA recente); a linha fica arquivada. */
@@ -15101,19 +14785,6 @@ export type PublicOrderPaymentIntent =
   | "PIX_ONLINE"
   | "CARD_ONLINE";
 
-/** O pagamento do pedido do link, como `GET /orders` o manda. */
-export type OrderLinkPayment = {
-  paymentIntent: PublicOrderPaymentIntent;
-  /** "Paga com", so em dinheiro; `null` = leva contado ou outra forma. */
-  cashTenderedCents: number | null;
-  /**
-   * `true`: o provedor confirmou o dinheiro do link (NAO quer dizer conta
-   * quitada); `false`: forma online sem dinheiro confirmado; `null`: forma
-   * da porta.
-   */
-  onlinePaid: boolean | null;
-};
-
 /** As formas que o painel escolhe: so as da porta, nunca online. */
 export type PanelPaymentIntent = Exclude<
   PublicOrderPaymentIntent,
@@ -15142,8 +14813,6 @@ export type PublicOrderPrecisionSource =
  */
 export type PublicOrderTicket = {
   id: string;
-  /** A marca do ticket (o servidor ja a manda): a lente de marca da fila. */
-  brandId?: string | null;
   brandName?: string | null;
   /** O endereco da loja da marca: o link de acompanhar precisa ser o dela. */
   brandSlug?: string | null;
@@ -15160,11 +14829,6 @@ export type PublicOrderTicket = {
   channel?: OrderChannel;
   /** Para quando o cliente pediu. Ausente ou `null` significa "para agora". */
   scheduledFor?: string | null;
-  /**
-   * Quando o agendado entra na fila de agora (`scheduledFor` menos o preparo
-   * maximo da filial). `null` sem `scheduledFor`; ausente na API antiga.
-   */
-  promotesAt?: string | null;
   addressLabel?: string | null;
   /** "Portao verde ao lado da farmacia" — o que salva a entrega no fim. */
   addressReference?: string | null;
@@ -15181,11 +14845,6 @@ export type PublicOrderTicket = {
   /** Troco COMBINADO, congelado pelo servidor no instante do pedido. */
   cashChangeCents?: number | null;
   paymentIntentNote?: string | null;
-  /**
-   * O dinheiro da forma online foi confirmado pelo provedor (PR S2). `null`
-   * nas formas da porta; AUSENTE na API antiga (o carimbo fica como era).
-   */
-  onlinePaid?: boolean | null;
   /** Pedidos do mesmo remetente na ultima hora, este incluso. Marca, nao barra. */
   repeatFromSender?: number;
   /** O mesmo, pelo telefone informado — pega quem troca de rede. */
@@ -15574,11 +15233,6 @@ export type StorefrontConfig = StorefrontCaps &
      */
     contactPhone: string | null;
     autoAccept: boolean;
-    /**
-     * Aceite automatico NA ENTREGA: nunca, so a ja paga pelo link, ou toda.
-     * So tem efeito com `autoAccept` ligado; a retirada nao depende dele.
-     */
-    autoAcceptDelivery: StorefrontAutoAcceptDelivery;
     /** Modalidades aceitas hoje. A entrega vem desligada; a retirada, ligada. */
     acceptsDelivery: boolean;
     acceptsPickup: boolean;
@@ -15734,13 +15388,10 @@ export type StorefrontConfig = StorefrontCaps &
       null | "LOGIN_DISABLED" | "LOGIN_UNAVAILABLE" | "REGISTRATION_CAPPED";
   };
 
-export type StorefrontAutoAcceptDelivery = "OFF" | "PAID_ONLINE" | "ALL";
-
 export type StorefrontConfigInput = StorefrontCaps &
   StorefrontV5ConfigInput & {
     enabled: boolean;
     autoAccept: boolean;
-    autoAcceptDelivery: StorefrontAutoAcceptDelivery;
     acceptsDelivery: boolean;
     acceptsPickup: boolean;
     minOrderCents: number;

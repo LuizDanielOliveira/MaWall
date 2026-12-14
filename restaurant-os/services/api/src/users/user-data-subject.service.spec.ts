@@ -138,18 +138,6 @@ function montar(overrides: Overrides = {}) {
         );
       },
     },
-    // Ajustes do pedido (11/11/2026): os nomes copiados de quem aprovou.
-    ...Object.fromEntries(
-      ['approvalGrant', 'bill', 'deliveryOrder'].map((model) => [
-        model,
-        {
-          updateMany: (args: unknown) => {
-            registrar(model, 'updateMany', args);
-            return Promise.resolve({ count: 1 });
-          },
-        },
-      ]),
-    ),
     refreshToken: {
       count: (args: unknown) => {
         registrar('refreshToken', 'count', args);
@@ -250,11 +238,6 @@ function montar(overrides: Overrides = {}) {
         const w = where(args);
         if (w.status) return Promise.resolve(overrides.openOrders ?? 0);
         return Promise.resolve(overrides.ordersCreated ?? 41);
-      },
-      // Ajustes do pedido (11/11/2026): o nome copiado de quem aprovou.
-      updateMany: (args: unknown) => {
-        registrar('order', 'updateMany', args);
-        return Promise.resolve({ count: 1 });
       },
     },
     cashRegister: {
@@ -698,41 +681,6 @@ describe('eliminacao = anonimizacao do funcionario', () => {
     expect(
       relatorio.remainders.find((r) => r.resource === 'AuditLog')?.basis,
     ).toBe('AUDIT_AUTHORSHIP');
-  });
-
-  it('troca o nome copiado de quem aprovou ajustes, por id e na conta dele (11/11/2026)', async () => {
-    const { service, chamadas } = montar();
-
-    await service.anonymize(GERENTE, TITULAR.id, PEDIDO);
-
-    const nomes = chamadas
-      .filter((c) => c.op === 'updateMany' && c.model !== 'user')
-      .filter((c) =>
-        ['approvalGrant', 'bill', 'order', 'deliveryOrder'].includes(c.model),
-      )
-      .map((c) => c.args as { where: object; data: object });
-    expect(nomes).toEqual([
-      {
-        where: { tenantId: TENANT, approverUserId: TITULAR.id },
-        data: { approverName: expect.any(String) as unknown },
-      },
-      {
-        where: { tenantId: TENANT, discountApprovedById: TITULAR.id },
-        data: { discountApprovedByName: expect.any(String) as unknown },
-      },
-      {
-        where: { tenantId: TENANT, serviceApprovedById: TITULAR.id },
-        data: { serviceApprovedByName: expect.any(String) as unknown },
-      },
-      {
-        where: { tenantId: TENANT, discountApprovedById: TITULAR.id },
-        data: { discountApprovedByName: expect.any(String) as unknown },
-      },
-      {
-        where: { tenantId: TENANT, feeApprovedById: TITULAR.id },
-        data: { feeApprovedByName: expect.any(String) as unknown },
-      },
-    ]);
   });
 
   it('a limpeza executada e exatamente a DECLARADA em EXTRA_SUBJECT_CLEANUP', async () => {

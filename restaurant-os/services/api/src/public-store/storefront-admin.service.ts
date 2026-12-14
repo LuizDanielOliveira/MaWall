@@ -21,10 +21,7 @@ import { AuditLogService } from '../audit/audit.service';
 import type { JwtPayload } from '../auth/auth.types';
 import { resolveReleaseCapabilitiesFrom } from '../config/release-capabilities';
 import { PrismaService } from '../database/prisma.service';
-import { READY_CLOCK_DEFAULTS } from '../kitchen/ready-clock';
 import { ClientIpTrustObserver } from '../observability/client-ip-trust.observer';
-import { RealtimeService } from '../realtime/realtime.service';
-import { ensureBranchSettingsWithin } from '../settings/ensure-branch-settings';
 import { CustomerRegistrationCapService } from './customer/customer-registration-cap';
 import {
   accountRequirementOf,
@@ -49,7 +46,6 @@ import {
 import {
   deriveFreeAboveCents,
   MAX_UPSELL_PRODUCTS,
-  type AutoAcceptDeliveryMode,
   type CheckoutVariant,
   type HomeVariant,
   type ProductVariant,
@@ -115,8 +111,6 @@ export type StorefrontConfig = {
   changeHourlyCapCents: number;
   quoteHourlyCap: number;
   autoAcceptHourlyCap: number;
-  /** Aceite automatico na entrega: nunca, so a paga pelo link, ou toda. */
-  autoAcceptDelivery: AutoAcceptDeliveryMode;
   /**
    * Consumo da hora corrente no teto agregado de cotacoes de entrega.
    *
@@ -263,14 +257,6 @@ export class StorefrontAdminService {
      */
     @Optional()
     private readonly registrationCap?: CustomerRegistrationCapService,
-    /*
-     * O TEMPO REAL, para avisar a cozinha quando a faixa de preparo ou a folga
-     * da rua mudam (pronto pelo tempo, 15/11/2026): sao numeros do relogio do
-     * pronto. Por ULTIMO e opcional pela regra acima (o harness de jornada e
-     * os specs montam este servico por posicao); sem ele, nada e avisado e a
-     * tela da cozinha rele a faixa na proxima consulta.
-     */
-    @Optional() private readonly realtime?: RealtimeService,
   ) {}
 
   async get(user: JwtPayload): Promise<StorefrontConfig> {
@@ -341,7 +327,6 @@ export class StorefrontAdminService {
         publicOrderMaxChangeCents: true,
         publicOrderChangeHourlyCapCents: true,
         publicOrderAutoAcceptHourlyCap: true,
-        publicOrderAutoAcceptDelivery: true,
         // Loja App v5 (plano §3.1) — toda coluna nova entra na leitura, senao o
         // dono grava e nao confere.
         publicContactViaWhatsApp: true,
@@ -554,8 +539,6 @@ export class StorefrontAdminService {
       changeHourlyCapCents: settings?.publicOrderChangeHourlyCapCents ?? 30_000,
       quoteHourlyCap: settings?.publicQuoteHourlyCap ?? 240,
       autoAcceptHourlyCap: settings?.publicOrderAutoAcceptHourlyCap ?? 20,
-      autoAcceptDelivery: (settings?.publicOrderAutoAcceptDelivery ??
-        'OFF') as AutoAcceptDeliveryMode,
       quoteQuota,
       funnel,
       /*
@@ -571,7 +554,7 @@ export class StorefrontAdminService {
       productVariant: (settings?.publicProductVariant ??
         'PAGE') as ProductVariant,
       checkoutVariant: (settings?.publicCheckoutVariant ??
-        'STEPS') as CheckoutVariant,
+        'SINGLE') as CheckoutVariant,
       featuredCategoryId: featured?.id ?? null,
       showRating: settings?.publicShowRating ?? false,
       ratingMinReviews: settings?.publicRatingMinReviews ?? 10,
@@ -792,7 +775,6 @@ export class StorefrontAdminService {
       changeHourlyCapCents?: number;
       quoteHourlyCap?: number;
       autoAcceptHourlyCap?: number;
-      autoAcceptDelivery?: AutoAcceptDeliveryMode;
       defensiveMode?: boolean;
       /* Loja App v5 — ver `UpdateStorefrontDto`; as faixas moram la. */
       networkName?: string | null;
@@ -842,8 +824,6 @@ export class StorefrontAdminService {
       throw new ForbiddenException('Permissão insuficiente');
     }
     const branchId = this.requireBranch(user);
-    // Antes de qualquer leitura de regra e de qualquer escrita (16/11/2026).
-    const storedBand = await this.lockBranchSettings(user.tenantId, branchId);
 
     if (input.enabled === true) {
       // Publicar sem endereço deixaria a loja num estado que não existe: ligada
@@ -865,33 +845,40 @@ export class StorefrontAdminService {
     }
 
     if (
+      input.autoAccept !== undefined ||
       input.acceptsDelivery !== undefined ||
       input.acceptsPickup !== undefined
     ) {
-      // As duas modalidades se contradizem entre si, então o que vale é o
-      // estado RESULTANTE — o que fica no banco DEPOIS deste PUT. Comparar o
-      // payload com o estado anterior deixava passar o corpo que desliga as
-      // duas de uma vez: nenhuma estava desligada quando a checagem rodava.
-      //
-      // ACEITE AUTOMÁTICO + ENTREGA DEIXOU DE SER RECUSADO AQUI (22/11/2026).
-      // A recusa existia porque as duas chaves juntas significavam "todo
-      // pedido de entrega vira comida e entregador sem ninguém olhar". Agora
-      // quem decide a entrega é `publicOrderAutoAcceptDelivery`, que nasce em
-      // OFF: ligar as duas chaves sozinho não aceita NENHUMA entrega. O nível
-      // é escolha explícita da loja e é aplicado em
-      // `PublicOrderInboxService.aceitarAutomaticamente`.
+      // As três opções se contradizem entre si, então o que vale é o estado
+      // RESULTANTE — o que fica no banco DEPOIS deste PUT. Comparar o payload
+      // com o estado anterior deixava passar `{autoAccept: true,
+      // acceptsDelivery: true}` no mesmo corpo: nenhum dos dois estava ligado
+      // ainda quando a checagem rodava.
       const settings = await this.prisma.branchSettings.findFirst({
         where: { tenantId: user.tenantId, branchId },
         select: {
+          publicOrderAutoAccept: true,
           publicOrderAcceptsDelivery: true,
           publicOrderAcceptsPickup: true,
         },
       });
 
+      const autoAccept =
+        input.autoAccept ?? settings?.publicOrderAutoAccept ?? false;
       const acceptsDelivery =
         input.acceptsDelivery ?? settings?.publicOrderAcceptsDelivery ?? false;
       const acceptsPickup =
         input.acceptsPickup ?? settings?.publicOrderAcceptsPickup ?? true;
+
+      if (autoAccept && acceptsDelivery) {
+        // Autoaceite + entrega é a única combinação em que um trote anônimo
+        // despacha comida E entregador sem nenhum humano no caminho. Na
+        // retirada o pior caso é comida parada no balcão; na entrega, alguém
+        // sai de moto para um endereço onde não tem ninguém.
+        throw new BadRequestException(
+          'Aceite automatico e entrega nao podem ficar ligados juntos: escolha um dos dois ou mantenha a conferencia humana',
+        );
+      }
 
       if (!acceptsDelivery && !acceptsPickup) {
         // Sem nenhuma modalidade a loja continua no ar, o cliente monta a
@@ -991,15 +978,10 @@ export class StorefrontAdminService {
       }
     }
 
-    // Pelo ESTADO RESULTANTE, como as tres opcoes de pedido acima (16/11/2026):
-    // com um campo so, o outro e o gravado. So o corpo com os dois era
-    // conferido, e `{prepMinutesMin: 90}` sobre 20/40 gravava 90/40 em
-    // silencio; o relogio do pronto passava a valer 90/90.
     if (
-      (input.prepMinutesMin !== undefined ||
-        input.prepMinutesMax !== undefined) &&
-      (input.prepMinutesMin ?? storedBand.min) >
-        (input.prepMinutesMax ?? storedBand.max)
+      input.prepMinutesMin !== undefined &&
+      input.prepMinutesMax !== undefined &&
+      input.prepMinutesMin > input.prepMinutesMax
     ) {
       throw new BadRequestException(
         'O tempo minimo nao pode ser maior que o maximo',
@@ -1341,9 +1323,6 @@ export class StorefrontAdminService {
       ...(input.autoAcceptHourlyCap !== undefined
         ? { publicOrderAutoAcceptHourlyCap: input.autoAcceptHourlyCap }
         : {}),
-      ...(input.autoAcceptDelivery !== undefined
-        ? { publicOrderAutoAcceptDelivery: input.autoAcceptDelivery }
-        : {}),
 
       /*
        * MODO DEFENSIVO — um gesto, e reversivel por outro.
@@ -1473,36 +1452,6 @@ export class StorefrontAdminService {
         : {}),
     };
 
-    /*
-     * PRONTO PELO TEMPO (15/11/2026): a faixa de preparo e a folga da rua sao
-     * numeros do relogio do pronto (`GET /kitchen/ready-clock`). O valor de
-     * antes so e lido quando um deles vem no corpo e ha quem avisar; filial sem
-     * linha le os padroes do schema, que e o que o relogio usava.
-     */
-    const readyClockNext = {
-      publicStorePrepMinutesMin: input.prepMinutesMin,
-      publicStorePrepMinutesMax: input.prepMinutesMax,
-      publicDeliveryExtraMinutes: input.deliveryExtraMinutes,
-    };
-    const readyClockSent = (
-      Object.keys(readyClockNext) as Array<keyof typeof readyClockNext>
-    ).filter((field) => readyClockNext[field] !== undefined);
-    const readyClockBefore =
-      this.realtime && readyClockSent.length > 0
-        ? ((await this.prisma.branchSettings.findFirst({
-            where: { tenantId: user.tenantId, branchId },
-            select: {
-              publicStorePrepMinutesMin: true,
-              publicStorePrepMinutesMax: true,
-              publicDeliveryExtraMinutes: true,
-            },
-          })) ?? {
-            publicStorePrepMinutesMin: READY_CLOCK_DEFAULTS.prepMin,
-            publicStorePrepMinutesMax: READY_CLOCK_DEFAULTS.prepMax,
-            publicDeliveryExtraMinutes: READY_CLOCK_DEFAULTS.deliveryExtra,
-          })
-        : null;
-
     if (Object.keys(settingsPatch).length > 0) {
       // `upsert` e não `updateMany`: a linha de configuração da filial nasce
       // sob demanda (`SettingsService.ensureBranchSettings`), então uma filial
@@ -1515,22 +1464,6 @@ export class StorefrontAdminService {
         create: { tenantId: user.tenantId, branchId, ...settingsPatch },
         update: settingsPatch,
       });
-    }
-
-    // Depois da gravacao (o upsert ja esta no banco): `kitchen.*` vai para a
-    // sala da filial, e a Cozinha e o Bar releem a faixa sem F5.
-    if (this.realtime && readyClockBefore) {
-      const changedFields = readyClockSent.filter(
-        (field) => readyClockBefore[field] !== readyClockNext[field],
-      );
-      if (changedFields.length > 0) {
-        this.realtime.emitToBranch(
-          user.tenantId,
-          branchId,
-          'kitchen.ready_clock.updated',
-          { changedFields },
-        );
-      }
     }
 
     await this.audit.create({
@@ -1897,36 +1830,6 @@ export class StorefrontAdminService {
   private requireBranch(user: JwtPayload) {
     if (!user.branchId) throw new BadRequestException('Selecione uma filial');
     return user.branchId;
-  }
-
-  /**
-   * A LINHA DE BranchSettings TRAVADA ANTES DA Branch (16/11/2026), a ordem do
-   * `PATCH /settings/branch` (`SettingsService.updateBranchSettings`). O PUT
-   * escrevia a Branch (identidade) e so depois a linha de configuracao; um
-   * PATCH em curso segurava a linha e esperava a Branch, e um dos dois levava
-   * 40P01 (500). A linha que falta nasce pela receita unica, como no PATCH.
-   * Devolve a faixa de preparo gravada, para a regra cruzada da faixa.
-   */
-  private async lockBranchSettings(tenantId: string, branchId: string) {
-    const lock = () =>
-      this.prisma.$queryRaw<Array<{ min: number; max: number }>>(Prisma.sql`
-        SELECT "publicStorePrepMinutesMin" AS "min",
-               "publicStorePrepMinutesMax" AS "max"
-        FROM "BranchSettings"
-        WHERE "tenantId" = ${tenantId} AND "branchId" = ${branchId}
-        FOR UPDATE
-      `);
-    let rows = await lock();
-    if (rows.length === 0) {
-      await ensureBranchSettingsWithin(this.prisma, { tenantId, branchId });
-      rows = await lock();
-    }
-    return (
-      rows[0] ?? {
-        min: READY_CLOCK_DEFAULTS.prepMin,
-        max: READY_CLOCK_DEFAULTS.prepMax,
-      }
-    );
   }
 }
 

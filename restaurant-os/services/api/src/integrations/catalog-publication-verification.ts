@@ -121,11 +121,7 @@ export function matchesCatalogPublication(
       item.externalCode !== expected.externalCode ||
       item.categoryId !== expected.categoryId ||
       item.name !== expected.name ||
-      // As leituras do iFood (listagem e `GET /items/{id}`) NAO devolvem
-      // `description` (medido em 12/11/2026). Ausente = "o parceiro nao
-      // contou", nunca divergencia; presente, tem de bater.
-      (item.description !== undefined &&
-        item.description !== expected.description) ||
+      item.description !== expected.description ||
       !samePhoto(expected.imagePath, item.imagePath) ||
       item.priceCents !== expected.priceCents ||
       item.status !== expected.status ||
@@ -158,10 +154,7 @@ export function matchesCatalogPublication(
           matches[0].name === option.name &&
           matches[0].priceCents === option.priceCents &&
           matches[0].status === option.status &&
-          // A listagem do iFood OMITE `imagePath` do complemento sem foto
-          // (medido em 12/11/2026). Ausente so prova "sem foto"; quando uma
-          // foto foi enviada, o campo tem de vir e bater.
-          samePhoto(option.imagePath, matches[0].imagePath ?? null)
+          samePhoto(option.imagePath, matches[0].imagePath)
         );
       });
     });
@@ -214,7 +207,7 @@ export function catalogPublicationEvidence(
     text(raw.externalCode) &&
     text(raw.name) &&
     text(categoryId) &&
-    (raw.description === undefined || nullableText(raw.description)) &&
+    nullableText(raw.description) &&
     nullableText(raw.imagePath) &&
     groups !== null &&
     groups.every(
@@ -231,8 +224,7 @@ export function catalogPublicationEvidence(
               text(option.id) &&
               text(option.productId) &&
               text(option.name) &&
-              (option.imagePath === undefined ||
-                nullableText(option.imagePath)),
+              nullableText(option.imagePath),
           ),
     );
   return {

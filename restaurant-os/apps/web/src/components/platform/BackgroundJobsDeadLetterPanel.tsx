@@ -11,7 +11,10 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { formatPlatformUtcDateTime } from "./platform-date-time";
+import {
+  formatDateTime as formatCanonicalDateTime,
+  parseExplicitInstant,
+} from "@restaurant-os/money-core";
 import {
   api,
   type BackgroundDeadLetterClassification,
@@ -160,7 +163,11 @@ function schemaSummary(
 
 function dateTime(t: Translator, locale: string, value: string): string {
   try {
-    return formatPlatformUtcDateTime(value, locale, { seconds: true });
+    return formatCanonicalDateTime(
+      parseExplicitInstant(value),
+      { locale, timeZone: "UTC" },
+      { dateStyle: "short", timeStyle: "medium", timeZoneName: "short" },
+    );
   } catch {
     return t("platformPage.dlq.timeUnavailable");
   }

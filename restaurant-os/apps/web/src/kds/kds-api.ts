@@ -3,15 +3,7 @@ import {
   type KitchenDepartureHintsDto,
   type KitchenTicket,
   type ProductionTicketQuery,
-  type ReadyClock,
 } from "../lib/api";
-// O `apiFetch` vem pelo NAMESPACE, e nao por import nomeado, pelo mesmo teste
-// runtime da fila offline descrito abaixo: o duble de `../lib/api`
-// (`lib/testing/offline-api-stub.mjs`) nao exporta `apiFetch`, e um import
-// nomeado ausente quebra na LIGACAO do modulo, antes de qualquer teste rodar.
-// O namespace so e lido quando a tela pede a hora do servidor
-// (`kdsReadyClock`), o que a fila offline nunca faz.
-import * as apiClient from "../lib/api";
 // Extensao EXPLICITA, ao contrario dos outros consumidores do manifesto: os
 // testes runtime da fila offline carregam este arquivo em Node puro, e o hook
 // de resolucao (`lib/testing/offline-loader-hooks.mjs`) so re-tenta especifier
@@ -118,25 +110,6 @@ export function kdsDepartureHints(
 ): Promise<KitchenDepartureHintsDto | null> {
   if (kind === "bar") return Promise.resolve(null);
   return api.kitchenDepartureHints(token, options);
-}
-
-/**
- * A HORA DO SERVIDOR E O MODO DO PRONTO DA FILIAL (pronto pelo tempo,
- * 15/11/2026): `GET /kitchen/ready-clock`, com piso `order.view` (Cozinha e
- * Bar tem). A mesma rota serve a Cozinha e o Bar, porque o modo e da filial.
- * A tela so le o `authority` (ver `kds-ready-clock-context.ts`); o prazo de
- * cada comanda ja vem gravado nela. O caminho e escrito com crase porque o
- * contrato que cruza cliente e servidor (`api-routes-exist-contract.test.mjs`)
- * le este arquivo tambem.
- */
-export function kdsReadyClock(
-  token: string,
-  options: { signal?: AbortSignal } = {},
-): Promise<ReadyClock> {
-  return apiClient.apiFetch<ReadyClock>(`/kitchen/ready-clock`, {
-    token,
-    signal: options.signal,
-  });
 }
 
 /**

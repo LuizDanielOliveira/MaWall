@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { CouponType, StorefrontSlugStatus } from '@prisma/client';
+import { CouponType } from '@prisma/client';
 import type { ReleaseCapabilities } from '../config/release-capabilities';
 import { PrismaService } from '../database/prisma.service';
 import { PublicBranchesService } from './public-branches.service';
@@ -27,51 +27,6 @@ import {
   MAX_STORIES_PER_BRANCH,
 } from './storefront-vitrine';
 import { couponBrandScope } from '../coupons/coupons.service';
-import { decideStoreOpen } from './branch-opening-hours';
-import {
-  PUBLIC_STORE_STATUS_FRESHNESS_MS,
-  readStoreOpenInput,
-} from './branch-opening-hours.service';
-
-/**
- * UMA LOJA IRMA DA MESMA FILIAL (Loja publica 2.0, folha "3 cardapios"): as
- * outras marcas ATIVAS da filial com endereco ativo, e a loja principal quando
- * quem pergunta e uma marca. So o que ja esta em qualquer cartao de visita:
- * nome, endereco, logo e uma frase. `open` sai da MESMA decisao do
- * `GET /status` de cada uma.
- */
-export type SiblingBrand = {
-  name: string;
-  slug: string;
-  logoUrl: string | null;
-  tagline: string | null;
-  open: boolean;
-};
-
-/**
- * Frase curta da marca: a primeira linha da descricao, ate 80 caracteres, SEM reticencias e sem palavra
- * partida (pedido do dono, 19/11/2026). Passou do limite, ficam as frases inteiras que cabem; sem ponto
- * no caminho, o corte e na ultima palavra inteira.
- */
-export function siblingTaglineOf(text: string | null | undefined) {
-  const line = (text ?? '').split(/\r?\n/)[0].replace(/\s+/g, ' ').trim();
-  if (!line) return null;
-  if (line.length <= 80) return line;
-  const head = line.slice(0, 81);
-  const end = Math.max(head.lastIndexOf('. '), head.lastIndexOf('! '), head.lastIndexOf('? '));
-  if (end > 0) return head.slice(0, end + 1);
-  const space = head.lastIndexOf(' ');
-  // Nao termina em virgula nem em preposicao solta ("... artesanais com").
-  return (space > 0 ? head.slice(0, space) : head.slice(0, 80)).replace(
-    /(?:[,;:\s]+|\s(?:com|de|do|da|dos|das|e|em|no|na|para|a|o|que))+$/i,
-    '',
-  );
-}
-
-type BranchStoreEntry = SiblingBrand & { brandId: string | null };
-
-/** Teto de filiais mantidas em memoria antes de varrer o que ja venceu. */
-const SIBLING_BRANDS_CACHE_MAX = 256;
 
 /**
  * As colunas de `BranchSettings` que a vitrine v5 le. O controller as seleciona
@@ -154,11 +109,6 @@ export type VitrinePayload = {
   };
   /** `fulfillment.table`, ao lado de pickup/delivery. */
   fulfillmentTable: boolean;
-  /**
-   * As outras lojas da MESMA filial (Loja publica 2.0). Vazio = a folha "N
-   * cardapios" nao aparece. Nunca atravessa filial nem rede.
-   */
-  siblingBrands: SiblingBrand[];
 };
 
 /**
@@ -185,127 +135,6 @@ export class PublicStoreVitrineService {
     private readonly config: ConfigService,
     private readonly branches: PublicBranchesService,
   ) {}
-
-  private readonly branchStoresCache = new Map<
-    string,
-    { expiresAt: number; value: Promise<BranchStoreEntry[]> }
-  >();
-
-  /**
-   * AS OUTRAS LOJAS DESTA FILIAL, sem a que pergunta.
-   *
-   * A lista da filial inteira (principal + marcas) e montada uma vez e
-   * cacheada por 25 s, o mesmo frescor do `GET /status`: cada loja custa
-   * tres ou quatro consultas para decidir aberta/fechada, e o cabecalho e
-   * lido por todo visitante. Falha aqui NUNCA derruba a loja: sai lista vazia
-   * e a entrada morre para a proxima requisicao tentar de novo.
-   */
-  async siblingBrandsOf(
-    store: ResolvedStore,
-    now = new Date(),
-  ): Promise<SiblingBrand[]> {
-    const key = `${store.tenantId}:${store.branchId}`;
-    const nowMs = now.getTime();
-    let cached = this.branchStoresCache.get(key);
-    if (!cached || cached.expiresAt <= nowMs) {
-      const value = this.branchStores(store, now).catch(() => {
-        this.branchStoresCache.delete(key);
-        return [] as BranchStoreEntry[];
-      });
-      cached = { expiresAt: nowMs + PUBLIC_STORE_STATUS_FRESHNESS_MS, value };
-      this.branchStoresCache.set(key, cached);
-      if (this.branchStoresCache.size > SIBLING_BRANDS_CACHE_MAX) {
-        for (const [entryKey, entry] of this.branchStoresCache) {
-          if (entry.expiresAt <= nowMs)
-            this.branchStoresCache.delete(entryKey);
-        }
-      }
-    }
-    const currentBrandId = store.brandId ?? null;
-    return (await cached.value)
-      .filter((entry) => entry.brandId !== currentBrandId)
-      .map(({ brandId: _brandId, ...sibling }) => sibling);
-  }
-
-  private async branchStores(
-    store: ResolvedStore,
-    now: Date,
-  ): Promise<BranchStoreEntry[]> {
-    const [slugs, brands, branch] = await Promise.all([
-      this.prisma.branchStorefrontSlug.findMany({
-        where: {
-          tenantId: store.tenantId,
-          branchId: store.branchId,
-          status: StorefrontSlugStatus.ACTIVE,
-        },
-        select: { slug: true, brandId: true },
-        orderBy: { createdAt: 'asc' },
-      }),
-      this.prisma.brand.findMany({
-        where: {
-          tenantId: store.tenantId,
-          branchId: store.branchId,
-          isActive: true,
-        },
-        select: { id: true, name: true, logoUrl: true, description: true },
-        orderBy: { name: 'asc' },
-      }),
-      this.prisma.branch.findFirst({
-        where: { tenantId: store.tenantId, id: store.branchId },
-        select: {
-          name: true,
-          publicStoreLogoUrl: true,
-          publicStoreTagline: true,
-        },
-      }),
-    ]);
-    // Um endereco ativo por loja; se houver dois por algum legado, o mais
-    // antigo e o que o resolvedor tambem trata como atual.
-    const slugOf = new Map<string | null, string>();
-    for (const row of slugs) {
-      if (!slugOf.has(row.brandId)) slugOf.set(row.brandId, row.slug);
-    }
-
-    const stores: Array<Omit<BranchStoreEntry, 'open'>> = [];
-    const mainSlug = slugOf.get(null);
-    if (branch && mainSlug) {
-      stores.push({
-        brandId: null,
-        name: branch.name,
-        slug: mainSlug,
-        logoUrl: branch.publicStoreLogoUrl ?? null,
-        tagline: siblingTaglineOf(branch.publicStoreTagline),
-      });
-    }
-    for (const brand of brands) {
-      const slug = slugOf.get(brand.id);
-      if (!slug) continue;
-      stores.push({
-        brandId: brand.id,
-        name: brand.name,
-        slug,
-        logoUrl: brand.logoUrl ?? null,
-        tagline: siblingTaglineOf(brand.description),
-      });
-    }
-
-    return Promise.all(
-      stores.map(async (entry) => {
-        // A MESMA decisao do `GET /status` daquela loja: pausa da filial, pausa
-        // da marca (ou da principal), horario e excecoes.
-        const input = await readStoreOpenInput(
-          this.prisma,
-          {
-            tenantId: store.tenantId,
-            branchId: store.branchId,
-            brandId: entry.brandId,
-          },
-          now,
-        );
-        return { ...entry, open: decideStoreOpen(input).open };
-      }),
-    );
-  }
 
   /**
    * Na loja de uma marca separada, o destaque da filial aponta para a COPIA
@@ -351,7 +180,6 @@ export class PublicStoreVitrineService {
       welcome,
       freeShipping,
       publishedBranches,
-      siblingBrands,
     ] = await Promise.all([
       // `Tenant` e modelo global: nao ha `tenantId` a filtrar, o `id` E o tenant.
       this.prisma.tenant.findUnique({
@@ -484,8 +312,6 @@ export class PublicStoreVitrineService {
         take: 10,
       }),
       this.branches.publishedBranchCount(store).catch(() => 1),
-      // Nunca rejeita: falha vira lista vazia la dentro.
-      this.siblingBrandsOf(store, now),
     ]);
 
     const showDistance = settings?.publicShowDistance ?? false;
@@ -518,8 +344,7 @@ export class PublicStoreVitrineService {
       variants: {
         home: settings?.publicHomeVariant ?? 'CAPA',
         product: settings?.publicProductVariant ?? 'PAGE',
-        // Loja nova nasce por etapas (ordem do dono, 20/11/2026); a pagina unica continua sendo uma escolha.
-        checkout: settings?.publicCheckoutVariant ?? 'STEPS',
+        checkout: settings?.publicCheckoutVariant ?? 'SINGLE',
       },
       banners: banners
         .filter((row) => isLiveWindow(now, row))
@@ -614,7 +439,6 @@ export class PublicStoreVitrineService {
         table: acceptsTable,
       },
       fulfillmentTable: acceptsTable,
-      siblingBrands,
     };
   }
 }
@@ -632,7 +456,7 @@ export const VITRINE_OFF: VitrinePayload = {
   branchLabel: '',
   tagline: null,
   contactViaWhatsApp: false,
-  variants: { home: 'CAPA', product: 'PAGE', checkout: 'STEPS' },
+  variants: { home: 'CAPA', product: 'PAGE', checkout: 'SINGLE' },
   banners: [],
   stories: [],
   openingHours: [],
@@ -659,5 +483,4 @@ export const VITRINE_OFF: VitrinePayload = {
     table: false,
   },
   fulfillmentTable: false,
-  siblingBrands: [],
 };

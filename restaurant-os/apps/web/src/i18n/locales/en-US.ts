@@ -276,6 +276,63 @@ const enUS: TranslationResource = {
     catalog: "Catalog",
     openModule: "Open module",
   },
+  sell: {
+    searchPlaceholder: "Search product",
+    loading: "Loading products…",
+    noProducts: "No available product in the menu.",
+    cartAria: "Sale items",
+    customerOptional: "Customer (optional)",
+    customerPlaceholder: "Who is buying",
+    itemCount_one: "{{count}} item",
+    itemCount_other: "{{count}} items",
+    register: "Register sale",
+    registering: "Registering…",
+    registered: "Sale {{code}} registered",
+    failed: "Could not register the sale.",
+    increase: "Add one more {{name}}",
+    decrease: "Remove one {{name}}",
+    remove: "Remove {{name}}",
+    unavailableCart:
+      "{{name}} is unavailable. Remove it or choose another product.",
+    needsChoice: "Choose",
+    cart: "Bag",
+    cartEmpty: "Tap a product to start the sale.",
+    allCategories: "All",
+    uncategorized: "No category",
+    categoriesAria: "Categories",
+    clearCart: "Clear bag",
+    noProductsInCategory: "No product in this category.",
+    total: "Total",
+    each: "{{price}} each",
+    finish: {
+      loadingFiscal: "Preparing sale documents…",
+      closedHint:
+        "Bill closed. Give the customer their receipts before the next sale.",
+      beforeNextSale:
+        "Finish the previous sale above before registering this new cart.",
+    },
+    receive: {
+      aria: "Take payment for this sale",
+      title: "Sale {{code}}",
+      remaining: "{{amount}} still owed",
+      settled: "Paid",
+      doneHint: "Payment recorded. Check the invoice tax ID and finish the sale below.",
+      noPermission:
+        "The sale is registered and the bill is open. Taking payment needs the register-payment permission — the money can be taken in Bills or in Cash.",
+      owedChip: "Sale {{code}} · {{amount}} owed",
+      noBill:
+        "This sale did not return its bill; take payment in Bills or in Cash.",
+      failed: "The payment could not be registered.",
+      wallet: {
+        title: "No cash register is open",
+        body: "Say why you are taking it anyway: the amount is held in the branch wallet until management reconciles it.",
+        reasonLabel: "Reason",
+        reasonPlaceholder: "e.g. register not opened for this shift yet",
+        cancel: "Cancel",
+        confirm: "Hold in wallet",
+      },
+    },
+  },
   waiter: {
     common: {
       table: "Table {{code}}",
@@ -1335,14 +1392,13 @@ const enUS: TranslationResource = {
       clearFilters: "Clear filters",
       removeFilter: "Remove filter: {{label}}",
       activeFilters: "Active filters",
+      pauseOptions: "Pause intake",
     },
     origin: {
       internal: "Counter/dining",
       publicLink: "Public link",
       storefront: "Online store",
       ifood: "iFood",
-      ninetyNineFood: "99Food",
-      apps: "Apps",
       house: "House",
     },
     storefrontInbox: {
@@ -1371,10 +1427,12 @@ const enUS: TranslationResource = {
         "These orders are already paid and join the prep queue on their own at the right time. Rejecting still leaves time to warn the customer.",
       scheduledLocked:
         "Not acceptable yet: it joins the queue on its own once prep time is due.",
+      scheduledFor: "Scheduled for {{when}}",
       noRunTitle: "Order accepted WITHOUT a delivery run",
       noRunBody:
         "{{name}}'s order went to the kitchen, but no delivery run was created. Open Routes and create the run before the food is ready.",
       noRunDismiss: "Got it",
+      pauseGroup: "Online store",
       pauseAction: "Pause store",
       pauseTitle:
         "Stops accepting new link orders. The ones already here stay in the queue.",
@@ -1382,7 +1440,7 @@ const enUS: TranslationResource = {
       pauseReason: "Emergency pause from the orders screen",
       paused: "Store paused until {{time}}",
       pausedReason: "Reason: {{reason}}",
-      receiving: "Receiving orders",
+      pauseWhy: "Reason",
       resume: "Start accepting again",
       pauseFailed: "Could not change the store pause.",
       pauseBusy: "Applying…",
@@ -1412,8 +1470,6 @@ const enUS: TranslationResource = {
       title: "Order waiting for your decision",
       subtitleIfood:
         "Came from iFood. Accepting confirms it in the app and opens the ticket.",
-      subtitleNinetyNineFood:
-        "Came from 99Food. Accepting confirms it in the app and opens the ticket. 99Food cancels on its own after 5 minutes without acceptance.",
       subtitleLink:
         "Came from the public link. Accepting opens the kitchen ticket.",
       accept: "Accept order",
@@ -1476,9 +1532,11 @@ const enUS: TranslationResource = {
     common: {
       table: "Table {{code}}",
       tableFallback: "Table",
+      orderNumber: "Order #{{id}}",
       items_zero: "{{count}} items",
       items_one: "{{count}} item",
       items_other: "{{count}} items",
+      createdAtTime: "Created at {{time}}",
       /** Total the screen cannot compute. Never "$0.00": zero is real money. */
       totalUnknown: "—",
       totalUnknownHint:
@@ -1508,6 +1566,8 @@ const enUS: TranslationResource = {
     center: {
       restricted: "Restricted access",
       restrictedBody: "Your profile cannot view the Orders Center.",
+      kicker: "Operational supervision",
+      title: "Orders Center",
       newOrder: "New order",
       noBranch: "No active branch. Sign out and in again choosing the branch.",
       resumeHeld: "Resume ({{count}})",
@@ -1541,6 +1601,7 @@ const enUS: TranslationResource = {
       },
     },
     toolbar: {
+      allOrigins: "All origins",
       filterOrigin: "Filter by origin",
       searchPlaceholder: "Search table, product or code",
       filterStatus: "Filter by status",
@@ -1560,6 +1621,7 @@ const enUS: TranslationResource = {
       sortStatus: "By status",
       refresh: "Refresh orders",
       filters: "Filters",
+      filtersHint: "status, period and sorting",
       originAll: "All",
     },
     card: {
@@ -1571,18 +1633,13 @@ const enUS: TranslationResource = {
       emptyTitle: "No orders found",
       emptyBody: "Adjust the filters or wait for a new order.",
     },
-    tabs: {
-      label: "Which orders",
-      concluidos: "Completed",
-    },
-    queue: {
-      agora: "No orders waiting",
-      agoraBody: "New orders show up here and the ticket prints alongside.",
-      agendados: "No scheduled orders",
-      agendadosBody:
-        "Orders booked for another time show up here until they enter the prep queue.",
-      concluidos: "Nothing completed yet",
-      concluidosBody: "Orders delivered today are kept here.",
+    metrics: {
+      active: "Active",
+      preparing: "In preparation",
+      ready: "Ready",
+      delivered: "Delivered",
+      cancelled: "Cancelled",
+      late: "Late",
     },
     nextAction: {
       accept: "Accept",
@@ -1607,9 +1664,9 @@ const enUS: TranslationResource = {
       cancelled: "Cancelled",
     },
     groups: {
-      decidir: "Needs you",
+      decidir: "Decide now",
       prontos: "Ready to go",
-      producao: "In the kitchen",
+      producao: "In production",
       rota: "On the way",
       agendados: "Scheduled",
       concluidos: "Completed today",
@@ -1629,6 +1686,7 @@ const enUS: TranslationResource = {
       dispatchedSince: "left {{count}} min ago",
       sinceElapsed: "{{elapsed}} ago",
       dispatchedSinceElapsed: "left {{elapsed}} ago",
+      prepaidChip: "Paid in app",
       opensAt: "Kitchen opens at {{time}}",
       overdue: "Overdue",
       isNew: "NEW",
@@ -1642,7 +1700,7 @@ const enUS: TranslationResource = {
       /** Shown only where the detail becomes a sheet over the list. */
       backToList: "Back to list",
       createdAt: "Created at {{time}}",
-      partnerOrderId: "Order no. {{id}}",
+      sentAt: "Sent at {{time}}",
       channel: "Channel",
       channelOrders: "Orders",
       channelAvgTicket: "Average ticket",
@@ -1681,41 +1739,6 @@ const enUS: TranslationResource = {
       confirmCancel: "Confirm cancellation",
       /** Accessible name of the shortcut row (table, kitchen, bill). */
       linksAria: "Order shortcuts",
-      /** The two order columns: the ticket (the paper) and the action. */
-      comandaAria: "Order ticket",
-      actionAria: "What to do with the order",
-      moreItems_one: "+{{count}} item",
-      moreItems_other: "+{{count}} items",
-      lessItems: "Show fewer items",
-      reasonsCount_one: "· {{count}} reason",
-      reasonsCount_other: "· {{count}} reasons",
-      /** The small label above the big number in the action column. */
-      lead: {
-        acceptIn: "Accept within",
-        readySince: "Ready for",
-        inKitchenSince: "In the kitchen for",
-        dispatchedSince: "Out for",
-        opensAt: "Kitchen opens at",
-        cancelledAt: "Cancelled at",
-        minutes_one: "{{count}} min",
-        minutes_other: "{{count}} min",
-      },
-      /** The order path in the action column (steps with their recorded time). */
-      path: {
-        aria: "Order path",
-        draft: "Draft",
-        received: "Received",
-        accepted: "Accepted",
-        sent: "Sent",
-        ready: "Ready",
-        dispatched: "Out for delivery",
-        delivered: "Delivered",
-        pickedUp: "Picked up",
-        served: "Served",
-        cancelled: "Cancelled",
-        cancelRequested: "Cancellation requested",
-        cancelRefused: "Cancellation refused",
-      },
     },
     /**
      * The two channel-order cards in the detail: DELIVERY (who comes, which
@@ -1789,8 +1812,6 @@ const enUS: TranslationResource = {
           "iFood delivery requested the cancellation",
         consumerCancellationAccepted: "Customer cancellation accepted",
         consumerCancellationDenied: "Customer cancellation denied",
-        orderPartiallyCancelled:
-          "Part of the order was cancelled in the app. Check the items in the app.",
         cancelled: "Order cancelled on iFood",
       },
       checkPickup: "Check the pickup code",
@@ -1843,8 +1864,6 @@ const enUS: TranslationResource = {
           "The customer contested part of the order after delivery.",
         preparationTime: "iFood asked to review the preparation time.",
         delay: "The order is late and the customer wants an answer.",
-        refund:
-          "The customer asked for a refund. Without an answer, the app refunds it.",
         unknown: "iFood opened a negotiation for this order.",
       },
       deadline: "Reply within {{time}}",
@@ -2943,11 +2962,6 @@ const enUS: TranslationResource = {
         optionPaused: "Add-on paused here and on the published channels.",
         optionResumed:
           "Add-on is being offered again here and on the published channels.",
-        everywherePaused_one: "{{name}} sold out in {{count}} place.",
-        everywherePaused_other: "{{name}} sold out in {{count}} places.",
-        everywhereResumed_one: "{{name}} is on sale again in {{count}} place.",
-        everywhereResumed_other: "{{name}} is on sale again in {{count}} places.",
-        everywhereUnchanged: "{{name}} was already like this everywhere.",
       },
       searchPlaceholder: "Search group or option",
       statusAll: "All statuses",
@@ -2977,15 +2991,7 @@ const enUS: TranslationResource = {
       pauseOption: "Pause {{name}} here and on the channels",
       syncAvailability: "Sync the current availability of {{name}} to the channels",
       resumeOption: "Offer {{name}} again here and on the channels",
-      pauseEverywhere: "Sell out everywhere: {{name}} ({{count}} groups)",
-      resumeEverywhere: "Sell again everywhere: {{name}} ({{count}} groups)",
       noSurcharge: "No surcharge",
-      summary_one: "{{count}} option",
-      summary_other: "{{count}} options",
-      pausedCount_one: "{{count}} paused",
-      pausedCount_other: "{{count}} paused",
-      expandAll: "Expand all groups",
-      collapseAll: "Collapse all groups",
       choicesExact_one: "{{count}} choice",
       choicesExact_other: "{{count}} choices",
       choicesBetween: "{{min}} to {{max}} choices",
@@ -3382,6 +3388,121 @@ const enUS: TranslationResource = {
       },
     },
   },
+  /** Data-subject rights for the people who WORK here — staff and couriers. */
+  privacy: {
+    common: {
+      close: "Close",
+      cancel: "Cancel",
+      export: "Export my data",
+      exporting: "Exporting…",
+      exportDone:
+        "File generated. It has left the system: hand it only to the data subject.",
+      retry: "Try again",
+      saving: "Saving…",
+      processing: "Working…",
+      anonymizeConfirm: "Anonymize permanently",
+      confirmLabel: "Confirmation",
+      confirmHint: 'Type "{{name}}" exactly to enable the button.',
+      reasonLabel: "Reason for the request",
+      reasonHint:
+        "At least 10 characters. It stays in the audit trail and is the only possible answer to “why did this person disappear from the list?” months later.",
+      none: "None",
+      never: "Never",
+      yes: "Yes",
+      no: "No",
+    },
+    me: {
+      title: "My data",
+      subtitle:
+        "What this system stores about you, and what you can fix yourself.",
+      loadError: "Your data could not be read right now.",
+      identityTitle: "Identification",
+      name: "Name",
+      email: "Email",
+      roles: "Roles",
+      since: "Registered on",
+      lastLogin: "Last sign-in",
+      permissions: "Permissions",
+      accessTitle: "Access",
+      activeSessions: "Active sessions",
+      mfa: "Second factor",
+      devices: "Devices receiving alerts",
+      workTitle: "Recorded work",
+      ordersCreated: "Orders placed",
+      registersOpened: "Cash registers opened",
+      auditRows: "Acts in the trail",
+      correctTitle: "Correct my name",
+      correctBody:
+        "Name only. Email is the login identifier: changing it drops the session and revokes account links, so it goes through an administrator, with a second factor.",
+      nameLabel: "Name",
+      nameHint: "Between 2 and 100 characters.",
+      saveName: "Correct name",
+      nameSaved:
+        "Name corrected to “{{name}}”. The header will show it on your next sign-in.",
+      nameUnconfirmed:
+        "The server replied but did not confirm the name sent. Check the value before trying again.",
+      exported: "File generated with your data.",
+    },
+    user: {
+      export: "Export data",
+      anonymize: "Anonymize",
+      anonymizeTitle: "Anonymize staff member",
+      anonymizeSubtitle: "Erasure of {{name}}'s personal data.",
+      reasonWhy:
+        "Anonymization is irreversible and takes the person offline. The written reason stays in the trail next to whoever ran it.",
+      consequenceIdentity:
+        "Name and email are replaced by markers; the user row remains, with nobody behind it.",
+      consequenceSessions:
+        "Sessions, devices and second factor are deleted, and pending account links are revoked.",
+      consequenceAudit:
+        "The audit trail stays: it is the authorship of every money movement this person recorded.",
+      consequenceIrreversible: "There is no undo.",
+    },
+    courier: {
+      export: "Export data",
+      anonymize: "Anonymize",
+      anonymizeTitle: "Anonymize courier",
+      anonymizeSubtitle: "Erasure of {{name}}'s personal data.",
+      reasonWhy:
+        "The courier has no login here: the restaurant acts on their behalf, for a request that arrived from outside. The written reason is the only record of HOW the request arrived — “asked by phone today”, “asked at the end of the shift”.",
+      consequenceIdentity:
+        "Name, phone, document, plate and team notes are replaced by markers.",
+      consequenceRuns: "Open run links are deleted.",
+      consequenceDeliveries:
+        "Completed deliveries stay: they are evidence of service rendered and of money still owed.",
+      consequenceIrreversible: "There is no undo.",
+    },
+    refusal: {
+      confirmationMismatch:
+        "The confirmation must repeat the data subject's name exactly.",
+      self: "Nobody anonymizes their own identity: the record of the act would be attributed to the identity the act just erased. Ask another administrator.",
+      legalHold:
+        "There is an active legal hold on this account. Anonymization can only happen after it is released — and the refusal was recorded in the trail.",
+      openCashRegister:
+        "This person has {{total}} open cash register(s). Close it first: the closing count needs the author of the opening.",
+      openOrders:
+        "This person has {{total}} open order(s) placed by them. Close or transfer the service first.",
+      deliveryInFlight:
+        "This courier has {{total}} delivery(ies) on the road. Whoever holds the customer's order must keep a name until it arrives.",
+      awaitingReturn:
+        "This courier delivered {{total}} order(s) and has not confirmed the return. Close the shift settlement first.",
+      lostRace:
+        "The record changed during anonymization and nothing was written. Try again.",
+      unconfirmed:
+        "The server replied without confirming the anonymization. Reload and check before repeating.",
+      unknown: "The data-subject request could not be completed.",
+    },
+    report: {
+      title: "Anonymization complete",
+      subtitle: "Executed at {{at}}.",
+      redacted:
+        "{{resource}}: {{total}} record(s) with the personal data erased.",
+      deleted: "{{resource}}: {{total}} record(s) deleted.",
+      revoked: "{{resource}}: {{total}} record(s) revoked.",
+      remaindersTitle: "What stayed, and why",
+      remainder: "{{resource}}: {{total}} record(s)",
+    },
+  },
   commercial: {
     /**
      * The three actions on the account's own subscription. Written for someone
@@ -3720,7 +3841,6 @@ const enUS: TranslationResource = {
       originInternal: "Store staff",
       originPublicLink: "Digital menu",
       originIfood: "iFood",
-      originNinetyNineFood: "99Food",
       service: "Service",
       serviceDelivery: "Delivery",
       serviceTakeaway: "Pickup",
@@ -3782,7 +3902,6 @@ const enUS: TranslationResource = {
       itemCount: "Total items: {{count}}",
       channel: {
         provider: "{{provider}}",
-        partnerOrderId: "Order no. {{id}}",
         title: "Delivery",
         customer: "Customer",
         phone: "Phone",

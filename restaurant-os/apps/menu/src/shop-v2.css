@@ -461,10 +461,8 @@
     background: transparent;
     border-radius: var(--ros-radius-sm);
   }
-  @media (hover: hover) and (pointer: fine) {
-    .shop-cats__item:hover {
-      background: var(--shop-elev-2);
-    }
+  .shop-cats__item:hover {
+    background: var(--shop-elev-2);
   }
   .shop-cats__item.is-active {
     background: var(--ros-brand-soft);
@@ -663,7 +661,7 @@
     box-shadow var(--store-dur-standard) var(--store-ease);
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) {
   .shop-card:hover {
     transform: translateY(-2px);
     box-shadow: var(--ros-shadow-md);
@@ -890,10 +888,8 @@
   height: var(--store-icon-md);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .shop-card__add:hover {
-    background: var(--ros-brand-strong);
-  }
+.shop-card__add:hover {
+  background: var(--ros-brand-strong);
 }
 
 .shop-card__add:active {
@@ -2474,10 +2470,8 @@
   overflow-wrap: anywhere;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .shop-min__fill-item:hover {
-    border-color: var(--store-brand);
-  }
+.shop-min__fill-item:hover {
+  border-color: var(--store-brand);
 }
 
 .shop-min__fill-item b {
@@ -2953,7 +2947,7 @@
   border-color: var(--store-hairline);
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) {
   :root[data-theme='dark'] .shop-card:hover {
     background: var(--store-surface-raised);
     box-shadow: var(--ros-shadow-sm);
@@ -3037,7 +3031,7 @@
     border-color: var(--store-hairline);
   }
 
-  @media (hover: hover) and (pointer: fine) {
+  @media (hover: hover) {
     :root[data-theme='auto'] .shop-card:hover {
       background: var(--store-surface-raised);
       box-shadow: var(--ros-shadow-sm);

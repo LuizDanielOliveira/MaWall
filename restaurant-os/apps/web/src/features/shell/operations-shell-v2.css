@@ -1650,18 +1650,6 @@
   }
 }
 
-/*
- * De 761 a 768 px o trilho da v3 fica a esquerda e nao ha barra de baixo,
- * mas a casca focada no papel herdava a vaga de 68 px da navegacao antiga
- * (styles.css, ate 768 px): no tablet em retrato a pagina rolava 68 px
- * para a Caixa e a Cozinha (contrato casca-768-sem-rolagem).
- */
-@media (min-width: 761px) and (max-width: 768px) {
-  .app-shell.is-role-focused.ros-nav-v3 {
-    padding-bottom: 0;
-  }
-}
-
 /* ---- Nível 1: rail ---- */
 .ros-nav-v3 .ros-rail {
   position: sticky;

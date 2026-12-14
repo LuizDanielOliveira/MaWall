@@ -1,5 +1,4 @@
 import { OrderChannel, OrderItemStatus, OrderStatus } from '@prisma/client';
-import { isPartnerDelivery } from '../orders/channel-origin';
 
 /**
  * Traduz um pedido de canal externo em um plano de escrita canonica.
@@ -1016,7 +1015,7 @@ export function computeChannelFinance(
 
   const prepaid = channelOrderPrepaid(pendingCents);
 
-  const partnerDelivery = isPartnerDelivery(delivery.deliveredBy);
+  const partnerDelivery = delivery.deliveredBy === 'IFOOD';
   // Guarda dupla: mesmo que um chamador pule readChannelFinanceRates, lixo
   // nao pode virar taxa.
   const bps = usableBps(
@@ -1334,9 +1333,6 @@ export const ORDER_TIMELINE_FULLCODES = new Set([
   'DELIVERY_CANCELLATION_REQUESTED',
   'CONSUMER_CANCELLATION_ACCEPTED',
   'CONSUMER_CANCELLATION_DENIED',
-  // 99Food (orderPartialCancel): parte dos itens saiu do pedido. Sem
-  // detalhe no evento; a tela avisa para conferir o pedido no aplicativo.
-  'ORDER_PARTIALLY_CANCELLED',
   // O CAN em si. O status do pedido ja era aplicado por ele, mas o METADATA
   // (quem cancelou, por que, com que codigo) era descartado no ack: a tela
   // dizia "Cancelado no canal pelo parceiro" sem origem nem motivo, e o

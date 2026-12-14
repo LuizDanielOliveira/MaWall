@@ -72,11 +72,6 @@ export const BRANCH_TASKS = {
       fields: ["lateOrderThresholdMinutes", "criticalOrderThresholdMinutes"],
     },
     {
-      // Pronto pelo tempo: o tempo de preparo mora na Loja e so e lido aqui.
-      id: "ready",
-      fields: ["readyAuthority", "readyClockCounter", "readyOverdueAlert"],
-    },
-    {
       id: "flow",
       fields: ["allowDirectReadyFromOpen", "showDeliveredTicketsInKds"],
     },

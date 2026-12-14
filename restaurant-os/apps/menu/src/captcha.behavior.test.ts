@@ -9,14 +9,11 @@ let options:Options[]=[];let removed:string[]=[];
 const { CaptchaDialog } = loadComponent(fileURLToPath(new URL('./components/CaptchaDialog.tsx',import.meta.url)), {
   '../state/turnstile':{loadTurnstile:async()=>({render:(_host:unknown,input:Options)=>{options.push(input);return `id-${options.length}`;},remove:(id:string)=>removed.push(id)})},
 });
-// O que a verificacao preparada antes do toque devolve ao envio (state/captcha-warm.ts); `null` = nada preparado.
-let prepared: string | Promise<string | null> | null = null;
 const passChildren = ({ children }: { children: unknown }) => children;
 const { useCheckoutCaptcha } = loadComponent(fileURLToPath(new URL('./state/checkout-captcha.tsx',import.meta.url)), {
   './lazy-recovery': { recoverableLazy: () => CaptchaDialog },
   '../components/PublicErrorBoundary': { PublicErrorBoundary: passChildren },
   '../components/Sheet': { Sheet: passChildren },
-  './captcha-taker': { takePreparedCaptcha: () => prepared },
 });
 
 test('CAPTCHA proof is transient and preserves every original canonical byte',()=>{
@@ -80,35 +77,4 @@ test('cancelling then requesting in one render batch isolates proof callbacks an
     await act(async()=>{hook!.request({provider:'turnstile',siteKey:'same-public-key'}).catch(error=>unmountedResult=error.message);});
   }finally{await screen.unmount();}
   assert.equal(unmountedResult,'captcha_cancelled');assert.deepEqual(removed,['id-1','id-2','id-3']);
-});
-
-test('a prova preparada antes do toque dispensa a folha; se ela nao vier, a folha abre como antes', async () => {
-  options = []; removed = [];
-  let hook: { request: (descriptor: object | null) => Promise<string | null>; pending: boolean; dialog: unknown };
-  function Host() { hook = useCheckoutCaptcha(); return hook.dialog; }
-  const screen = await mount(Host, {});
-  const store = { provider: 'turnstile', siteKey: 'same-public-key' };
-  try {
-    // pronta: sai na hora, sem folha e sem widget
-    prepared = 'prova-pronta';
-    assert.equal(await hook!.request(store), 'prova-pronta');
-    assert.equal(hook!.pending, false); assert.equal(options.length, 0);
-    // a caminho: o envio espera; enquanto espera, um segundo envio e recusado; chegou, segue sem folha
-    let arrive: (value: string | null) => void = () => {};
-    prepared = new Promise((resolve) => { arrive = resolve; });
-    let waited: unknown;
-    await act(async () => { hook!.request(store).then((value) => { waited = value; }, (error) => { waited = error.message; }); });
-    assert.equal(hook!.pending, false, 'esperando a prova, nenhuma folha na tela'); assert.equal(options.length, 0);
-    await assert.rejects(hook!.request(store), /captcha_cancelled/);
-    await act(async () => { arrive('prova-que-chegou'); });
-    assert.equal(waited, 'prova-que-chegou'); assert.equal(options.length, 0);
-    // nao veio (o Cloudflare pediu um toque, falhou, demorou): a folha abre e a prova vem dela
-    prepared = Promise.resolve(null);
-    let fromSheet: unknown;
-    await act(async () => { hook!.request(store).then((value) => { fromSheet = value; }); });
-    await act(async () => {});
-    assert.equal(hook!.pending, true); assert.equal(options.length, 1);
-    await act(async () => options[0].callback('prova-da-folha'));
-    assert.equal(fromSheet, 'prova-da-folha'); assert.equal(hook!.pending, false);
-  } finally { prepared = null; await screen.unmount(); }
 });

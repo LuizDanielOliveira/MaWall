@@ -1,0 +1,764 @@
+/**
+ * Caixa de entrada do link publico.
+ *
+ * Segue os tokens do design system — nada de cor literal. O par
+ * `--ros-brand-action` / `--ros-on-brand` anda SEMPRE junto no botao primario:
+ * fixar so um dos dois foi como o CTA do garcom acabou com 3,21:1.
+ */
+
+.sfi {
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+}
+
+/* In the operational workbench the inbox is a queue rail, not another page
+   card. Its paid tickets stay outside all Orders filters and retain their own
+   bounded scroll area when there is work to review. */
+.orders-workbench .sfi {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 14px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.orders-workbench .sfi__head {
+  min-block-size: 42px;
+  margin: 0;
+}
+.orders-workbench .sfi__title {
+  font-family: var(--op-font);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+.orders-workbench .sfi__tabs {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.orders-workbench .sfi__tab {
+  min-block-size: 30px;
+  padding: 4px 8px;
+  font-size: 0.75rem;
+}
+.orders-workbench .sfi > .sfi__pause {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  margin: 0;
+}
+.orders-workbench .sfi__pause-options-popover {
+  grid-template-columns: repeat(3, auto);
+}
+.orders-workbench .sfi__pause-options-popover .sfi__pause-label {
+  grid-column: 1 / -1;
+}
+.orders-workbench .sfi__queue-body {
+  grid-column: 1 / -1;
+  max-block-size: min(27dvh, 220px);
+  margin-block-end: 10px;
+  padding: 4px 8px 8px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.orders-workbench .sfi__queue-body .sfi__list {
+  margin: 0;
+}
+.orders-workbench .sfi__queue-body .sfi__lead {
+  font-size: 0.8125rem;
+}
+.orders-workbench .sfi.sfi--quiet {
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+}
+.orders-workbench .sfi--quiet > .sfi__pause {
+  grid-column: 4;
+}
+.orders-workbench .sfi--quiet .sfi__quiet-body {
+  grid-column: 3;
+  grid-row: 1;
+  min-inline-size: 0;
+}
+.orders-workbench .sfi--quiet .sfi__empty {
+  font-size: 0.75rem;
+}
+.orders-workbench .sfi__pause-reason {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 1100px) {
+  .orders-workbench .sfi.sfi--quiet {
+    grid-template-columns: auto auto 1fr;
+  }
+  .orders-workbench .sfi--quiet > .sfi__pause {
+    grid-column: 3;
+  }
+  .orders-workbench .sfi--quiet .sfi__quiet-body {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-block-end: 5px;
+  }
+}
+@media (max-width: 760px) {
+  .orders-workbench .sfi,
+  .orders-workbench .sfi.sfi--quiet {
+    flex-basis: 100%;
+    grid-template-columns: 1fr auto;
+    column-gap: 8px;
+  }
+  .orders-workbench .sfi__head {
+    grid-column: 1;
+  }
+  .orders-workbench .sfi__tabs {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+  }
+  .orders-workbench .sfi > .sfi__pause,
+  .orders-workbench .sfi--quiet > .sfi__pause {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .orders-workbench .sfi--quiet .sfi__quiet-body {
+    grid-row: 3;
+  }
+  .orders-workbench .sfi__queue-body {
+    max-block-size: 40dvh;
+  }
+}
+
+.sfi__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.875rem;
+}
+
+.sfi__title {
+  margin: 0;
+  font-family: var(--ros-font-display);
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.sfi__badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.4375rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.sfi__empty {
+  margin: 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.9375rem;
+}
+
+/* P0-08 — falha de leitura da fila. Bloco em tom de perigo porque o que ele
+   cobre e dinheiro parado: a fila e de pedido JA PAGO pelo link, e a versao
+   anterior imprimia "Nenhum pedido aguardando" em cima de erro de rede. */
+.sfi__load-failed {
+  display: grid;
+  gap: 0.375rem;
+  justify-items: start;
+  padding: 0.875rem;
+  border: 1px solid var(--ros-danger-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-danger-soft);
+  /* `-strong` e nao `-danger`: mesma medicao de contraste do .sfi__failure. */
+  color: var(--ros-danger-strong);
+}
+
+.sfi__load-failed-title {
+  margin: 0;
+  font-weight: 650;
+  font-size: 0.9375rem;
+}
+
+.sfi__load-failed-body {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.sfi__load-failed-sync {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cache vivo + atualizacao falhando: a lista continua na tela, mas com uma
+   faixa de aviso dizendo que ela e passado — e desde quando. */
+.sfi__degraded {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0 0.875rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--ros-warning-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.875rem;
+}
+
+.sfi__degraded-text {
+  margin: 0;
+}
+
+.sfi__degraded .sfi__btn--retry {
+  min-height: 2.25rem;
+  border-color: var(--ros-warning-strong);
+  color: var(--ros-warning-strong);
+}
+
+.sfi__failure {
+  margin: 0 0 0.875rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  /* `-strong` e nao `-danger`: a variante 600 reprova como texto sobre o
+     fundo suave (medido em 3,98:1). */
+  color: var(--ros-danger-strong);
+  background: var(--ros-danger-soft);
+  font-size: 0.875rem;
+}
+
+.sfi__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.sfi__card {
+  padding: 0.875rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-surface-soft);
+}
+
+.sfi__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.sfi__customer {
+  margin: 0;
+  font-weight: 650;
+}
+
+.sfi__meta {
+  margin: 0.125rem 0 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+}
+
+.sfi__total {
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* A2 — o cabecalho de decisao do cartao.
+   O servidor ja mandava canal, agendamento, endereco, precisao, pagamento,
+   troco e reincidencia; o cartao lia nome, telefone e total. Estes blocos vem
+   ANTES dos itens de proposito: o operador decide pelo tipo do pedido, nao
+   pela lista de produtos. Todos os pares seguem a regra da folha — fundo
+   `-soft` com texto `-strong` (ou `-ink`), nunca so metade do par. */
+
+/* AGENDADO em faixa larga: dourado Aurora, que os tokens reservam para
+   "requer atencao" e e deliberadamente distinto do warning das falhas — um
+   pedido para as 20h nao e um erro, e uma ordem de NAO produzir agora. */
+.sfi__scheduled {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.625rem;
+  padding: 0.4375rem 0.625rem;
+  border: 1px solid var(--ros-gold-line);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-gold-soft);
+  color: var(--ros-gold-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sfi__scheduled-tag {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+.sfi__flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-bottom: 0.5rem;
+}
+
+.sfi__chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1875rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--ros-radius-pill);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+/* Entrega x retirada em cores OPOSTAS, nao em dois tons do mesmo azul: e a
+   distincao que o operador precisa fazer de relance, do outro lado do balcao. */
+.sfi__chip--delivery {
+  background: var(--ros-info-soft);
+  color: var(--ros-info);
+}
+
+.sfi__chip--pickup {
+  background: var(--ros-success-soft);
+  /* `-strong` pela mesma medicao do `.sfi__btn--notice`: a variante 600
+     reprova como texto sobre o fundo suave. */
+  color: var(--ros-success-strong);
+}
+
+/* Reincidencia fica no tom neutro do cartao: ela informa, nao acusa. Cor de
+   alerta aqui empurraria o operador a recusar familia e escritorio. */
+.sfi__chip--repeat {
+  background: var(--ros-surface);
+  border-color: var(--ros-border-strong);
+  color: var(--ros-ink);
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+
+.sfi__address {
+  display: grid;
+  gap: 0.1875rem;
+  margin-top: 0.625rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  background: var(--ros-surface);
+  font-size: 0.875rem;
+}
+
+.sfi__address-line {
+  margin: 0;
+  font-weight: 600;
+}
+
+.sfi__address-ref {
+  margin: 0;
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+}
+
+/* Geocode ruim: mesmo par do bloco degradado. Aviso, nao bloqueio — quem
+   decide continua sendo quem esta olhando. */
+.sfi__address-warn {
+  margin: 0.1875rem 0 0;
+  padding: 0.3125rem 0.5rem;
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.sfi__payment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  margin: 0.625rem 0 0;
+  font-size: 0.875rem;
+}
+
+/* A forma de pagamento abre a linha e por isso pesa mais que a observacao
+   que vem depois dela. */
+.sfi__payment > span:first-child {
+  font-weight: 600;
+}
+
+/* Separador entre as partes da linha. Em `::before` e nao no JSX porque a
+   linha e montada por partes opcionais: um " · " escrito no texto sobraria
+   sozinho toda vez que a parte seguinte nao existisse. */
+.sfi__payment > span + span::before {
+  content: "·";
+  margin-right: 0.375rem;
+  color: var(--ros-ink-muted);
+  font-weight: 400;
+}
+
+/* O troco e a unica parte desta linha que o entregador precisa levar no
+   bolso: ele ganha peso e numeros tabulares para ser lido de longe. */
+.sfi__payment-change {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sfi__items {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.1875rem;
+  font-size: 0.9375rem;
+}
+
+.sfi__qty {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.sfi__note {
+  color: var(--ros-ink-muted);
+}
+
+.sfi__customer-note {
+  margin: 0.625rem 0 0;
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--ros-radius-xs, 0.5rem);
+  background: var(--ros-surface);
+  border: 1px solid var(--ros-border);
+  font-size: 0.875rem;
+}
+
+.sfi__actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.875rem;
+}
+
+.sfi__btn {
+  flex: 1;
+  /* 44 px reais: a fila e revisada em tablet no balcao, e a linha tem tres
+     acoes agora. 40 px punha "recusar" a um deslize de "aceitar". */
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid transparent;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sfi__btn--primary {
+  background: var(--ros-brand-action);
+  color: var(--ros-on-brand);
+  /* Aceitar e a acao que faz a cozinha trabalhar: ganha mais peso visual. */
+  flex: 2;
+}
+
+.sfi__btn--ghost {
+  background: transparent;
+  border-color: var(--ros-border-strong);
+  color: var(--ros-ink);
+}
+
+.sfi__btn--danger {
+  background: var(--ros-danger-strong);
+  color: var(--ros-text-inverse, #ffffff);
+}
+
+/* B4 — "avisar cliente". Tom de sucesso na borda e no texto, nunca preenchido:
+   a acao primaria da linha continua sendo aceitar, e o par preenchido em
+   `--ros-success` reprovaria o contraste do gate. */
+.sfi__btn--notice {
+  background: var(--ros-surface);
+  border-color: var(--ros-success-strong);
+  color: var(--ros-success-strong);
+  text-decoration: none;
+}
+
+/* Tentar de novo dentro dos blocos de falha: herda o tom do bloco (perigo na
+   falha dura, aviso na faixa degradada) e nao estica — nao e o CTA da fila. */
+.sfi__btn--retry {
+  flex: 0 0 auto;
+  min-height: 2.5rem;
+  background: var(--ros-surface);
+  border-color: var(--ros-danger-strong);
+  color: var(--ros-danger-strong);
+}
+
+.sfi__btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sfi__reject {
+  margin-top: 0.875rem;
+}
+
+.sfi__field {
+  display: block;
+}
+
+.sfi__field span {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  margin-bottom: 0.3125rem;
+}
+
+.sfi__field input {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-ink);
+  font: inherit;
+}
+
+/* ── D2/A1/E1 — as duas filas, o aviso de corrida e a pausa ────────────────
+ *
+ * Tres blocos que nasceram do mesmo diagnostico: o operador tinha a decisao na
+ * mao e nao tinha a informacao na tela. Todos seguem a regra da folha — par
+ * `-soft` de fundo com `-strong` de texto, nunca metade dele.
+ */
+
+/* As duas filas. Sublinhado e nao pilula: a aba selecionada precisa ser
+   obvia de longe sem competir com o badge da contagem, que ja usa o
+   `--ros-brand-action` preenchido logo acima. */
+.sfi__tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0 0 0.875rem;
+  border-bottom: 1px solid var(--ros-border);
+}
+
+.sfi__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  /* 44 px reais, como os botoes da linha: a fila e operada em tablet. */
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ros-ink-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sfi__tab.is-active {
+  color: var(--ros-ink);
+  border-bottom-color: var(--ros-brand-action);
+}
+
+.sfi__tab-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3125rem;
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-surface-soft);
+  border: 1px solid var(--ros-border-strong);
+  color: var(--ros-ink);
+  font-size: 0.75rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A frase que abre a aba de agendados. Ela existe para desarmar o reflexo de
+   "por que nao consigo aceitar isto?" antes que ele vire chamado de suporte. */
+.sfi__lead {
+  margin: 0 0 0.75rem;
+  color: var(--ros-ink-muted);
+  font-size: 0.875rem;
+}
+
+/* O lugar do botao "Aceitar" no cartao agendado. Ocupa o mesmo espaco que o
+   botao ocuparia (flex: 2) para a linha nao dancar entre as abas. */
+.sfi__locked {
+  flex: 2;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.875rem;
+  border-radius: var(--ros-radius-sm);
+  border: 1px dashed var(--ros-gold-line);
+  background: var(--ros-gold-soft);
+  color: var(--ros-gold-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* A1 — entrega aceita sem corrida. Tom de PERIGO e nao de aviso: nao ha nada
+   degradado aqui, ha comida sendo preparada para uma entrega que ninguem vai
+   fazer. E o unico bloco da fila com titulo proprio, porque ele pede uma acao
+   em outra tela (a Central de Rotas) e precisa sobreviver a distracao. */
+.sfi__norun {
+  display: grid;
+  gap: 0.375rem;
+  justify-items: start;
+  margin: 0 0 0.875rem;
+  padding: 0.875rem;
+  border: 1px solid var(--ros-danger-strong);
+  border-radius: var(--ros-radius-sm);
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+.sfi__norun-title {
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.9375rem;
+}
+
+.sfi__norun-body {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.sfi__norun .sfi__btn--ghost {
+  flex: 0 0 auto;
+  min-height: 2.25rem;
+  border-color: var(--ros-danger-strong);
+  color: var(--ros-danger-strong);
+}
+
+/* E1 — a pausa de emergencia, encostada no titulo da fila. `margin-left:auto`
+   a joga para a direita do cabecalho: perto o bastante para ser alcancada no
+   meio do turno, longe o bastante do badge para ninguem parar a loja querendo
+   contar pedidos. */
+.sfi__pause {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-left: auto;
+}
+
+.sfi__pause-label {
+  color: var(--ros-ink-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* Pausa VIGENTE em dourado: e o mesmo tom que a faixa do agendado usa para
+   "requer atencao e nao e erro". Uma loja pausada nao e uma falha — e uma
+   decisao que alguem tomou e que precisa ser vista para ser desfeita. */
+.sfi__pause-state {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--ros-gold-line);
+  border-radius: var(--ros-radius-pill);
+  background: var(--ros-gold-soft);
+  color: var(--ros-gold-ink);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.sfi__btn--pause,
+.sfi__btn--resume {
+  flex: 0 0 auto;
+  min-height: 2.25rem;
+  padding: 0 0.625rem;
+  font-size: 0.8125rem;
+  background: var(--ros-surface);
+  border-color: var(--ros-border-strong);
+  color: var(--ros-ink);
+}
+
+/* Voltar a receber e a acao que traz dinheiro de volta: ela ganha o par de
+   sucesso, em borda e texto (preenchido reprovaria contraste, como no
+   `.sfi__btn--notice`). */
+.sfi__btn--resume {
+  border-color: var(--ros-success-strong);
+  color: var(--ros-success-strong);
+}
+
+/* ── A FILA QUIETA: UMA LINHA (12/09/2026) ─────────────────────────────────
+ *
+ * Sem nada esperando agora, o cartao de 190 px empurrava a lista de Pedidos
+ * para fora da janela. Quieta, a caixa e uma faixa da altura de uma aba
+ * (44 px de toque + respiro): titulo, abas com contagem, o vazio curto e a
+ * pausa no fim. A ordem do DOM ja e a da leitura, entao nada de `order`.
+ *
+ * `flex-wrap` fica ligado de proposito: se um dia a pausa com motivo longo
+ * nao couber, a faixa ganha uma segunda linha em vez de cortar alguma coisa.
+ * O respiro de baixo e o mesmo `gap` da Central logo abaixo (commerce-v2).
+ */
+.sfi--quiet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin-bottom: clamp(0.75rem, 1.2vw, 1.25rem);
+  padding: 0.25rem 0.5rem 0.25rem 1rem;
+}
+
+.sfi--quiet .sfi__head {
+  margin-bottom: 0;
+}
+
+.sfi--quiet .sfi__tabs {
+  margin: 0;
+  border-bottom: 0;
+}
+
+/* O vazio curto cede espaco antes de tudo: e a unica peca da faixa que so
+   informa. Abaixo de 12rem ele desce para a linha de baixo, nunca corta. */
+.sfi--quiet .sfi__quiet-body {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+
+.sfi--quiet .sfi__empty {
+  font-size: 0.875rem;
+}
+
+/* Motivo da pausa na linha quieta: um botao "Motivo" ao lado do estado; o
+   texto (ate 140 caracteres) so ganha a linha de baixo quando alguem pede,
+   entao a faixa nao cresce sozinha e a pagina nao volta a rolar. */
+.sfi--quiet .sfi__pause-why {
+  min-block-size: 2.25rem;
+}
+
+.sfi--quiet .sfi__pause-reason {
+  flex: 1 0 100%;
+  margin: 0;
+  padding: 0 0 0.375rem;
+  color: var(--ros-gold-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sfi__brand {
+  margin: 0 0 0.125rem;
+  color: var(--ros-brand-strong);
+  font-size: 0.75rem;
+  font-weight: 700;
+}

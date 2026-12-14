@@ -1,12 +1,6 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useRef, useState } from 'react';
 import type { Store, Fulfillment } from '../api';
-import { homeEta, homeTrust } from '../state/home-view';
-import { siblingBrandsOf } from '../state/sibling-brands';
-import { closesAtLabel, hourLabel } from '../state/home-facts';
-import { nextOpenView } from '../state/next-open';
-import { BrandSheet } from '../state/lazy-screens';
-import { tv } from '../strings-home';
+import { homeEta } from '../state/home-view';
 import { formatDecimal } from '../format';
 import { Icon } from './Icon';
 import { initialsOf } from '../state/menu-view';
@@ -166,13 +160,10 @@ export function StoreStatusChips({ store, availability, fulfillment, distance = 
   promo?: boolean;
 }) {
   const eta = homeEta(store, fulfillment);
-  // Prototipo v7: a etiqueta diz ATE QUANDO ("Aberto ate 23h") e, fechada hoje, quando abre.
-  const closing = availability.state === 'open' ? closesAtLabel(store as Store & { openingHours?: unknown }, Date.now()) : null;
-  const opening = availability.state === 'closed' && availability.nextOpenAt ? nextOpenView(availability.nextOpenAt, Date.now(), store.locale, store.timezone) : null;
   return <div className={`shop-homechips${promo ? ' shop-homechips--promo' : ''}`}>
     {availability.state === 'unknown'
       ? <span className="shop-homechip shop-homechip--pending"><span className="shop-sr">{t.store.statusChecking}</span><span className="shop-skeleton" aria-hidden="true" /></span>
-      : <span className={`shop-homechip shop-homechip--status is-${availability.state}`}><span className="shop-state-dot" aria-hidden="true" />{availability.state === 'open' && closing ? tv.openUntil(closing) : availability.state === 'closed' && opening?.kind === 'today' ? tv.closedOpens(hourLabel(opening.time)) : stateLabelOf(availability)}</span>}
+      : <span className={`shop-homechip shop-homechip--status is-${availability.state}`}><span className="shop-state-dot" aria-hidden="true" />{stateLabelOf(availability)}</span>}
     <span className="shop-homechip shop-homechip--time"><Icon name="clock" />{eta.min}–{eta.max} min</span>
     {store.rating && store.capabilities.reviews ? <span className="shop-homechip shop-homechip--rating"><Icon name="star" />{formatDecimal(store.rating.average, store.locale)}</span> : null}
     {distance !== null ? <span className="shop-homechip">{formatDecimal(distance, store.locale)} km</span> : null}
@@ -187,20 +178,17 @@ export function StoreStatusChips({ store, availability, fulfillment, distance = 
  * virou um botão: quem quer saber a história do restaurante toca "Informações";
  * quem quer jantar rola meia tela a menos.
  */
-export function StoreHero({ store, availability, fulfillment = 'PICKUP', skeletonVisible = true, onOpenInfo, onOpenBranch, onSearch, side = null, controls = null, distance = null }: {
+export function StoreHero({ store, availability, fulfillment = 'PICKUP', skeletonVisible = true, onOpenInfo, onOpenBranch, side = null, controls = null, distance = null }: {
   store: Store | null;
   availability: StoreAvailabilityObservation;
   fulfillment?: Fulfillment;
   skeletonVisible?: boolean;
   onOpenInfo: () => void;
   onOpenBranch?: () => void;
-  /** A lupa da capa (prototipo v6): ausente, a capa nao desenha botao morto. */
-  onSearch?: () => void;
   side?: React.ReactNode;
   controls?: React.ReactNode;
   distance?: number | null;
 }) {
-  const [brandsOpen, setBrandsOpen] = useState(false);
   if (!store) return skeletonVisible ? <header className="shop-homehero shop-homehero--skeleton" aria-busy="true"><div className="shop-skeleton shop-skeleton--title" /><div className="shop-skeleton shop-skeleton--line" /></header> : null;
   const promo = store.variants?.home === 'PROMO';
   const detail = availability.state === 'closed' ? closedReason(availability.reason) : null;
@@ -214,21 +202,11 @@ export function StoreHero({ store, availability, fulfillment = 'PICKUP', skeleto
   </header>;
   // Daqui para baixo e sempre a capa: a promo ja voltou acima. As duas
   // perguntas `promo ?` que moravam aqui eram ramos que nunca rodavam (R3, C8).
-  /*
-   * "3 CARDAPIOS" AO LADO DA LUPA (prototipo v6): so quando o servidor manda
-   * ao menos uma marca irma da mesma filial. Sem o campo, nada — nem o botao.
-   */
-  const brands = siblingBrandsOf(store);
   return <header className="shop-homehero shop-homehero--capa">
     <div className="shop-homehero__art" aria-hidden="true">
       {store.coverUrl && /^https:\/\//i.test(store.coverUrl) ? <StoreCover store={store} /> : <span className="shop-homehero__watermark" data-letter={initialsOf(store.network?.name ?? store.name).slice(0, 1)} />}
     </div>
-    <div className="shop-homehero__controls">{controls}{brands.length || onSearch ? <span className="shop-hero-btns">
-      {brands.length ? <button type="button" className="shop-hero-swap" aria-haspopup="dialog" onClick={() => setBrandsOpen(true)}><Icon name="chevron-down" />{tv.brands(brands.length + 1)}</button> : null}
-      {onSearch ? <button type="button" className="shop-hero-glass" aria-label={tv.search} onClick={onSearch}><SearchGlyph /></button> : null}
-    </span> : null}</div>
-    {/* A folha vai para o fim da raiz da loja (.shop), fora da capa: a capa cria uma camada propria (stacking context) e prendia a folha atras da faixa do presente e dos cartoes. */}
-    {brandsOpen && brands.length ? createPortal(<Suspense fallback={null}><BrandSheet store={store} brands={brands} onClose={() => setBrandsOpen(false)} /></Suspense>, document.querySelector(".shop") ?? document.body) : null}
+    <div className="shop-homehero__controls">{controls}</div>
     <div className="shop-homehero__body">
       <div className="shop-homehero__identity"><StoreMark store={store} />
         <div className="shop-homehero__names">
@@ -238,7 +216,7 @@ export function StoreHero({ store, availability, fulfillment = 'PICKUP', skeleto
       </div>
       <StoreStatusChips store={store} availability={availability} fulfillment={fulfillment} distance={distance} />
       {detail ? <p className="shop-sr">{detail}</p> : null}
-      {side ? <div className="shop-homehero__side">{side}{homeTrust(store, fulfillment) ? <p className="shop-trust"><Icon name="shield" />{homeTrust(store, fulfillment)}</p> : null}</div> : null}
+      {side ? <div className="shop-homehero__side">{side}</div> : null}
     </div>
   </header>;
 }

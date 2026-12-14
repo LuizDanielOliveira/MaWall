@@ -11,12 +11,6 @@
  * e regionalizacao (`currency`, `timezone`, `locale` — trocar a moeda nao
  * converte preco nenhum). `sensivel` marca os controles de dinheiro: o card
  * avisa antes da confirmacao.
- *
- * Ficam DE FORA tambem os tres do pronto do pedido no primeiro corte
- * (`readyAuthority`, `readyClockCounter`, `readyOverdueAlert`, 15/11/2026):
- * trocar quem diz que o pedido ficou pronto muda a operacao da cozinha no meio
- * do turno, e essa escolha e do gerente, na tela de Configuracoes. O
- * `settings-catalog.spec.ts` reprova se algum deles entrar aqui.
  */
 export type SettingsFieldKind = 'boolean' | 'int' | 'number' | 'enum' | 'color';
 

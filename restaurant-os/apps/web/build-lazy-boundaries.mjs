@@ -45,65 +45,6 @@ export const LAZY_BOUNDARY_MODULES = Object.freeze({
   // O passo da mesa (W4, 09/11/2026): a grade e a conta da mesa chegam so
   // quando o canal Mesa abre dentro do modal.
   "MesaPanel-": "src/features/novo-pedido/mesa/MesaPanel.tsx",
-  // A montagem: a folha da Comanda viva (de 1280 px para cima, 13/11/2026) e o
-  // Builder (abaixo de 1280, retrato e celular) chegam sob demanda, o da vez
-  // pedido quando o modal abre.
-  "Montagem-": "src/features/novo-pedido/ui/Montagem.tsx",
-  "Builder-": "src/features/novo-pedido/ui/Builder.tsx",
-  // Os Ajustes do pedido: chegam no toque em "Ajustes", em pedaco proprio.
-  "Ajustes-": "src/features/novo-pedido/ui/Ajustes.tsx",
-  // A comanda e a acao do pedido do link que espera aceite (Onda 2 de
-  // Pedidos, 12/11/2026): chegam so quando um ticket e escolhido na fila.
-  "StorefrontTicketSheet-": "src/components/orders/StorefrontTicketSheet.tsx",
-  // O pronto pelo tempo (15/11/2026): o texto da folha, da recusa e do lote
-  // da Tela de Tudo chega por import(), nunca no fecho estatico da rota.
-  "pt-BR.tudoReady-": "src/i18n/locales/parts/pt-BR.tudoReady.ts",
-  "en-US.tudoReady-": "src/i18n/locales/parts/en-US.tudoReady.ts",
-  // Os paineis da barra da Tela de Tudo (27/11/2026): canais, esgotados e
-  // prazo, com o texto deles, chegam no primeiro toque, por import().
-  "TudoPanels-": "src/features/tudo/TudoPanels.tsx",
-  // Configuracoes > Producao > Pronto do pedido (15/11/2026): as notas, as 4
-  // partes do celular, a cena e o texto delas chegam por import(), nunca no
-  // fecho estatico da rota (que mora a poucos bytes do teto).
-  "BranchReadyExtras-":
-    "src/components/settings/branch-tabs/BranchReadyExtras.tsx",
-  "pt-BR.settingsReady-": "src/i18n/locales/parts/pt-BR.settingsReady.ts",
-  "en-US.settingsReady-": "src/i18n/locales/parts/en-US.settingsReady.ts",
-  // O Cardapio novo, a casa "Prato" (troca de 01/12/2026): a secao abre o
-  // Cardapio de antes e a faixa "Experimentar"; a casa (`CardapioScreen`, que
-  // monta `casa/CardapioCasa.tsx`) e o texto dela chegam por import(). Dentro
-  // da casa, cada destino, pagina longa e bloco pesado do produto, a loja na
-  // coluna, a busca do trilho e o Inicio da camada 1 do celular sao pedacos
-  // proprios (plano de construcao 1.6), so na chegada a eles.
-  "CardapioScreen-": "src/features/cardapio/CardapioScreen.tsx",
-  "pt-BR.cardapio-": "src/i18n/locales/parts/pt-BR.cardapio.ts",
-  "en-US.cardapio-": "src/i18n/locales/parts/en-US.cardapio.ts",
-  "ObjetoLoja-": "src/features/cardapio/casa/coluna/ObjetoLoja.tsx",
-  "PalcoInicio-": "src/features/cardapio/casa/areas/inicio/PalcoInicio.tsx",
-  "PalcoProdutos-": "src/features/cardapio/casa/areas/produtos/PalcoProdutos.tsx",
-  "PalcoSabores-": "src/features/cardapio/casa/areas/sabores/PalcoSabores.tsx",
-  "PalcoComplementos-":
-    "src/features/cardapio/casa/areas/complementos/PalcoComplementos.tsx",
-  "PalcoCategorias-":
-    "src/features/cardapio/casa/areas/categorias/PalcoCategorias.tsx",
-  "PalcoProducao-": "src/features/cardapio/casa/areas/producao/PalcoProducao.tsx",
-  "PalcoCanais-": "src/features/cardapio/casa/areas/canais/PalcoCanais.tsx",
-  "PaginaDoProduto-":
-    "src/features/cardapio/casa/areas/produto/PaginaDoProduto.tsx",
-  "PaginaOrdemDosProdutos-":
-    "src/features/cardapio/casa/areas/categorias/PaginaOrdemDosProdutos.tsx",
-  "PaginaDaConexao-":
-    "src/features/cardapio/casa/areas/canais/PaginaDaConexao.tsx",
-  "PaginaTrazerCardapio-":
-    "src/features/cardapio/casa/areas/trazer/PaginaTrazerCardapio.tsx",
-  "BlocoComplementosDoProduto-":
-    "src/features/cardapio/casa/areas/complementos/BlocoComplementosDoProduto.tsx",
-  "BlocoCanaisDoProduto-":
-    "src/features/cardapio/casa/areas/canais/BlocoCanaisDoProduto.tsx",
-  "BlocoCustoENota-": "src/features/cardapio/casa/areas/custo/BlocoCustoENota.tsx",
-  "BuscaDoCardapio-": "src/features/cardapio/casa/indice/BuscaDoCardapio.tsx",
-  "InicioNaCamadaUm-":
-    "src/features/cardapio/casa/areas/inicio/InicioNaCamadaUm.tsx",
 });
 
 const RECEIPT_FILE = "lazy-boundaries.json";

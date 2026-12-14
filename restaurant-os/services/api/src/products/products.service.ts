@@ -43,33 +43,6 @@ import {
   recordFiscalConfigurationChange,
 } from '../fiscal/fiscal-configuration';
 
-/**
- * O PRECO DE ANTES que o cadastro grava (Loja publica 2.0, 17/11/2026).
- *
- * `undefined` = o formulario nao mandou, nada muda. `null` ou `0` = limpar: o
- * campo vazio do painel vira "sem preco de antes", nunca um "De R$ 0,00". Um
- * valor so e aceito MAIOR que o preco que o produto vai ter: "De R$ 30 por
- * R$ 40" e uma promocao invertida, e o dono precisa saber na hora de salvar,
- * nao descobrir na loja que o risco sumiu.
- *
- * Se depois o PRECO subir acima deste valor, a coluna fica como esta e o
- * cardapio publico simplesmente para de publica-la (`publicCompareAtCents`):
- * quem decide o que a loja mostra e a comparacao na hora da leitura.
- */
-export function compareAtCentsToStore(
-  compareAtCents: number | null | undefined,
-  priceCents: number,
-): number | null | undefined {
-  if (compareAtCents === undefined) return undefined;
-  if (compareAtCents === null || compareAtCents === 0) return null;
-  if (compareAtCents <= priceCents) {
-    throw new BadRequestException(
-      'O preço de antes precisa ser maior que o preço de venda.',
-    );
-  }
-  return compareAtCents;
-}
-
 @Injectable()
 export class ProductsService {
   constructor(
@@ -228,9 +201,6 @@ export class ProductsService {
         videoUrl: true,
         galleryImageUrls: true,
         priceCents: true,
-        // O editor devolve o que recebeu (ver `tags` abaixo): sem ele, a lista
-        // abria o produto com o "preco de antes" vazio.
-        compareAtCents: true,
         costCents: true,
         preparationTimeMinutes: true,
         isActive: true,
@@ -392,8 +362,6 @@ export class ProductsService {
       videoUrl: normalizeProductVideoUrl(dto.videoUrl),
       galleryImageUrls: normalizeProductGalleryImageUrls(dto.galleryImageUrls),
       priceCents: dto.priceCents,
-      compareAtCents:
-        compareAtCentsToStore(dto.compareAtCents, dto.priceCents) ?? null,
       costCents: dto.costCents ?? 0,
       // Tempo de preparo nunca nulo: alimenta o timer da cozinha/bar.
       preparationTimeMinutes: dto.preparationTimeMinutes ?? 10,
@@ -682,11 +650,6 @@ export class ProductsService {
       );
     }
     if (dto.priceCents !== undefined) data.priceCents = dto.priceCents;
-    const compareAtCents = compareAtCentsToStore(
-      dto.compareAtCents,
-      dto.priceCents ?? current.priceCents,
-    );
-    if (compareAtCents !== undefined) data.compareAtCents = compareAtCents;
     if (dto.costCents !== undefined) data.costCents = dto.costCents;
     if (dto.preparationTimeMinutes !== undefined) {
       data.preparationTimeMinutes = dto.preparationTimeMinutes;
@@ -994,17 +957,9 @@ export class ProductsService {
     // A POSIÇÃO NO ARRAY VIRA O NÚMERO. O cliente envia ordem, não números:
     // números vindos da tela seriam uma segunda fonte de verdade sobre a mesma
     // coisa, e bastaria um arrasto para as duas divergirem.
-    //
-    // FORMA DE CALLBACK, E NÃO LOTE (29/11/2026). Toda mutação HTTP corre
-    // dentro da transação AMBIENTE da idempotência, e o proxy do
-    // `PrismaService` recusa `$transaction([...])` ali com
-    // `IDEMPOTENT_AMBIENT_TRANSACTION_REQUIRES_CALLBACK`: era o 500 de
-    // `PUT /products/reorder` (o mesmo defeito de `optimizeCourierRoute`,
-    // DL-02). As escritas seguem em ordem, na mesma transação: ou a categoria
-    // toda muda, ou nada muda.
-    await this.prisma.$transaction(async (tx) => {
-      for (const [index, id] of dto.productIds.entries()) {
-        await tx.product.updateMany({
+    await this.prisma.$transaction(
+      dto.productIds.map((id, index) =>
+        this.prisma.product.updateMany({
           where: {
             id,
             tenantId: user.tenantId,
@@ -1012,9 +967,9 @@ export class ProductsService {
             categoryId,
           },
           data: { sortOrder: index },
-        });
-      }
-    });
+        }),
+      ),
+    );
 
     await this.auditLogService.create({
       tenantId: user.tenantId,

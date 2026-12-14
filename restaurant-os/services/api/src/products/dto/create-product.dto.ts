@@ -67,18 +67,6 @@ export class CreateProductDto {
   @Max(MAX_MONEY_INPUT_CENTS)
   priceCents!: number;
 
-  /**
-   * PRECO DE ANTES (Loja publica 2.0): o "De R$ X" riscado na loja. Inteiro,
-   * nao negativo, no mesmo teto do preco. `null` (ou `0`) limpa. So faz
-   * sentido MAIOR que o preco: o servico recusa o que nao for, e o cardapio
-   * publico nunca publica um valor que tenha ficado abaixo do preco atual.
-   */
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  @Max(MAX_MONEY_INPUT_CENTS)
-  compareAtCents?: number | null;
-
   @IsOptional()
   @IsInt()
   @Min(0)

@@ -1,16 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { AuthProvider } from "../auth/auth-context";
-// Do arquivo, nao do barril `../ui/components`: pelo barril o grafo estatico
-// da entrada alcancava todos os componentes dele, e cada um que alguma rota
-// usa descia em TODA rota (panel-entry-barrel-contract.test.mjs). Fica ANTES
-// do MfaStepUpProvider para `toast.css` continuar antes de `mfa-step-up.css`
-// na folha da entrada, na ordem de sempre.
-import { ToastProvider } from "../ui/components/Toast";
 import { MfaStepUpProvider } from "../auth/MfaStepUpProvider";
 import { onAuthExpired } from "../lib/api";
 import { RealtimeProvider } from "../realtime/RealtimeProvider";
 import { RosMotionProvider } from "../design-system/v2";
+import { ToastProvider } from "../ui/components";
 import { App } from "./App";
 import { EffectiveFeatureFlagsProvider } from "./feature-flags-context";
 import { SettingsProvider } from "./settings-context";

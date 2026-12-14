@@ -2,7 +2,7 @@
 export const to = {
   common: {
     retry:'Atualizar pedido', checking: 'Conferindo…', home: 'Voltar ao cardápio', total: 'Total do pedido',
-    order: (code: string) => `Pedido #${code}`,
+    order: (code: string) => `Pedido ${code}`,
     offline: 'Você está sem conexão. Mostramos a última atualização recebida.',
     stale: 'Não conseguimos atualizar agora. As informações abaixo são da última consulta.',
     gone: 'Este link de pedido não está disponível.', updated: (time: string) => `Atualizado às ${time}`,
@@ -17,13 +17,6 @@ export const to = {
     expiredHint: 'Atualize para conferir o estado do pagamento antes de tentar novamente.',
     stepOne: 'Abra o app do seu banco', stepTwo: 'Pix › Ler QR code ou Pix copia e cola',
     stepThree: 'Confirme o pagamento e aguarde a confirmação do banco.',
-  },
-  oven: {
-    accepted: (store: string) => `${store} aceitou`, baking: 'Massa aberta, no forno',
-    out: (time: string) => `Saiu do forno às ${time}`, ready: (time: string) => `Ficou pronto às ${time}`,
-    hot: (names: string) => `${names}, quentinha.`, plain: 'Seu pedido está pronto.',
-    photoAlt: (names: string) => `Pizza de ${names}`,
-    inOven: 'Sua pizza está no forno', readyPickup: 'Pronta! Pode vir buscar', onTheWay: 'Sua pizza saiu para entrega',
   },
   tracking: {
     timeline: 'Onde está seu pedido', waiting: 'aguardando a loja confirmar',

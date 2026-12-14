@@ -1,17 +1,14 @@
 import { createContext, useContext, type RefObject } from "react";
-import type { AddGuard, KeyBridge } from "./hooks/use-modal-keys";
+import type { KeyBridge } from "./hooks/use-modal-keys";
 import type { TFunction } from "i18next";
 import type { ModifierGroup, OrderCustomerSuggestion, Product } from "../../lib/api";
-import type { Channel, Draft, DraftAction, HeldBuild, Line } from "./model/draft";
+import type { Channel, Draft, DraftAction, Line } from "./model/draft";
 import type { DeliveryAddress, Place, Point } from "./model/entrega";
 import type { NovoPedidoAbilities } from "./model/abilities";
 import type { CatalogEntry } from "./model/catalog-model";
 import type { Missing, PrimaryCode } from "./model/rules";
 import type { Picks, PizzaState } from "./model/builder-model";
-import type { SessionBill, SessionLine, TableProjection, TableView } from "./model/mesa";
-import type { Adjustments, AdjustPerms, AdjustTotals, Approval, DiscountPolicy, DiscountState, FeeState, ServiceState } from "./model/adjust";
-import type { AdjustFeatures } from "./model/adjust-payload";
-import type { Approver } from "./api/novo-pedido-client";
+import type { SessionBill, SessionLine, TableView } from "./model/mesa";
 
 /*
  * O que as pecas do modal dividem: o rascunho, o estado de tela e as acoes.
@@ -24,16 +21,6 @@ export type Mode = "wide" | "portrait" | "phone";
 export const modeFor = (width: number): Mode =>
   width >= 900 ? "wide" : width > 520 ? "portrait" : "phone";
 
-/**
- * O desenho novo do modo largo (Comanda viva: casca de tres trilhos na janela
- * inteira, cardapio em cartoes, busca e marcas no cabecalho, montagem em folha
- * com a comanda a vista) so vale a partir de 1280 px, onde o prototipo aprovado existe.
- * Abaixo disso o modal fica como a producao de 11/11/2026 (decisao de 11/11,
- * 22:44). E O UNICO corte: toda peca do desenho novo pergunta a `desenhoNovo`.
- */
-export const DESENHO_NOVO_MIN = 1280;
-export const desenhoNovoFor = (width: number): boolean => width >= DESENHO_NOVO_MIN;
-
 export type BuildState = {
   productId: string;
   /** Editando uma linha que ja esta na sacola. */
@@ -45,14 +32,7 @@ export type BuildState = {
   picks: Picks;
   pizza: PizzaState | null;
   sizeId: string | null;
-  hint:
-    | { kind: "max"; groupId: string }
-    | { kind: "same" | "max2" | "paused"; name?: string; half?: number }
-    /** Quadro: a resposta do campo do sabor ("Nenhum sabor com ...") no proprio rodape. */
-    | { kind: "text"; text: string; name?: string }
-    /** Sacola cheia (50 linhas): o Adicionar nao fecha; so enquanto ela estiver cheia. */
-    | { kind: "full" }
-    | null;
+  hint: { kind: "max"; groupId: string } | { kind: "same" | "max2" | "paused"; name?: string } | null;
   /** Tentou adicionar com falta: os grupos que faltam acendem. */
   tried: boolean;
   /** As escolhas da linha (ou o tamanho-base da pizza) ja entraram. */
@@ -61,23 +41,6 @@ export type BuildState = {
   page: number;
   flavorQuery: string;
   openedAt: number;
-  /**
-   * Quadro: a chave da montagem no rascunho quando guardada (a mesma em toda
-   * saida, entao guardar duas vezes nao duplica).
-   */
-  holdKey?: string;
-  /** Quadro: a quantidade com que a montagem abriu ("2 x" da busca nao e conteudo). */
-  qty0?: number;
-  /**
-   * Veio de uma montagem guardada ("Montando", Retomar). Abaixo de 1280 px
-   * nao se cria "Montando" (a producao descarta ao sair), mas a que nasceu
-   * guardada acima do corte continua sendo guardada ao sair (regra de 12/11).
-   */
-  fromHeld?: boolean;
-  /** Quadro: qual dos achados pela busca o Enter escolhe (setas trocam). */
-  fsel?: number;
-  /** Quadro: o campo da observacao aberto no lugar do status (tela estreita). */
-  noteOpen?: boolean;
 };
 
 export type Pop =
@@ -90,9 +53,7 @@ export type Pop =
 export type IntakeState = "known" | "loading" | "error";
 
 export type Ui = {
-  view: "menu" | "build" | "conferir" | "ajustes";
-  /** A taxa trocada saiu porque a cotacao mudou (o endereco): a taxa que era, para o aviso. */
-  feeReset?: number | null;
+  view: "menu" | "build" | "conferir";
   /**
    * O passo: Cliente (entrega: passo 1 na coluna de trabalho), Cardapio ou
    * Sacola (a sacola so e passo no celular e no tablet em pe).
@@ -155,37 +116,6 @@ export type Ui = {
   tablePage: number | null;
   /** O gesto da mesa que virou nao conseguiu conferir a conta antiga: o cartao diz (B2). */
   adoptFailed: boolean;
-  /** Quadro: a montagem guardada que saiu pelo X (o Desfazer volta no lugar). */
-  heldUndo: { build: HeldBuild; index: number; at: number } | null;
-  /**
-   * Comanda viva (>= 1280 px): o "Mostrar pausados" do pe do trilho. Escondido
-   * (o padrao), o pausado so aparece na busca, riscado.
-   */
-  pausedShown?: boolean;
-  /**
-   * Comanda viva: a categoria cuja secao esta no topo do cardapio rolado em
-   * "Tudo" (o trilho acompanha a rolagem); `null` no topo.
-   */
-  spy?: string | null;
-  /**
-   * Comanda viva com `onCreated` (decisao 6): o tiquete da tela "Pedido
-   * criado", que espera o operador (N ou Enter = novo pedido; Esc = fecha).
-   */
-  done?: DoneTicket | null;
-};
-
-/** O que a tela "Pedido criado" mostra: o codigo real e o que saiu. */
-export type DoneTicket = {
-  code: string;
-  channel: Channel;
-  /** O nome do cliente (pode faltar no balcao) ou, na Mesa, o codigo da mesa. */
-  who: string;
-  brand: string;
-  count: number;
-  totalCents: number;
-  /** A frase do pouso (troco, taxa recalculada, "Recebido · na cozinha"). */
-  note: string;
-  tone: "ok" | "warn";
 };
 
 export type BrandOption = { id: string; name: string; count: number };
@@ -210,7 +140,7 @@ export type MesaState = {
   /** A taxa de servico da filial (`settings.view`); sem ela, `null`. */
   servicePercent: number | null;
   /** O que a conta fica depois de lancar (a regra do servidor), ou `null`. */
-  projection: TableProjection | null;
+  projection: { totalCents: number; serviceCents: number } | null;
   /** Os itens da sacola, somados (o valor deste pedido). */
   cartCents: number;
   /** Itens alheios do rascunho da sessao, ainda sem "Enviar junto". */
@@ -250,8 +180,6 @@ export type Np = {
   t: TFunction;
   money: (cents: number) => string;
   mode: Mode;
-  /** O desenho novo (>= 1280 px, so no modo largo): ver `desenhoNovoFor`. */
-  desenhoNovo: boolean;
   token: string;
   draft: Draft;
   dispatch: (action: DraftAction) => void;
@@ -264,11 +192,6 @@ export type Np = {
   productsState: "loading" | "error" | "ready";
   retryProducts: () => void;
   entries: CatalogEntry[];
-  /**
-   * Os que vendiam quando o modal abriu (B5): se acabarem agora, ficam no
-   * lugar, riscados, mesmo com os pausados escondidos no trilho.
-   */
-  soldAtOpen: ReadonlySet<string> | null;
   productById: Map<string, Product>;
   /** Marca */
   brands: BrandOption[];
@@ -303,7 +226,6 @@ export type Np = {
   storeBanner: string | null;
   /** Mesa (W4). */
   mesa: MesaState;
-  adjust: AdjustCtx;
   otherBrandKeys: Set<string>;
   heldCount: number;
   /** Acoes */
@@ -317,71 +239,19 @@ export type FocusTarget = string | readonly string[];
 
 /**
  * A primeira escolha da montagem (B1): a opcao marcada (ou a primeira) do
- * primeiro grupo visivel; sem grupos, o "Adicionar"; esperando o detalhe, a
- * propria montagem (`[data-wait]`, `tabIndex=-1`); com o detalhe que falhou,
- * o "Voltar" (a folha leva ao "Tentar de novo" por conta propria).
+ * primeiro grupo visivel; sem grupos, o "Adicionar"; carregando, o "Voltar".
  */
 export const BUILD_FOCUS: FocusTarget = [
-  // A folha da montagem (>= 1280 px): o campo do sabor, como o prototipo; sem
-  // ele, a 1a opcao dos grupos menores.
-  ".npm #np-flv-q",
-  ".npm [data-opt][tabindex='0']",
   ".np-group:not([hidden]) [data-rv][tabindex='0']",
   ".np-group:not([hidden]) button",
   "#np-build-add",
-  // A montagem esperando o detalhe (nada para escolher ainda): o foco fica
-  // nela, nunca no "Voltar".
-  ".npm[data-wait]",
-  ".np-build[data-wait]",
   "#np-build-back",
 ];
 
-/** Os Ajustes do pedido (desconto, taxa, servico, acrescimo) como a tela os ve. */
-export type AdjustCtx = {
-  features: AdjustFeatures;
-  perms: AdjustPerms;
-  /** `defaultDiscountLimitPercent` da filial; nulo enquanto nao se sabe. */
-  limitPct: number | null;
-  /** `allowDiscounts` da filial (falso so quando a filial desligou). */
-  allowDiscounts: boolean;
-  /** Ha pelo menos uma secao neste canal: o botao Ajustes aparece. */
-  any: boolean;
-  /** O desconto conferido contra os itens de agora (na Mesa, a conta depois de lancar). */
-  discount: DiscountState | null;
-  /** O que o caixa da sozinho (teto em R$ e limite % da filial). */
-  policy: DiscountPolicy;
-  /** A base do desconto: os itens; na Mesa, a conta depois de lancar. */
-  discountBase: number;
-  /** O total com este desconto em centavos no lugar do atual (`null` sem a conta da mesa). */
-  discountAfter: (cents: number) => number | null;
-  /** A taxa do gerente (entrega), conferida contra quem esta no teclado. */
-  fee: FeeState | null;
-  /** O servico desta conta (mesa), conferido contra quem esta no teclado. */
-  service: ServiceState | null;
-  /** O servico da filial (`settings.view`); sem ele, `null`. */
-  housePct: number | null;
-  /** A conta da mesa depois de lancar com este servico (`null` = o da casa). */
-  serviceAfter: (pct: number | null) => TableProjection | null;
-  /** Os totais com os ajustes (fora da mesa). */
-  totals: AdjustTotals;
-  /** A taxa cotada (entrega), sem a do gerente. */
-  quotedFeeCents: number | null;
-  /** Quem pode aprovar a acao, e o gerente confirmar com o codigo do app. */
-  approvers: (action: string) => Promise<Approver[]>;
-  /** Quem esta logado (a caixa do gerente marca "voce"). */
-  selfId: string | null;
-  /** O step-up proprio ainda vale (300 s): o ajuste segue sem perguntar de novo. */
-  selfReuse: (amountCents: number) => Approval | null;
-  approve: (input: { approverId: string; code: string; action: string; amountCents: number }) => Promise<Approval>;
-};
-
 export type Actions = {
   setChannel: (channel: Channel) => void;
-  openAdjust: () => void;
-  closeAdjust: () => void;
-  setAdjust: (patch: Partial<Adjustments>) => void;
   tapProduct: (entry: CatalogEntry, from: HTMLElement | null, qty?: number) => void;
-  openBuilder: (product: Product, options?: { editKey?: string; fromConferir?: boolean; qty?: number }) => void;
+  openBuilder: (product: Product, options?: { editKey?: string; fromConferir?: boolean }) => void;
   confirmBuild: (groups: ModifierGroup[], detail: Product, from: HTMLElement | null) => void;
   cancelBuild: () => void;
   dropEdited: () => void;
@@ -405,21 +275,6 @@ export type Actions = {
   openPop: (pop: Pop, anchor: HTMLElement | null) => void;
   closePop: () => void;
   resumeHeld: (key: string) => void;
-  /**
-   * Quadro: a montagem acabou de fechar (Adicionar/Voltar ha menos de 400 ms):
-   * o toque, o clique ou o Enter que ainda eram para ela nao lancam o pedido.
-   */
-  /** `stamp`: a hora do EVENTO de agora (sem ela, o agora). */
-  justLeftBuild: (stamp?: number) => boolean;
-  /** O "Adicionar" recem-tocado: onde estava e quando (o 2o toque ali nao vale). */
-  addGuard: () => AddGuard | null;
-  /** Quadro: guarda a montagem aberta (com algo feito) antes de sair dela. */
-  stashBuild: () => void;
-  /** Quadro: retoma a montagem guardada (a aberta com algo escolhido fica guardada). */
-  resumeBuild: (key: string) => void;
-  /** Quadro: descarta a montagem guardada, com Desfazer no lugar. */
-  discardBuild: (key: string) => void;
-  undoDiscardBuild: () => void;
   /**
    * Foco no proximo quadro. Uma lista (array) e uma ordem de preferencia: o
    * primeiro que existe, nao esta desabilitado e recebe foco (63). Uma string

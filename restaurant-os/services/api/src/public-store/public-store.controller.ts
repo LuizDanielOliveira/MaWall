@@ -941,8 +941,6 @@ export class PublicStoreController {
       newBadgeDays: vitrine.newBadgeDays,
       tracking: vitrine.tracking,
       welcomeCoupon: vitrine.welcomeCoupon,
-      // Loja publica 2.0: as outras lojas da MESMA filial (folha "N cardapios").
-      siblingBrands: vitrine.siblingBrands,
     };
     // Derivado do CONTEUDO, pelo mesmo motivo do `/menu`: o que muda este
     // corpo e uma decisao do dono (teto, modalidade, aviso), nunca um relogio.

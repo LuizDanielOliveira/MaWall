@@ -426,9 +426,6 @@ const REDACT_DELIVERY_ORDER = {
   // recebeu — as vezes um terceiro que nunca comprou nada. Mesma varredura de
   // 02/09/2026.
   deliveryProofNote: null,
-  // Ajustes do pedido (11/11/2026): o motivo escrito e quem aprovou a taxa.
-  feeOverrideNote: null,
-  feeApprovedByName: M,
 } satisfies Prisma.DeliveryOrderUpdateManyMutationInput;
 
 /*
@@ -475,22 +472,7 @@ const REDACT_ORDER = {
    * linha cujo nome e telefone tinham acabado de ser apagados.
    */
   fulfillmentNote: null,
-  // Ajustes do pedido (11/11/2026): o motivo escrito e quem aprovou.
-  discountNote: null,
-  discountApprovedByName: M,
 } satisfies Prisma.OrderUpdateManyMutationInput;
-
-/** Ajustes do pedido (11/11/2026): motivo escrito e nomes copiados. */
-const REDACT_BILL = {
-  discountNote: null,
-  discountApprovedByName: M,
-  serviceNote: null,
-  serviceApprovedByName: M,
-} satisfies Prisma.BillUpdateManyMutationInput;
-
-const REDACT_APPROVAL_GRANT = {
-  approverName: M,
-} satisfies Prisma.ApprovalGrantUpdateManyMutationInput;
 
 const REDACT_COUPON_REDEMPTION = {
   customerPhone: M,
@@ -561,8 +543,6 @@ export const TENANT_ANONYMIZATION_COLUMNS: Record<string, readonly string[]> = {
   Reservation: Object.keys(REDACT_RESERVATION),
   WaitlistEntry: Object.keys(REDACT_WAITLIST),
   Order: Object.keys(REDACT_ORDER),
-  Bill: Object.keys(REDACT_BILL),
-  ApprovalGrant: Object.keys(REDACT_APPROVAL_GRANT),
   CouponRedemption: Object.keys(REDACT_COUPON_REDEMPTION),
   ChannelOrderLink: Object.keys(REDACT_CHANNEL_ORDER_LINK),
   ChannelDriverRequest: Object.keys(REDACT_CHANNEL_DRIVER_REQUEST),
@@ -1080,15 +1060,6 @@ export class TenantLifecycleService {
     ).count;
     rows.Order = (
       await tx.order.updateMany({ where: { tenantId }, data: REDACT_ORDER })
-    ).count;
-    rows.Bill = (
-      await tx.bill.updateMany({ where: { tenantId }, data: REDACT_BILL })
-    ).count;
-    rows.ApprovalGrant = (
-      await tx.approvalGrant.updateMany({
-        where: { tenantId },
-        data: REDACT_APPROVAL_GRANT,
-      })
     ).count;
     rows.CouponRedemption = (
       await tx.couponRedemption.updateMany({

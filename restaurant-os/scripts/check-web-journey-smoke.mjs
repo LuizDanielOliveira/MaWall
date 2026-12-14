@@ -2039,14 +2039,6 @@ export function seedFor(locale, scenario) {
     criticalOrderThresholdMinutes: 35,
     allowDirectReadyFromOpen: false,
     showDeliveredTicketsInKds: false,
-    // Pronto pelo tempo (15/11/2026): os padroes do banco. O tempo de preparo
-    // mora na Loja e chega aqui so para leitura.
-    readyAuthority: "KITCHEN_SCREEN",
-    readyClockCounter: false,
-    readyOverdueAlert: "AT_DEADLINE",
-    publicStorePrepMinutesMin: 20,
-    publicStorePrepMinutesMax: 40,
-    publicDeliveryExtraMinutes: 15,
     dirtyTableAlertMinutes: 10,
     occupiedTableAlertMinutes: 120,
     waitingPaymentAlertMinutes: 15,
@@ -2498,29 +2490,6 @@ export function journeyApiDouble(seed) {
         });
       }
       if (url.pathname === "/api/settings/branch") return reply(seed.settings);
-      /*
-        O RELOGIO DO PRONTO (`GET /kitchen/ready-clock`, pronto pelo tempo):
-        a hora do servidor e o modo da filial, lidos da MESMA semente que
-        `/api/settings/branch` afirma (como `order-ready.service.ts` le a linha
-        de `BranchSettings`). Sem ele a Tela de Tudo e a cozinha caem no modo
-        de antes por erro, e o gate mediria um caminho que a producao nao faz.
-      */
-      if (url.pathname === "/api/kitchen/ready-clock") {
-        return reply({
-          serverNow: nowIso(),
-          authority: seed.settings.readyAuthority,
-          counterOnClock: seed.settings.readyClockCounter,
-          overdueAlert: seed.settings.readyOverdueAlert,
-          lateAfterMinutes: seed.settings.lateOrderThresholdMinutes,
-          prepMinutes: {
-            min: seed.settings.publicStorePrepMinutesMin,
-            max: seed.settings.publicStorePrepMinutesMax,
-          },
-          deliveryExtraMinutes: seed.settings.publicDeliveryExtraMinutes,
-          snoozeMinutes: 5,
-          snoozeUndoWindowMs: 15_000,
-        });
-      }
       /*
         AS FLAGS DA FILIAL SAO AS MESMAS QUE `/api/settings/branch` ja afirma.
         Este dublê devolvia `{}` — um corpo que producao nunca envia. A tela

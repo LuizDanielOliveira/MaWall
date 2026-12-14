@@ -27,24 +27,16 @@ export function OrderOriginBadge({
   const label =
     origin === "IFOOD"
       ? t("orders.origin.ifood")
-      : origin === "NINETYNINE_FOOD"
-        ? t("orders.origin.ninetyNineFood")
-        : origin === "PUBLIC_LINK"
-          ? t("orders.origin.storefront")
-          : t("orders.origin.house");
+      : origin === "PUBLIC_LINK"
+        ? t("orders.origin.storefront")
+        : t("orders.origin.house");
 
   const tone =
-    origin === "IFOOD"
-      ? "ifood"
-      : origin === "NINETYNINE_FOOD"
-        ? "ninetynine"
-        : origin === "PUBLIC_LINK"
-          ? "link"
-          : "house";
+    origin === "IFOOD" ? "ifood" : origin === "PUBLIC_LINK" ? "link" : "house";
 
   return (
     <i
-      className={`order-origin-badge is-${origin.toLowerCase().replaceAll("_", "-")}`}
+      className={`order-origin-badge is-${origin.toLowerCase().replace("_", "-")}`}
       data-origin={tone}
       // A referencia externa e o que o operador usa para achar o pedido no
       // painel do parceiro quando o cliente liga reclamando.

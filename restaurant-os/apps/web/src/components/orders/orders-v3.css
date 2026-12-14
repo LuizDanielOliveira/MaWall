@@ -124,49 +124,22 @@
   min-block-size: 1.75rem;
   display: inline-flex;
   align-items: center;
-  gap: 0.4375rem;
+  gap: 0.375rem;
   padding-inline: 0.75rem;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--ros-radius-pill, 999px);
   background: transparent;
   color: var(--ros-text-soft);
   font-family: var(--ros-font-ui);
-  font-size: 0.875rem;
-  font-weight: 600;
-  white-space: nowrap;
+  font-size: 0.8125rem;
+  font-weight: 650;
   cursor: pointer;
-}
-
-.orders-center .orders-origin-option:hover {
-  color: var(--ros-text);
 }
 
 .orders-center .orders-origin-count {
   font-family: var(--ros-font-mono);
-  font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--ros-text-muted);
-}
-
-.orders-center .orders-origin-dot {
-  flex: 0 0 auto;
-  inline-size: 7px;
-  block-size: 7px;
-  border-radius: 50%;
-  background: var(--ros-origin-house-ink);
-}
-
-.orders-center .orders-origin-option[data-origin="ifood"] .orders-origin-dot {
-  background: var(--ros-origin-ifood-dot);
-}
-
-.orders-center .orders-origin-option[data-origin="ninetynine"] .orders-origin-dot {
-  background: var(--ros-origin-ninetynine-dot);
-}
-
-.orders-center .orders-origin-option[data-origin="link"] .orders-origin-dot {
-  background: var(--ros-origin-link-ink);
 }
 
 /* O SEGMENTADO DE ORIGEM ACENDE NA COR DO CANAL, nao na da marca.
@@ -176,8 +149,26 @@
    8px, nunca como fundo de texto. "Todos" fica sem atributo e sem cor: ele
    nao e um canal, e a ausencia de recorte. */
 .orders-center .orders-origin-option[aria-pressed="true"] {
-  background: var(--ros-surface);
-  color: var(--ros-text);
+  background: var(--ros-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--ros-border-strong);
+}
+
+.orders-center .orders-origin-option[data-origin="ifood"][aria-pressed="true"] {
+  background: var(--ros-origin-ifood-bg);
+  color: var(--ros-origin-ifood-ink);
+  box-shadow: inset 0 0 0 1px var(--ros-origin-ifood-ink);
+}
+
+.orders-center .orders-origin-option[data-origin="link"][aria-pressed="true"] {
+  background: var(--ros-origin-link-bg);
+  color: var(--ros-origin-link-ink);
+  box-shadow: inset 0 0 0 1px var(--ros-origin-link-ink);
+}
+
+.orders-center .orders-origin-option[data-origin="house"][aria-pressed="true"] {
+  background: var(--ros-origin-house-bg);
+  color: var(--ros-origin-house-ink);
+  box-shadow: inset 0 0 0 1px var(--ros-origin-house-ink);
 }
 
 /* O SEGUNDO SELETOR NAO E REDUNDANCIA. As tres regras de canal acima pesam
@@ -202,34 +193,18 @@
 
 .orders-center .orders-filters-button {
   min-block-size: 2.75rem;
-  min-inline-size: 2.75rem;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.25rem;
-  padding-inline: 0.5rem;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  background: transparent;
+  gap: 0.375rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: 11px;
+  background: var(--ros-canvas-soft);
   color: var(--ros-text-soft);
   font-family: var(--ros-font-ui);
   font-size: 0.8125rem;
   font-weight: 650;
   cursor: pointer;
-}
-
-.orders-center .orders-filters-button:hover,
-.orders-center .orders-filters-button[aria-expanded="true"] {
-  background: var(--ros-surface);
-  color: var(--ros-text);
-}
-
-/* Os atalhos de contagem (Aceitar, Disputa, Prontos, Atrasados) moram no fim
-   de Filtros: a contagem e o clique que recorta continuam, sem ocupar a
-   coluna da fila. */
-.orders-center .orders-filters-shortcuts {
-  padding-block-start: 0.5rem;
-  border-block-start: 1px solid var(--ros-border);
 }
 
 /*
@@ -254,40 +229,101 @@
 }
 
 /* ==========================================================================
-   GRUPOS — rotulo e contagem, sem banda (Onda 1, 11/11/2026)
+   GRUPOS — cabecalho que acompanha a rolagem e contagem honesta
    ========================================================================== */
 
-/*
- * O grupo e um ROTULO com a contagem ao lado ("Precisa de voce 3"), como no
- * prototipo aprovado. A banda opaca e o `sticky` existiam porque a lista
- * rolava; agora ela pagina, e o rotulo se repete no alto da pagina quando o
- * grupo continua nela. O fio entre grupos sai: o respiro do rotulo separa.
- */
 .orders-center .orders-group {
   display: flex;
   flex-direction: column;
+  /* O GRUPO SE SEPARA POR FIO, NAO POR CAIXA — a lingua da Conta.
+     `.commerce-v2 .cash-exceptions-head` faz exatamente isto: 0,6rem de
+     respiro e um filete de 1px em CIMA. Borda de cima e CATEGORIA na
+     gramatica da casa, e o grupo E a categoria. A borda ESQUERDA desta tela
+     ja pertence ao ESTADO de cada linha (`.order-row-edge`, 4px), e um
+     trilho vertical de grupo correria paralelo a uma cor que significa
+     outra coisa: duas barras verticais e nenhuma gramatica para separa-las.
+     O `gap: 0.375rem` que estava aqui nao sumiu — mudou de dono e virou
+     `padding-block-start` em `.orders-group-rows`. A soma renderizada e a
+     mesma. */
+  padding-block-start: 0.6rem;
+  border-block-start: 1px solid var(--ros-border);
 }
 
+/*
+ * O cabecalho e `sticky` DENTRO da lista que rola: ao percorrer "Em producao"
+ * o operador continua vendo de que grupo aquelas linhas sao. Sticky nao cria
+ * contexto de rolagem nem clipa nada — ele so nao deixa o rotulo subir.
+ */
 .orders-center .orders-group-head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 20;
+  /* OPACO DE PROPOSITO: o cabecalho gruda no topo enquanto as linhas passam
+     por baixo dele. Com fundo translucido (o que acontecia no tema escuro) o
+     operador le duas linhas sobrepostas exatamente no momento em que precisa
+     saber em que grupo esta. O tom do grupo entra como sombra INTERNA sobre
+     esta base opaca, porque a folha nao pode usar gradiente. */
+  /* A DECLARACAO QUE O COMENTARIO ACIMA DEFENDE ESTAVA MORTA.
+     Ela era `background-color: var(--ros-surface)` na linha de cima e, sete
+     linhas abaixo, na MESMA regra, um `background:` abreviado a reescrevia
+     para `--ros-canvas-soft` — o abreviado zera todas as partes do fundo,
+     inclusive a cor. O comentario explicava por que o cabecalho precisa ser
+     OPACO (ele gruda no topo enquanto as linhas passam por baixo) e a linha
+     que garantia isso nunca chegou a valer um pixel.
+     Agora ha um fundo so, e ele e o opaco que o comentario pede. */
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.5rem;
-  padding: 0.75rem 0.875rem 0.3125rem;
-  color: var(--ros-text-soft);
+  /* BANDA, NAO CAIXA. O cabecalho era um objeto fechado (`border: 1px solid`
+     mais `border-radius: 10px`): no pico do jantar sao tres a cinco molduras
+     empilhadas na coluna, e o 10px nao rimava com raio nenhum da casa
+     (--ros-radius-sm 0.75rem / md 1rem / lg 1.5rem). A Conta resolve o MESMO
+     problema — dizer onde as linhas comecam enquanto a rolagem corre — com
+     um fio so, embaixo.
+     O FIO NAO FURA A OPACIDADE que o comentario acima defende: ele e a borda
+     DESTA caixa, pintada junto com ela. Nao ha pseudo-elemento, nao ha
+     `z-index` e nao ha cor translucida.
+     `padding-inline: 0` poe o rotulo na beira da COLUNA, alinhado com
+     `.orders-list-heading` e `.orders-list-compass`, que ja tem recuo
+     inicial zero. Ele nao alinha com o texto das linhas, que comeca 16px
+     adentro (4px de coluna de estado mais 12px do corpo) — e nao deve:
+     quem encabeca uma lista fica fora dela. */
+  padding-block: 0.4rem;
+  padding-inline: 0;
+  border-block-end: 1px solid var(--ros-border);
+  background: var(--ros-surface);
+  color: var(--ros-text-muted);
+}
+
+/* "Decidir agora" e o unico grupo com fundo proprio: ele tem prazo correndo. */
+.orders-center .orders-group-head[data-tone="info"] {
+  /* Sem `border-color: transparent`: ele existia para esconder QUATRO bordas
+     quando o cabecalho era caixa. Sobrou uma, e ela e o FIO — esconde-la
+     apagaria a separacao justamente no grupo que tem prazo correndo.
+     E sem a segunda copia de `background-color: var(--ros-surface)`: a
+     regra-base ja a declara, e o que distingue este grupo e o `box-shadow`
+     interno e a tinta, nao um fundo repetido. */
+  box-shadow: inset 0 0 0 100vmax var(--ros-info-soft);
+  color: var(--ros-info-strong);
 }
 
 .orders-center .orders-group-kicker {
-  font-size: 0.8125rem;
-  font-weight: 700;
-  white-space: nowrap;
+  font-size: 0.6875rem;
+  font-weight: 820;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
 }
 
-.orders-center .orders-group-count {
+.orders-center .orders-group-count,
+.orders-center .orders-group-deadline {
   font-family: var(--ros-font-mono);
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--ros-text-muted);
+}
+
+.orders-center .orders-group-deadline {
+  margin-inline-start: auto;
 }
 
 .orders-center .orders-group-toggle {
@@ -313,61 +349,57 @@
 .orders-center .orders-group-rows {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0.375rem;
+  /* O ar que o `gap` do grupo carregava, agora por dentro: o fio do cabecalho
+     encosta no bloco de linhas e os dois rolam como uma peca so. */
+  padding-block-start: 0.375rem;
 }
 
 /* ==========================================================================
-   A LINHA — duas faixas, nada cortado
+   A LINHA — nada corta
    ========================================================================== */
 
-/*
- * SEMPRE DUAS FAIXAS, cada uma numa linha so (acabamento da Onda 1):
- * Faixa 1: #codigo, nome, NOVO e o pouso, que cortam com reticencias; a
- * direita o prazo, o relogio ou a situacao (com a idade ao lado), inteiros.
- * Faixa 2: origem, tipo, marca e itens num trecho so que corta no fim; a
- * direita o total, inteiro.
- * Faixa 3 (so se ha selo): cancelamento, conclusao, agendado e dinheiro,
- * tambem numa linha so (o texto inteiro vai no `title`).
- *
- * Sem caixa: a linha e transparente, acende no hover e o pedido ABERTO ganha
- * a superficie. A beira de estado saiu (prototipo): o estado tinge o texto
- * do tempo, que e o que o operador le.
- */
 .orders-center .order-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-block-size: 0;
-  padding: 12px 14px;
-  border: 0;
-  border-radius: 14px;
-  background: transparent;
-  box-shadow: none;
+  display: grid;
+  grid-template-columns: 4px minmax(0, 1fr) auto;
+  grid-auto-rows: max-content;
+  align-items: stretch;
+  min-block-size: 62px;
+  padding: 0;
+  gap: 0;
+  border-radius: 12px;
   text-align: start;
 }
 
-/* UM TOM POR LINHA, DECLARADO UMA VEZ SO: o estado declara o PAR na raiz da
-   linha (o tom da brasa do toque e a tinta do tempo) e todo mundo consome. */
+/* UM TOM POR LINHA, DECLARADO UMA VEZ SO.
+   Ate aqui cada consumidor do estado escolhia a propria cor: a faixa em cinco
+   regras, a brasa do toque em outra, a pilula em outra. Quando o tom de
+   "atrasado" muda, quem esquece de uma das copias produz uma linha que diz
+   duas coisas ao mesmo tempo.
+   Agora o estado declara o PAR na raiz da linha e todo mundo consome. E um
+   PAR, nao um trio: a Conta tem tambem um tom de preenchimento porque o
+   recibo tem um botao cheio; a linha de Pedidos nao tem palavra de acao
+   nenhuma, entao um terceiro tom nasceria sem consumidor.
+   Os seis valores abaixo sao os de hoje, byte a byte — este bloco nao muda um
+   pixel, ele so da nome ao que ja acontecia. */
 .orders-center .order-row {
   --ord-tone: var(--ros-border-strong);
-  --ord-ink: var(--ros-text-soft);
+  --ord-ink: var(--ros-text-muted);
 }
 
 .orders-center .order-row[data-state="new"] {
   --ord-tone: var(--ros-info);
-  --ord-ink: var(--ros-brand-strong);
+  --ord-ink: var(--ros-info-strong);
 }
 
-/* Em preparo e pronto: o tempo na tinta calma do prototipo ("ha 12 min",
-   "pronto ha 02:10"), declarada aqui como nos outros estados. */
 .orders-center .order-row[data-state="prep"] {
   --ord-tone: var(--ros-warning);
-  --ord-ink: var(--ros-text-soft);
+  --ord-ink: var(--ros-warning-strong);
 }
 
 .orders-center .order-row[data-state="ready"] {
   --ord-tone: var(--ros-success);
-  --ord-ink: var(--ros-text-soft);
+  --ord-ink: var(--ros-success-strong);
 }
 
 .orders-center .order-row[data-state="late"] {
@@ -380,249 +412,117 @@
   --ord-ink: var(--ros-text-muted);
 }
 
-/* Sem `@media (hover)`: a regra do cartao (commerce-v2) que levanta e
-   contorna no hover fica vencida aqui, em qualquer aparelho. */
-.orders-center .order-row:hover {
-  background: var(--orders-soft, var(--ros-canvas-soft));
-  box-shadow: none;
-  transform: none;
+.orders-center .order-row-edge {
+  border-start-start-radius: 11px;
+  border-end-start-radius: 11px;
+  /* O fallback guarda o caso de a faixa ser usada fora de uma linha com
+     estado: sem ele, um `--ord-tone` ausente apagaria a faixa inteira. */
+  background: var(--ord-tone, var(--ros-border-strong));
 }
 
-/* O PEDIDO ABERTO: a superficie, e so ela. Sem anel de marca: a cor da casa
-   nao e estado, e o foco do teclado tem o anel do sistema. */
-.orders-center .order-row[data-selected="true"],
-.orders-center .order-row[data-selected="true"]:hover {
-  background: var(--ros-surface);
-  box-shadow: none;
+/* OS CINCO SELETORES CONTINUAM ESCRITOS, e isso nao e redundancia.
+   `uma-coluna-de-estado-so.contract.test.mjs` procura esta linha por estado,
+   nome por nome: e assim que ele prova que a faixa CONTINUA sendo pintada por
+   `data-state` e nunca por classe de selecao. Se os cinco sumissem, a folha
+   passaria a pintar a faixa por heranca e o contrato perderia o que ele
+   existe para vigiar — a prova viraria "nao achei nada", que e diferente de
+   "esta certo". O corpo e um so porque o tom agora vem do par. */
+.orders-center .order-row[data-state="new"] .order-row-edge,
+.orders-center .order-row[data-state="prep"] .order-row-edge,
+.orders-center .order-row[data-state="ready"] .order-row-edge,
+.orders-center .order-row[data-state="late"] .order-row-edge,
+.orders-center .order-row[data-state="done"] .order-row-edge {
+  background: var(--ord-tone);
 }
 
-/* ABERTO E FOCADO: o anel de foco do sistema, e so ele. */
+/* Selecao com anel INTERNO: desenhado por dentro, nenhum pai clipado o corta
+   e ele nao empurra layout. */
+/* O PEDIDO ABERTO: uma superficie levantada e UM anel. O fundo tingido de
+   marca somava uma segunda afirmacao de cor sobre uma linha que ja diz o
+   estado pela faixa — e tingia de vermelho um pedido que podia estar pronto.
+   Este anel e o UNICO lugar da lista onde o vermelho da marca aparece, e ele
+   diz "voce esta olhando este", que e foco e nao estado. */
+.orders-center .order-row[data-selected="true"] {
+  background: var(--ros-surface-raised);
+  box-shadow:
+    inset 0 0 0 2px var(--ros-brand),
+    var(--ros-shadow-md);
+}
+
+/* ABERTO E FOCADO, O ANEL DE DENTRO CEDE. A linha e um <button>, e todo
+   botao do painel recebe no foco o `outline` de `operations-shell-v2.css`
+   (com `!important`: nenhuma folha de tela o tira). Por cima do anel interno
+   da selecao, eram dois aneis vermelhos, um dentro e outro fora da linha.
+   Enquanto o teclado esta nela, fica so o de foco — o anel do sistema, que
+   coincide com aquele `outline` — e a sombra que levanta o pedido aberto.
+   Quando o foco sai, o anel da selecao volta. */
 .orders-center .order-row[data-selected="true"]:focus-visible {
   box-shadow: var(--ros-focus-ring), var(--ros-shadow-md);
 }
 
-.orders-center .order-row-line {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
+.orders-center .order-row-body {
   min-inline-size: 0;
-  line-height: 1.3;
-  white-space: nowrap;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
 }
 
-/* O grupo da esquerda da faixa 1 encolhe e corta; o codigo nunca. */
-.orders-center .order-row-lead {
+.orders-center .order-row-top {
   display: flex;
-  flex: 1 1 auto;
-  align-items: baseline;
-  gap: 10px;
-  min-inline-size: 0;
-  overflow: hidden;
+  align-items: center;
+  gap: 0.5rem;
+  /* Os selos QUEBRAM para a linha de baixo quando falta espaco; nunca somem. */
+  flex-wrap: wrap;
 }
 
 .orders-center .order-row-code {
-  flex: 0 0 auto;
   font-family: var(--ros-font-mono);
-  font-size: 0.875rem;
+  font-size: 1rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--ros-text);
-  white-space: nowrap;
 }
 
-/* O nome corta com reticencias no fim da faixa: a linha tem duas faixas
-   fixas, e o nome inteiro esta na comanda ao lado. */
+.orders-center .order-row-type {
+  font-style: normal;
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--ros-text-soft);
+}
+
+/* Nome em ate 2 linhas, sem nowrap: era o campo que o iFood mascara virando
+   titulo, e cortado. */
 .orders-center .order-row-name {
-  flex: 0 1 auto;
-  min-inline-size: 0;
-  overflow: hidden;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--ros-text);
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .orders-center .order-row-name.is-muted {
   color: var(--ros-text-muted);
 }
 
-/* O TEMPO OU A SITUACAO, a direita da primeira faixa, no tom do estado. */
-.orders-center .order-row-right {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  margin-inline-start: auto;
-  color: var(--ord-ink, var(--ros-text-soft));
-  font-size: 0.8125rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.orders-center .order-row-right > .order-acceptance-sla,
-.orders-center .order-row-right > .order-delay,
-.orders-center .order-row-right > .order-row-clock,
-.orders-center .order-row-right > .order-next-chip {
-  min-block-size: 0;
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  /* Digitos tabulares: o relogio de 1 s nao faz o texto tremer. */
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-/* A idade ao lado da situacao, no tom mais calmo. */
-.orders-center .order-row-right > .order-row-age {
-  color: var(--ros-text-muted);
-  font-weight: 500;
-}
-
-.orders-center .order-row-right > .order-acceptance-sla {
-  color: var(--ros-brand-strong);
-}
-
-/* "Vencendo" fica no tom de aviso: a classe global `.is-warning` o impoe
-   com !important, e e o que a tela ja dizia. Vencido e atraso, perigo. */
-.orders-center .order-row-right > .order-acceptance-sla.is-overdue,
-.orders-center .order-row-right > .order-delay {
-  color: var(--ros-danger-strong);
-}
-
-.orders-center .order-row-right > .order-row-clock[data-tone="warning"] {
-  color: var(--ros-warning-strong);
-}
-
-.orders-center .order-row-right > .order-row-clock[data-tone="danger"] {
-  color: var(--ros-danger-strong);
-}
-
-/* O pedido do link esperando aceite: "ha 3 min" na cor da marca, como o
-   prazo do aceite do iFood (prototipo `lj-novo`). E o cliente esperando. */
-.orders-center .order-row-right > .order-row-clock[data-tone="brand"] {
-  color: var(--ros-brand-strong);
-}
-
-/* A situacao sem relogio: na fila so ALERTA e PERIGO tem cor (prototipo
-   `noite-cheia`). Andamento, sucesso e o tom "brand" da tabela (que continua
-   vindo dela; quatro testes o afirmam) falam na tinta da propria linha, so
-   com peso. Os dados nao mudam. */
-.orders-center .order-row-right > .order-next-chip[data-tone="info"],
-.orders-center .order-row-right > .order-next-chip[data-tone="success"],
-.orders-center .order-row-right > .order-next-chip[data-tone="brand"] {
-  color: var(--ros-text);
-  font-weight: 700;
-}
-
-.orders-center .order-row-right > .order-next-chip[data-tone="warning"] {
-  color: var(--ros-warning-strong);
-}
-
-.orders-center .order-row-right > .order-next-chip[data-tone="danger"] {
-  color: var(--ros-danger-strong);
-}
-
-/* FAIXA 2: ponto da origem, origem, tipo, marca e itens num trecho so, que
-   corta no fim (some o "N itens", depois a marca); o total a direita. */
-.orders-center .order-row-line.is-meta {
-  align-items: baseline;
-  gap: 10px;
-  color: var(--ros-text-soft);
-  font-size: 0.8125rem;
-}
-
-.orders-center .order-row-trail {
-  flex: 1 1 auto;
+.orders-center .order-row-metaline {
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.orders-center .order-row-trail > .order-row-type::before,
-.orders-center .order-row-trail > .order-row-brand::before,
-.orders-center .order-row-trail > .order-row-meta::before {
-  content: "·";
-  margin-inline: 6px;
-}
-
-.orders-center .order-row .order-origin-badge {
-  margin: 0;
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  color: inherit;
-  font-size: inherit;
-  font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.orders-center .order-row .order-origin-dot {
-  inline-size: 7px;
-  block-size: 7px;
-  margin-inline-end: 8px;
-}
-
-.orders-center .order-row .order-origin-badge[data-origin="link"] .order-origin-dot {
-  background: var(--ros-origin-link-ink);
-}
-
-.orders-center .order-row .order-origin-badge[data-origin="house"] .order-origin-dot {
-  background: var(--ros-origin-house-ink);
-}
-
-.orders-center .order-row-type {
-  font-style: normal;
-}
-
-.orders-center .order-row-line.is-meta .order-row-brand {
-  color: inherit;
-  font-size: inherit;
-  font-weight: inherit;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
 }
 
 .orders-center .order-row-meta {
+  font-size: 0.75rem;
   color: var(--ros-text-muted);
   font-variant-numeric: tabular-nums;
 }
 
-.orders-center .order-row-total {
-  flex: 0 0 auto;
-  margin-inline-start: auto;
-  font-family: var(--ros-font-mono);
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--ros-text-soft);
-  white-space: nowrap;
-}
-
-/* FAIXA 3: os selos, so quando existem, numa linha so que corta. */
 .orders-center .order-row-chips {
-  display: block;
+  display: flex;
+  gap: 0.25rem;
+  flex-wrap: wrap;
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.orders-center .order-row-chips > * {
-  margin-inline-end: 0.25rem;
-}
-
-.orders-center .order-row-chips:empty {
-  display: none;
-}
-
-/* A hora combinada do agendado da loja ("para amanha as 20:30"): texto, nao
-   selo, no tom e no corpo da faixa 2. */
-.orders-center .order-row-scheduled-for {
-  color: var(--ros-text-muted);
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
 }
 
 .orders-center .order-row-chip {
@@ -642,7 +542,6 @@
   font-weight: 800;
   letter-spacing: 0.08em;
   color: var(--ros-info-strong);
-  white-space: nowrap;
 }
 
 /* Sem filial ativa: o "Novo pedido" diz por que nao abre (ate 2 linhas). */
@@ -689,7 +588,16 @@
   background: var(--ros-info);
 }
 
-/* O proximo passo fora da linha (o detalhe tambem usa a pilula). */
+/* Coluna do PROXIMO PASSO, alinhada ao topo. */
+.orders-center .order-row-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem 0.5rem 0.375rem;
+}
+
 .orders-center .order-next-chip {
   position: relative;
   min-block-size: 1.75rem;
@@ -705,9 +613,52 @@
   white-space: nowrap;
 }
 
+.orders-center .order-next-chip[data-tone="info"] {
+  background: var(--ros-info-soft);
+  color: var(--ros-info-strong);
+}
+
+.orders-center .order-next-chip[data-tone="warning"] {
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
+.orders-center .order-next-chip[data-tone="success"] {
+  background: var(--ros-success-soft);
+  color: var(--ros-success-strong);
+}
+
+.orders-center .order-next-chip[data-tone="danger"] {
+  background: var(--ros-danger-soft);
+  color: var(--ros-danger-strong);
+}
+
+/* O TOM "brand" VEM DO SERVIDOR e continua vindo: quatro testes afirmam esse
+   valor para o iFood de retirada e de consumo no local, e mudar a string em
+   `orders-next-action.ts` quebraria os quatro sem ganhar nada. O que muda e
+   so a TINTA: o remapeamento cabe inteiro aqui. Dourado porque e o canal
+   externo que exige atencao, e nao porque a marca e vermelha. */
+.orders-center .order-next-chip[data-tone="brand"] {
+  --ord-tone: var(--ros-gold-ink);
+  background: var(--ros-gold-soft);
+  color: var(--ros-gold-ink);
+}
+
 .orders-center .order-row-clock {
+  font-family: var(--ros-font-mono);
+  font-size: 0.875rem;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
+  color: var(--ros-text-soft);
   white-space: nowrap;
+}
+
+.orders-center .order-row-clock[data-tone="warning"] {
+  color: var(--ros-warning-strong);
+}
+
+.orders-center .order-row-clock[data-tone="danger"] {
+  color: var(--ros-danger-strong);
 }
 
 /* Selo de origem: o ponto e a marca (iFood, loja), o par fundo/tinta e o que
@@ -722,10 +673,6 @@
 
 .orders-center .order-origin-badge[data-origin="ifood"] .order-origin-dot {
   background: var(--ros-origin-ifood-dot);
-}
-
-.orders-center .order-origin-badge[data-origin="ninetynine"] .order-origin-dot {
-  background: var(--ros-origin-ninetynine-dot);
 }
 
 .orders-center .order-origin-badge[data-origin="link"] .order-origin-dot {
@@ -898,13 +845,22 @@
  * FUNDO: canvas-soft no corpo e cartoes de surface por cima, como no mockup.
  * Todo token flipa sozinho no tema escuro; nao ha regra so para o escuro.
  */
+.orders-center .order-detail-panel:not(.is-empty) {
+  gap: var(--ros-space-3);
+  padding: 0 var(--ros-space-5) var(--ros-space-5);
+  background: var(--ros-canvas-soft);
+}
+
 .orders-center .order-detail-top {
   position: sticky;
   inset-block-start: 0;
   z-index: var(--ros-z-sticky);
-  display: flex;
-  align-items: center;
-  background: var(--ros-canvas);
+  display: grid;
+  gap: var(--ros-space-2);
+  margin-inline: calc(-1 * var(--ros-space-5));
+  padding: var(--ros-space-4) var(--ros-space-5) var(--ros-space-3);
+  border-block-end: 1px solid var(--ros-border);
+  background: var(--ros-surface);
 }
 
 .orders-center .order-detail-loading {
@@ -920,6 +876,129 @@
 .orders-center .order-detail-body li,
 .orders-center .order-detail-body dd {
   max-inline-size: none;
+}
+
+/* Linha 1: #codigo mono, selos de origem e tipo, total a direita, fechar. */
+.orders-center .order-detail-top .order-detail-header {
+  display: flex;
+  align-items: center;
+  gap: var(--ros-space-3);
+  min-inline-size: 0;
+  padding: 0;
+}
+
+.orders-center .order-detail-headline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2);
+  min-inline-size: 0;
+}
+
+.orders-center .order-detail-header .order-detail-code {
+  color: var(--ros-text);
+  font-family: var(--ros-font-mono);
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-transform: none;
+}
+
+.orders-center .order-detail-header .order-origin-badge {
+  min-block-size: 1.375rem;
+  margin: 0;
+  padding: 0 0.5625rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+
+.orders-center .order-detail-header .order-detail-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  min-block-size: 1.375rem;
+  padding: 0 0.5625rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  color: var(--ros-text-soft);
+  font-family: var(--ros-font-ui);
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.orders-center .order-detail-header .order-detail-total {
+  margin-inline-start: auto;
+  color: var(--ros-text);
+  font-family: var(--ros-font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.orders-center .order-detail-header .order-detail-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-color: var(--ros-border);
+  border-radius: 11px;
+  background: var(--ros-surface);
+  color: var(--ros-text-soft);
+}
+
+.orders-center .order-detail-header .order-detail-close:focus-visible {
+  outline: none;
+  box-shadow: var(--ros-focus-ring);
+}
+
+/* Linha 2: quem (nome forte) e desde quando (horas, muted). */
+.orders-center .order-detail-who {
+  margin: 0;
+  color: var(--ros-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.orders-center .order-detail-who-name {
+  color: var(--ros-text);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.orders-center .order-detail-who.is-muted .order-detail-who-name {
+  color: var(--ros-text-soft);
+}
+
+.orders-center .order-detail-who-name + .order-detail-times::before {
+  margin-inline: 0.375rem;
+  opacity: 0.7;
+  content: "\00b7";
+}
+
+/* Linha 3: estado e atalhos a esquerda, comando a direita, numa linha so que
+   quebra quando falta largura (a barra de acao do mockup, colada ao
+   cabecalho). */
+.orders-center .order-detail-commandline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2) var(--ros-space-4);
+  min-inline-size: 0;
+}
+
+.orders-center .order-detail-top .order-detail-status {
+  gap: var(--ros-space-2);
+  padding: 0;
 }
 
 /* Atalhos como link (mockup `.linkish`): nao competem com o comando. */
@@ -963,8 +1042,82 @@
   box-shadow: var(--ros-focus-ring);
 }
 
+/* A barra de comando dentro do bloco preso: sem a faixa solta do substrato,
+   empurrada para a direita da linha de comando. */
+.orders-center .order-detail-top .order-detail-actions {
+  justify-content: flex-end;
+  gap: var(--ros-space-2);
+  margin-inline-start: auto;
+  padding-top: 0;
+  border-top: 0;
+  background: none;
+}
+
+/* A faixa do erro precisa da linha inteira. */
+.orders-center .order-detail-top .order-detail-actions:has(.order-detail-action-error) {
+  flex-basis: 100%;
+}
+
+.orders-center .order-detail-top .order-detail-actions button.is-danger {
+  padding-inline: var(--ros-space-4);
+  border-color: color-mix(in srgb, var(--ros-danger) 42%, transparent);
+  border-radius: 11px;
+  background: var(--ros-surface);
+  color: var(--ros-danger-strong);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+/* Editar o pedido ja feito (06/11/2026): a acao principal da barra, antes do
+   cancelar. Superficie INVERSA, e nao a cor da marca: nesta tela a marca nao
+   preenche fundo (`pedidos-cabe-no-dedo.contract`). */
+.orders-center .order-detail-top .order-detail-actions button.is-primary {
+  padding-inline: var(--ros-space-4);
+  border-color: transparent;
+  border-radius: 11px;
+  background: var(--ros-surface-inverse);
+  color: var(--ros-surface);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+/* Tela baixa (notebook de 640 a 800px de altura, painel com 360 a 520px): o
+   bloco preso encolhe respiro e tipografia do codigo e do total, sem esconder
+   linha nenhuma — senao ele sozinho comeria 40% do painel. */
+@media (max-height: 800px) {
+  .orders-center .order-detail-top {
+    gap: var(--ros-space-1);
+    padding-block: var(--ros-space-3) var(--ros-space-2);
+  }
+
+  .orders-center .order-detail-header .order-detail-code {
+    font-size: 1.375rem;
+  }
+
+  .orders-center .order-detail-header .order-detail-total {
+    font-size: 1.25rem;
+  }
+
+  .orders-center .order-detail-header .order-detail-close {
+    inline-size: 2rem;
+    block-size: 2rem;
+  }
+}
+
+/* Formularios de confirmacao logo abaixo do bloco preso. */
+.orders-center .order-detail-confirm {
+  margin: 0;
+  padding: var(--ros-space-3) var(--ros-space-4);
+  border: 1px solid color-mix(in srgb, var(--ros-danger) 35%, transparent);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  box-shadow:
+    inset 3px 0 0 var(--ros-danger),
+    var(--ros-shadow-sm);
+}
+
 /* --------------------------------------------------------------------------
-   CORPO DA ACAO — a base dos blocos; a coluna da acao os achata (fim da folha)
+   CORPO — cada bloco e um cartao (mockup `.dcard`)
    -------------------------------------------------------------------------- */
 
 .orders-center .order-detail-body {
@@ -972,6 +1125,26 @@
   align-content: start;
   gap: var(--ros-space-3);
   min-inline-size: 0;
+}
+
+/* Rodada 3 (04/10/2026): `:where(.escopo) .classe` em vez de
+   `.escopo :where(.a, .b)`. Mesma especificidade e o mesmo alvo, mas o Blink
+   guarda a regra no balde da CLASSE e so a tenta nos elementos que a tem; a
+   lista dentro de `:where()` caia no balde universal, tentada em TODO
+   elemento a cada recalculo de estilo (medido no Mac Intel emulado). */
+.orders-center .order-detail-body > .order-detail-section,
+.orders-center .order-detail-body > .order-review-panel,
+.orders-center .order-detail-body > .order-timeline,
+.orders-center .order-detail-body > .channel-cancel-request,
+.orders-center .channel-cards > .channel-card,
+.orders-center .channel-cards > .channel-live-strip {
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--ros-space-3) var(--ros-space-4);
+  border: 1px solid var(--ros-border);
+  border-radius: var(--ros-radius-md);
+  background: var(--ros-surface);
+  box-shadow: var(--ros-shadow-sm);
 }
 
 /* Rotulo de cartao: .75rem 700 .04em caixa alta, muted (mockup `.dcardLbl`). */
@@ -997,6 +1170,122 @@
   font-size: 0.75rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* Trilho de tom a esquerda por sombra interna: a borda fica igual em todo
+   cartao e o arco acompanha o raio. */
+.orders-center .order-detail-body > .order-review-panel {
+  box-shadow:
+    inset 3px 0 0 var(--ros-info),
+    var(--ros-shadow-sm);
+}
+
+.orders-center .order-detail-body > .channel-dispute {
+  border-color: color-mix(in srgb, var(--ros-origin-ifood-dot) 45%, transparent);
+  box-shadow:
+    inset 3px 0 0 var(--ros-origin-ifood-dot),
+    var(--ros-shadow-sm);
+}
+
+.orders-center .order-detail-body > .channel-cancel-refused,
+.orders-center .order-detail-body > .channel-cancel-state,
+.orders-center .order-detail-body > .channel-consumer-cancel.is-denied,
+.orders-center .order-detail-body > .channel-consumer-cancel.is-decision-refused,
+.orders-center .order-detail-body > .channel-consumer-cancel.is-expired {
+  box-shadow:
+    inset 3px 0 0 var(--ros-danger),
+    var(--ros-shadow-sm);
+}
+
+.orders-center .order-detail-body > .channel-cancel-state.is-requested {
+  box-shadow:
+    inset 3px 0 0 var(--ros-info),
+    var(--ros-shadow-sm);
+}
+
+/* Cancelado pelo iFood e fato consumado, nao "deu certo": trilho neutro. */
+.orders-center .order-detail-body > .channel-cancel-state.is-cancelled-by-partner {
+  box-shadow:
+    inset 3px 0 0 var(--ros-border-strong),
+    var(--ros-shadow-sm);
+}
+
+.orders-center .order-detail-body > .channel-cancel-reopen,
+.orders-center .order-detail-body > .channel-schedule,
+.orders-center .order-detail-body > .channel-consumer-cancel {
+  box-shadow:
+    inset 3px 0 0 var(--ros-warning),
+    var(--ros-shadow-sm);
+}
+
+.orders-center .order-detail-body > .channel-consumer-cancel.is-accepted,
+.orders-center .order-detail-body > .channel-consumer-cancel.is-decision-sent {
+  box-shadow:
+    inset 3px 0 0 var(--ros-success),
+    var(--ros-shadow-sm);
+}
+
+/* --------------------------------------------------------------------------
+   OS DOIS CARTOES DO CANAL E A FAIXA VIVA DA ENTREGA
+   -------------------------------------------------------------------------- */
+
+/*
+ * Os cartoes guardam so o que se confere no balcao; a parte viva da entrega
+ * (entregador, conferencias, rastreio, eventos) mora na faixa de largura
+ * inteira embaixo deles. Assim nenhum cartao cresce por causa do outro, e o
+ * PAGAMENTO se le em ordem — aviso, meios, conta, CPF — sem vazio no meio.
+ *
+ * Duas trilhas decididas pela largura do PROPRIO bloco (consulta de container,
+ * nao da janela: o painel divide a tela com a lista). Abaixo de 40.75rem (dois
+ * cartoes de 20rem e o respiro) cada peca ocupa a linha inteira e os cartoes
+ * empilham. Acima, ENTREGA e PAGAMENTO dividem a linha e fecham no mesmo pe:
+ * a grade estica o mais curto e a sobra fica no pe dele, depois do conteudo.
+ */
+.orders-center .channel-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: var(--ros-space-3);
+  min-inline-size: 0;
+  container: channel-cards / inline-size;
+}
+
+.orders-center .channel-cards > * {
+  grid-column: 1 / -1;
+}
+
+.orders-center .channel-cards > .channel-card {
+  display: grid;
+  align-content: start;
+  gap: var(--ros-space-3);
+}
+
+@container channel-cards (width >= 40.75rem) {
+  .orders-center .channel-cards > .channel-card:has(+ .channel-card),
+  .orders-center .channel-cards > .channel-card + .channel-card {
+    grid-column: auto;
+  }
+
+  /* Com a logistica atrasada, sem rede ou indisponivel, o aviso mora na
+     ENTREGA: lado a lado ele esticava o PAGAMENTO numa caixa vazia. Nesse
+     estado os dois cartoes empilham na largura inteira. */
+  .orders-center .channel-cards:has(> .channel-card .remote-data-state) > .channel-card {
+    grid-column: 1 / -1;
+  }
+
+  .orders-center .channel-cards[data-collect="true"]:has(> .channel-card .remote-data-state) > .channel-payment {
+    order: -1;
+  }
+}
+
+/* Empilhados, pedido a COBRAR abre pelo PAGAMENTO: "Cobrar na entrega" com o
+   valor e a primeira pergunta da porta, e fica a vista sem rolar. Pre-pago
+   mantem ENTREGA primeiro. Muda so a ordem visual; o PAGAMENTO nao tem
+   controle que receba foco, entao a tabulacao segue a ordem que se ve. */
+@container channel-cards (width < 40.75rem) {
+  .orders-center .channel-cards[data-collect="true"] > .channel-payment {
+    order: -1;
+  }
 }
 
 /* Aviso de dado dentro do cartao (atualizacao pendente, sem internet,
@@ -1091,18 +1380,19 @@
   color: var(--ros-text);
   font-size: 0.9375rem;
   font-weight: 650;
-  line-height: 1.3;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
 .orders-center .channel-address-detail {
   color: var(--ros-text-soft);
   font-size: 0.8125rem;
-  line-height: 1.3;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
 /* O que se le na porta: faixa warning, como a observacao. */
+.orders-center .channel-reference,
 .orders-center .channel-card .channel-delivery-observations,
 .orders-center .order-items-card .channel-order-observations {
   margin: 0;
@@ -1238,7 +1528,7 @@
 .orders-center .channel-code-tile small {
   color: var(--ros-text-soft);
   font-size: 0.75rem;
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
 /* Pedido encerrado: o codigo fica, tracejado e apagado, so para consulta. */
@@ -1296,6 +1586,17 @@
   font-size: 0.75rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+/* A FAIXA VIVA numa linha so, que quebra quando falta largura: quem coleta, o
+   que ainda se faz e, no fim da linha, a historia contada. Aberta, a historia
+   desce para a linha inteira de baixo. */
+.orders-center .channel-cards > .channel-live-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ros-space-2) var(--ros-space-3);
+  padding-block: var(--ros-space-2);
 }
 
 /* Rastreio numa linha: o botao e, ao lado, o motivo de estar desligado ou a
@@ -1531,6 +1832,25 @@
   list-style: none;
 }
 
+.orders-center .channel-payment-methods .channel-payment-method {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 1.5rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--ros-border-strong);
+  border-radius: var(--ros-radius-pill);
+  color: var(--ros-text-soft);
+  font-size: 0.75rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.orders-center .channel-payment-methods .channel-payment-method[data-prepaid="false"] {
+  border-color: color-mix(in srgb, var(--ros-warning) 45%, transparent);
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+}
+
 .orders-center .channel-payment-changes {
   display: grid;
   gap: var(--ros-space-1);
@@ -1696,6 +2016,15 @@
   font-size: 0.8125rem;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+}
+
+.orders-center .order-items-card .order-detail-item p {
+  margin-inline-start: 2.5rem;
+  border-inline-start-color: var(--ros-warning);
+  border-radius: 0 var(--ros-radius-xs) var(--ros-radius-xs) 0;
+  background: var(--ros-warning-soft);
+  color: var(--ros-warning-strong);
+  font-size: 0.75rem;
 }
 
 .orders-center .order-production-card .order-production-list {
@@ -1880,7 +2209,6 @@
 .orders-center .orders-chip,
 .orders-center .orders-origin-option,
 .orders-center .orders-filters-button,
-.orders-center .orders-tab,
 .orders-center .orders-group-toggle {
   transition:
     transform var(--ros-duration-press) var(--ros-ease-spring),
@@ -1894,7 +2222,6 @@
 .orders-center .orders-chip:active,
 .orders-center .orders-origin-option:active,
 .orders-center .orders-filters-button:active,
-.orders-center .orders-tab:active,
 .orders-center .orders-group-toggle:active {
   transform: scale(0.97);
 }
@@ -1911,8 +2238,7 @@
 .orders-center .order-row::after,
 .orders-center .orders-chip::after,
 .orders-center .orders-origin-option::after,
-.orders-center .orders-filters-button::after,
-.orders-center .orders-tab::after {
+.orders-center .orders-filters-button::after {
   content: "";
   position: absolute;
   z-index: -1;
@@ -1938,8 +2264,7 @@
    inteira. */
 .orders-center .orders-chip,
 .orders-center .orders-origin-option,
-.orders-center .orders-filters-button,
-.orders-center .orders-tab {
+.orders-center .orders-filters-button {
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -1948,8 +2273,7 @@
 .orders-center .order-row.is-pressed::after,
 .orders-center .orders-chip.is-pressed::after,
 .orders-center .orders-origin-option.is-pressed::after,
-.orders-center .orders-filters-button.is-pressed::after,
-.orders-center .orders-tab.is-pressed::after {
+.orders-center .orders-filters-button.is-pressed::after {
   opacity: 1;
   transition: none;
 }
@@ -1966,7 +2290,7 @@
   }
 }
 
-.orders-center .order-row[data-operational-change] .order-row-right {
+.orders-center .order-row[data-operational-change] .order-row-edge {
   animation: orders-edge-ember var(--ros-duration-spring)
     var(--ros-ease-spring) both;
 }
@@ -1982,7 +2306,7 @@
 
   /* A labareda para. O seletor carrega o atributo porque o contrato le o
      SELETOR, nunca o corpo — `animation: none` sem ele reprovaria. */
-  .orders-center .order-row[data-operational-change] .order-row-right {
+  .orders-center .order-row[data-operational-change] .order-row-edge {
     animation: none;
   }
 
@@ -1992,12 +2316,10 @@
   .orders-center .orders-chip.is-pressed::after,
   .orders-center .orders-origin-option.is-pressed::after,
   .orders-center .orders-filters-button.is-pressed::after,
-  .orders-center .orders-tab.is-pressed::after,
   .orders-center .order-row::after,
   .orders-center .orders-chip::after,
   .orders-center .orders-origin-option::after,
-  .orders-center .orders-filters-button::after,
-  .orders-center .orders-tab::after {
+  .orders-center .orders-filters-button::after {
     display: none;
   }
 
@@ -2005,7 +2327,6 @@
   .orders-center .orders-chip,
   .orders-center .orders-origin-option,
   .orders-center .orders-filters-button,
-  .orders-center .orders-tab,
   .orders-center .orders-group-toggle {
     transition: none;
   }
@@ -2014,7 +2335,6 @@
   .orders-center .orders-chip:active,
   .orders-center .orders-origin-option:active,
   .orders-center .orders-filters-button:active,
-  .orders-center .orders-tab:active,
   .orders-center .orders-group-toggle:active {
     transform: none;
   }
@@ -2069,6 +2389,16 @@
 }
 
 /*
+ * "Pago no app" e fato consumado, nao alerta: chip NEUTRO, como no mockup. O
+ * tom de aviso (a regra base `.order-row-chip`) fica para o que ainda pede
+ * acao na porta, "A receber na entrega".
+ */
+.orders-center .order-row-chip[data-tone="neutral"] {
+  background: var(--ros-color-ivory-300);
+  color: var(--ros-text-soft);
+}
+
+/*
  * A regra `.order-row[data-operational-change]` (bloco MOVIMENTO, acima) passa
  * a casar: quem publica o atributo na LINHA e a chegada da lista
  * (`use-orders-row-flip.ts`). Antes ele so ia para o chip do proximo passo. A
@@ -2094,1618 +2424,4 @@
   font-size: 0.75rem;
   font-weight: 700;
   white-space: nowrap;
-}
-
-/* ==========================================================================
-   A COMANDA (Onda 1, 11/11/2026, prototipo aprovado): o pedido como o papel
-   que sai da impressora. Cabecalho, itens, a conta com o carimbo e o destino,
-   separados por regua tracejada. Nada de cartao: o papel e o cartao.
-
-   O PAPEL E CLARO NOS DOIS TEMAS (decisao F6). No claro ele e a superficie e
-   a tinta e o texto; no escuro, a superficie inversa e a tinta inversa. Dentro
-   do papel os tokens de texto, borda e tom sao redefinidos para o papel, entao
-   as regras de cada peca (itens, endereco, ladrilhos) continuam valendo sem
-   uma copia para o escuro. A borda serrilhada e um `clip-path` com dentes em
-   porcentagem: a folha da rota nao tem gradiente.
-   ========================================================================== */
-.orders-center .order-comanda {
-  --orders-paper: var(--ros-surface);
-  --orders-paper-ink: var(--ros-text);
-  --orders-paper-shadow: color-mix(in srgb, var(--ros-text) 20%, transparent);
-  --orders-stamp-ok: var(--ros-success-strong);
-  --orders-stamp-warn: var(--ros-warning-strong);
-  --orders-stamp-due: var(--ros-danger-strong);
-  --orders-slot: var(--ros-text);
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 0;
-  filter: drop-shadow(0 16px 22px var(--orders-paper-shadow));
-}
-
-[data-theme="dark"] .orders-center .order-comanda {
-  --orders-paper: var(--ros-surface-inverse);
-  --orders-paper-ink: var(--ros-text-inverse);
-  --orders-paper-shadow: color-mix(in srgb, var(--ros-text-inverse) 70%, transparent);
-  --orders-stamp-ok: color-mix(in srgb, var(--ros-success) 42%, var(--ros-text-inverse));
-  --orders-stamp-warn: color-mix(in srgb, var(--ros-warning) 42%, var(--ros-text-inverse));
-  --orders-stamp-due: color-mix(in srgb, var(--ros-danger) 46%, var(--ros-text-inverse));
-  --orders-slot: color-mix(in srgb, var(--ros-canvas) 35%, black);
-}
-
-/* A boca da impressora: a fenda de onde o papel sai. Nunca encolhe (a
-   coluna e flex: sem `flex: none` ela sumia assim que o papel passava da
-   altura), e e uma barra mais escura que o fundo nos dois temas, 10 px mais
-   larga que o papel de cada lado. No escuro a tinta do papel e quase a cor
-   do fundo: la a fenda e o fundo escurecido. */
-.orders-center .order-comanda::before {
-  content: "";
-  position: relative;
-  z-index: 1;
-  display: block;
-  flex: none;
-  block-size: 0.625rem;
-  margin-inline: -0.625rem;
-  border-radius: 0.5rem;
-  background: var(--orders-slot);
-}
-
-.orders-center .order-paper {
-  /* A7: a familia de fundo tambem e do papel. Sem isto os estados da
-     fronteira (carregando, velho, sem rede, indisponivel) pintavam o fundo
-     escuro do tema sobre o papel claro. */
-  --ros-canvas: var(--orders-paper);
-  --ros-canvas-soft: color-mix(in srgb, var(--orders-paper-ink) 5%, var(--orders-paper));
-  --ros-surface-raised: var(--orders-paper);
-  --ros-surface-soft: color-mix(in srgb, var(--orders-paper-ink) 7%, var(--orders-paper));
-  --ros-text: var(--orders-paper-ink);
-  --ros-text-soft: color-mix(in srgb, var(--orders-paper-ink) 80%, var(--orders-paper));
-  --ros-text-muted: color-mix(in srgb, var(--orders-paper-ink) 72%, var(--orders-paper));
-  --ros-border: color-mix(in srgb, var(--orders-paper-ink) 16%, transparent);
-  --ros-border-strong: color-mix(in srgb, var(--orders-paper-ink) 32%, transparent);
-  --ros-surface: var(--orders-paper);
-  --ros-success-strong: var(--orders-stamp-ok);
-  --ros-warning-strong: var(--orders-stamp-warn);
-  --ros-danger-strong: var(--orders-stamp-due);
-  --ros-warning-soft: color-mix(in srgb, var(--orders-stamp-warn) 12%, transparent);
-  --ros-warning: var(--orders-stamp-warn);
-  /* As pecas que ainda leem os nomes antigos do substrato (modificadores,
-     linha do item) tambem leem a tinta do papel. */
-  --text: var(--ros-text);
-  --text-soft: var(--ros-text-soft);
-  --muted: var(--ros-text-muted);
-  --border: var(--ros-border);
-  --accent: var(--ros-text);
-  --warning: var(--orders-paper-ink);
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin-block-start: -0.3125rem;
-  padding: 1rem 1.5rem 1.375rem;
-  background: var(--orders-paper);
-  color: var(--orders-paper-ink);
-  /* O papel ja recorta tudo pelo serrilhado; `clip` so impede que o carimbo
-     na escala 1,8 da impressao (comanda-print-motion.ts) estenda a area que
-     a coluna rola: sem isto a comanda ganhava rolagem no meio do movimento. */
-  overflow: clip;
-  clip-path: polygon(
-    0 0, 100% 0, 100% 100%,
-    98.33% calc(100% - 9px), 96.67% 100%, 95% calc(100% - 9px), 93.33% 100%,
-    91.67% calc(100% - 9px), 90% 100%, 88.33% calc(100% - 9px), 86.67% 100%,
-    85% calc(100% - 9px), 83.33% 100%, 81.67% calc(100% - 9px), 80% 100%,
-    78.33% calc(100% - 9px), 76.67% 100%, 75% calc(100% - 9px), 73.33% 100%,
-    71.67% calc(100% - 9px), 70% 100%, 68.33% calc(100% - 9px), 66.67% 100%,
-    65% calc(100% - 9px), 63.33% 100%, 61.67% calc(100% - 9px), 60% 100%,
-    58.33% calc(100% - 9px), 56.67% 100%, 55% calc(100% - 9px), 53.33% 100%,
-    51.67% calc(100% - 9px), 50% 100%, 48.33% calc(100% - 9px), 46.67% 100%,
-    45% calc(100% - 9px), 43.33% 100%, 41.67% calc(100% - 9px), 40% 100%,
-    38.33% calc(100% - 9px), 36.67% 100%, 35% calc(100% - 9px), 33.33% 100%,
-    31.67% calc(100% - 9px), 30% 100%, 28.33% calc(100% - 9px), 26.67% 100%,
-    25% calc(100% - 9px), 23.33% 100%, 21.67% calc(100% - 9px), 20% 100%,
-    18.33% calc(100% - 9px), 16.67% 100%, 15% calc(100% - 9px), 13.33% 100%,
-    11.67% calc(100% - 9px), 10% 100%, 8.33% calc(100% - 9px), 6.67% 100%,
-    5% calc(100% - 9px), 3.33% 100%, 1.67% calc(100% - 9px), 0 100%
-  );
-}
-
-.orders-center .order-paper p,
-.orders-center .order-paper li,
-.orders-center .order-paper dd {
-  max-inline-size: none;
-}
-
-/* Cada bloco do papel e uma faixa separada pela regua tracejada. */
-.orders-center .order-paper > .order-detail-section {
-  display: grid;
-  gap: 0.25rem;
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0.5rem 0 0;
-  border: 0;
-  border-block-start: 1.5px dashed var(--ros-border-strong);
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  color: var(--ros-text);
-}
-
-/* O cabecalho do papel: marca, codigo grande e nome a esquerda; origem,
-   modo e as horas a direita. */
-.orders-center .order-paper > .order-detail-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  min-inline-size: 0;
-}
-
-.orders-center .order-paper .order-detail-headline {
-  display: grid;
-  gap: 0.125rem;
-  min-inline-size: 0;
-}
-
-/* O substrato poe todo span do cabecalho em caixa alta miuda; no papel so a
-   marca e assim. */
-.orders-center .order-paper .order-detail-header span {
-  font-family: var(--ros-font-ui);
-  font-weight: inherit;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.orders-center .order-paper .order-detail-header .order-detail-brand {
-  color: var(--ros-text-muted);
-  font-size: 0.6875rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.orders-center .order-paper .order-detail-header .order-detail-code {
-  color: var(--ros-text);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-  font-family: var(--ros-font-mono);
-  font-size: 1.75rem;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  white-space: nowrap;
-}
-
-.orders-center .order-paper .order-detail-header .order-detail-who-name {
-  overflow: hidden;
-  color: var(--ros-text);
-  font-size: 1.0625rem;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.orders-center .order-paper .order-detail-header .order-detail-who-name.is-muted {
-  color: var(--ros-text-soft);
-}
-
-.orders-center .order-paper .order-detail-origin {
-  display: grid;
-  justify-items: end;
-  gap: 0.25rem;
-  flex: none;
-  padding-block-start: 1.25rem;
-}
-
-.orders-center .order-paper .order-detail-header .order-detail-type {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3125rem;
-  white-space: nowrap;
-  min-block-size: 0;
-  padding: 0;
-  border: 0;
-  color: var(--ros-text);
-  font-size: 0.875rem;
-  font-weight: 700;
-}
-
-.orders-center .order-paper .order-detail-header .order-origin-badge {
-  margin: 0;
-  letter-spacing: 0;
-  text-transform: none;
-  min-block-size: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ros-text);
-  font-size: 0.875rem;
-  font-weight: 700;
-}
-
-.orders-center .order-paper .order-detail-header .order-detail-times {
-  color: var(--ros-text-muted);
-  font-family: var(--ros-font-mono);
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* A COMANDA EM TELA BAIXA (PR 3.4, decisao A4 do dono, 13/11/2026). Ate 819
-   px de altura (1366x768 e a area util dele no navegador, 1280x800, 1280x720),
-   com 1280 px ou mais de largura: o codigo do pedido um pouco menor (28 -> 24 px) e os respiros do
-   papel menores. Os textos dos itens, da conta e da acao nao mudam de corpo.
-   Com 820 px ou mais, nada muda. Media query de janela, nao container query
-   de altura (exigiria `container-type: size` nas colunas). */
-@media (min-width: 1280px) and (max-height: 819px) {
-  .orders-center .order-paper {
-    gap: 0.375rem;
-    padding: 0.75rem 1.5rem 1rem;
-  }
-  .orders-center .order-paper > .order-detail-section {
-    padding-block-start: 0.375rem;
-  }
-  .orders-center .order-paper .order-detail-header .order-detail-code {
-    font-size: 1.5rem;
-  }
-  .orders-center .order-paper .order-detail-origin {
-    padding-block-start: 1rem;
-  }
-}
-
-/* Observacoes do cliente: em cima dos itens, em caixa de fio forte (A9). */
-.orders-center .order-paper > .channel-delivery-observations {
-  display: block;
-}
-
-.orders-center .order-paper > .channel-delivery-observations > header,
-.orders-center .order-paper > .channel-delivery-observations > p {
-  display: inline;
-  margin: 0;
-}
-
-.orders-center .order-paper > .channel-delivery-observations > header strong::after {
-  content: ": ";
-}
-
-.orders-center .order-paper > .channel-delivery-observations > header strong {
-  color: inherit;
-  font-size: inherit;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-/* B7: "ITENS DO PEDIDO" e "PAGAMENTO" nao aparecem no papel do prototipo:
-   continuam so para o leitor de tela. */
-.orders-center .order-paper > .order-items-card > header,
-.orders-center .order-paper > .channel-payment > .channel-card-head {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* Itens: quantidade mono, nome forte, preco mono a direita. */
-.orders-center .order-paper > .order-items-card > header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  color: var(--ros-text-muted);
-  font-size: 0.6875rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.orders-center .order-paper > .order-items-card > header strong,
-.orders-center .order-paper > .order-items-card > header span {
-  color: inherit;
-  font-size: inherit;
-  font-weight: inherit;
-}
-
-.orders-center .order-paper .order-detail-items {
-  gap: 0.375rem;
-}
-
-.orders-center .order-paper .order-detail-item {
-  gap: 0.125rem;
-  padding-block: 0;
-  border-block-end: 0;
-}
-
-.orders-center .order-paper .order-detail-item-main {
-  grid-template-columns: 1.875rem minmax(0, 1fr) auto;
-  column-gap: 0.5rem;
-}
-
-/* Nome e situacao do item na mesma linha: a situacao e miuda e apagada. */
-.orders-center .order-paper .order-detail-item-main > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 0.5rem;
-}
-
-.orders-center .order-paper .order-detail-item-main span {
-  color: var(--ros-text-muted);
-  font-size: 0.75rem;
-}
-
-.orders-center .order-paper .modifier-summary {
-  display: grid;
-  gap: 0;
-  margin: 0 0 0 2.375rem;
-  padding: 0;
-  border: 0;
-  background: none;
-}
-
-.orders-center .order-paper .modifier-summary > div {
-  display: block;
-}
-
-.orders-center .order-paper .modifier-summary strong,
-.orders-center .order-paper .modifier-summary span {
-  color: var(--ros-text-muted);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  line-height: 1.3;
-}
-
-.orders-center .order-paper .modifier-summary strong::after {
-  content: ": ";
-}
-
-.orders-center .order-paper .order-detail-item p {
-  margin: 0 0 0 2.375rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ros-text);
-  font-size: 0.8125rem;
-  font-weight: 700;
-}
-
-.orders-center .order-paper .order-detail-item-main > strong:first-child {
-  color: var(--ros-text);
-  font-weight: 700;
-}
-
-.orders-center .order-paper .order-detail-item-main b {
-  font-size: 0.9375rem;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-.orders-center .order-paper .order-detail-item-main > strong:last-child {
-  color: var(--ros-text);
-  font-family: var(--ros-font-mono);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-/* "+N itens": a lista e cortada em quatro com o resto ANUNCIADO, nunca
-   escondido. Aberta, a coluna da comanda rola. */
-.orders-center .order-items-toggle {
-  position: relative;
-  justify-self: start;
-  min-block-size: 1.75rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ros-text);
-  font: inherit;
-  font-size: 0.875rem;
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-.orders-center .order-items-toggle::before {
-  content: "";
-  position: absolute;
-  inset: -0.5rem;
-}
-
-.orders-center .order-items-toggle:focus-visible {
-  outline: none;
-  border-radius: 4px;
-  box-shadow: var(--ros-focus-ring);
-}
-
-/* A CONTA: carimbo e nota a esquerda, soma e Total a direita. */
-.orders-center .order-paper > .channel-payment {
-  grid-template-columns: max-content minmax(0, 1fr) minmax(0, 14.25rem);
-  align-items: end;
-  column-gap: 0.5rem;
-  row-gap: 0.25rem;
-}
-
-.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="success"],
-.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="success"] > .channel-payment-callout-text {
-  display: contents;
-}
-
-.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="success"] > .channel-payment-callout-text > strong {
-  grid-column: 1 / 3;
-  justify-self: start;
-  margin-block-start: max(0px, calc(7% - 0.375rem));
-  margin-block-end: 0.375rem;
-}
-
-/* A dica ("Nao cobrar na entrega") e a lista das formas ficam cada uma na sua
-   linha, as duas na largura toda da esquerda (1 / 3). Lado a lado, a dica
-   media a trilha 1 (max-content) e a lista ficava com a sobra da 2: 18 px em
-   1280, e a forma (sem quebra) vazava por cima da soma. Agora nenhuma peca
-   mora so na trilha 1: ela mede 0 e a esquerda toda e a trilha 2. */
-.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="success"] > .channel-payment-callout-text > span {
-  grid-column: 1 / 3;
-  min-inline-size: 0;
-}
-
-/* O carimbo CANCELADO e item da grade: sem isto ele esticava na largura da
-   esquerda e a ponta girada subia por cima da regua de cima. */
-.orders-center .order-paper > .channel-payment > .order-stamp {
-  justify-self: start;
-  margin-block-start: max(0px, calc(7% - 0.375rem));
-}
-
-/* FOLGA DO GIRO na CONTA do canal: o giro (-4 graus, eixo a esquerda) levanta
-   a ponta direita em largura x sen 4 (< 7% da largura), e a ponta cruzava a
-   regua tracejada de cima em 3 a 10 px. A margem em % mede a largura da AREA
-   do carimbo, que limita a dele (max-inline-size: 100%): a ponta nunca cruza
-   a regua, qualquer que seja o texto. Desconta o respiro que ja existe: 8 px
-   da secao (pago e CANCELADO, acima), 12 px no aviso de cobrar (+ o do aviso). */
-.orders-center .order-paper > .channel-payment > .channel-payment-callout[data-tone="warning"] > .channel-payment-callout-text > strong {
-  margin-block-start: max(0px, calc(7% - 0.625rem));
-}
-
-/* Cancelado: o aviso do pagamento vira nota sem giro, sem folga de giro. */
-.orders-center .order-paper[data-cancelled="true"] > .channel-payment > .channel-payment-callout[data-tone="success"] > .channel-payment-callout-text > strong,
-.orders-center .order-paper[data-cancelled="true"] > .channel-payment > .channel-payment-callout[data-tone="warning"] > .channel-payment-callout-text > strong {
-  margin-block-start: 0;
-}
-
-.orders-center .order-paper > .order-comanda-pay {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 14.25rem);
-  align-items: end;
-  column-gap: 1.125rem;
-  row-gap: 0.25rem;
-}
-
-.orders-center .order-paper > .channel-payment > .channel-payment-sum {
-  grid-column: 3;
-  grid-row: 1 / span 8;
-  align-self: end;
-  margin: 0;
-}
-
-.orders-center .order-paper > .order-comanda-pay > .order-comanda-sum {
-  grid-column: 2;
-  grid-row: 1 / span 8;
-  align-self: end;
-  margin: 0;
-}
-
-.orders-center .order-paper > .channel-payment > .order-stamp,
-.orders-center .order-paper > .channel-payment > .channel-payment-callout,
-.orders-center .order-paper > .channel-payment > .channel-payment-methods,
-.orders-center .order-paper > .channel-payment > .channel-payment-changes,
-.orders-center .order-paper > .channel-payment > .channel-payment-divergence,
-.orders-center .order-paper > .channel-payment > .channel-payment-document-row,
-.orders-center .order-paper > .channel-payment > .order-comanda-pay-note {
-  grid-column: 1 / 3;
-  min-inline-size: 0;
-}
-
-.orders-center .order-paper > .order-comanda-pay > .order-comanda-stamp-area {
-  grid-column: 1;
-  min-inline-size: 0;
-}
-
-.orders-center .order-paper .channel-payment-callout {
-  display: grid;
-  justify-items: start;
-  gap: 0.5rem;
-  padding: 0.25rem 0 0 0.125rem;
-  border: 0;
-  background: none;
-  box-shadow: none;
-}
-
-.orders-center .order-paper .channel-payment-callout > svg {
-  display: none;
-}
-
-.orders-center .order-paper .channel-payment-callout-text {
-  display: grid;
-  justify-items: start;
-  gap: 0.5rem;
-}
-
-/* O CARIMBO: pago (sucesso), cobrar (perigo), cancelado (perigo). Caixa alta
-   so no CSS: o texto continua o do catalogo. */
-.orders-center .order-paper .channel-payment-callout-text strong,
-.orders-center .order-paper .order-stamp {
-  display: inline-block;
-  max-inline-size: 100%;
-  padding: 0.25rem 0.625rem;
-  border: 2.5px solid currentColor;
-  border-radius: 6px;
-  font-family: var(--ros-font-display);
-  font-size: 0.875rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  line-height: 1.25;
-  text-transform: uppercase;
-  transform: rotate(-4deg);
-  transform-origin: left center;
-}
-
-.orders-center .order-paper .channel-payment-callout[data-tone="success"],
-.orders-center .order-paper .order-stamp[data-tone="success"] {
-  color: var(--orders-stamp-ok);
-}
-
-.orders-center .order-paper .channel-payment-callout[data-tone="warning"],
-.orders-center .order-paper .order-stamp[data-tone="danger"] {
-  color: var(--orders-stamp-due);
-}
-
-.orders-center .order-paper .order-stamp[data-tone="warning"] {
-  color: var(--orders-stamp-warn);
-}
-
-/* Pedido cancelado: o carimbo e o CANCELADO; o aviso do pagamento vira nota. */
-.orders-center .order-paper[data-cancelled="true"] .channel-payment-callout-text strong {
-  margin-block-start: 0;
-  padding: 0;
-  border: 0;
-  font-family: inherit;
-  font-size: 0.8125rem;
-  letter-spacing: 0;
-  text-transform: none;
-  transform: none;
-}
-
-.orders-center .order-paper .channel-payment-callout-text span,
-.orders-center .order-paper .channel-payment-changes,
-.orders-center .order-paper .order-comanda-pay-note,
-.orders-center .order-paper .channel-payment-callout .channel-payment-change {
-  color: var(--ros-text-muted);
-  font-size: 0.8125rem;
-  line-height: 1.3;
-}
-
-.orders-center .order-paper .order-comanda-stamp-area {
-  display: grid;
-  justify-items: start;
-  gap: 0.5rem;
-  padding: 0.25rem 0 0 0.125rem;
-}
-
-.orders-center .order-paper .channel-payment-methods {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* A lista quebra POR FORMA (cada uma inteira na linha, se couber); so uma
-   forma mais larga que a esquerda inteira quebra por dentro. Nunca vaza. */
-.orders-center .order-paper .channel-payment-methods .channel-payment-method {
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  overflow-wrap: anywhere;
-  min-block-size: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ros-text-muted);
-  font-size: 0.8125rem;
-}
-
-/* Metodo a cobrar na porta: tinta cheia e negrito, nunca tinta apagada. */
-.orders-center .order-paper .channel-payment-methods .channel-payment-method[data-prepaid="false"] {
-  color: var(--orders-paper-ink);
-  font-weight: 800;
-}
-
-.orders-center .order-paper .channel-payment-sum,
-.orders-center .order-paper .order-comanda-sum {
-  display: grid;
-  gap: 0.25rem;
-}
-
-.orders-center .order-paper .channel-payment-sum > div,
-.orders-center .order-paper .order-comanda-sum > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.625rem;
-  padding: 0;
-  border: 0;
-  color: var(--ros-text-muted);
-  font-size: 0.875rem;
-}
-
-.orders-center .order-paper .channel-payment-sum dd,
-.orders-center .order-paper .order-comanda-sum dd {
-  margin: 0;
-  color: var(--ros-text);
-  font-family: var(--ros-font-mono);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.orders-center .order-paper .channel-payment-sum > .is-total,
-.orders-center .order-paper .order-comanda-sum > .is-total {
-  margin-block-start: 0.25rem;
-  padding: 0;
-  border: 0;
-  color: var(--ros-text);
-  font-size: 1rem;
-  font-weight: 800;
-}
-
-.orders-center .order-paper .channel-payment-sum > .is-total dt,
-.orders-center .order-paper .order-comanda-sum > .is-total dt {
-  color: var(--ros-text);
-  font-size: 0.9375rem;
-  white-space: nowrap;
-  font-weight: 800;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.orders-center .order-paper .channel-payment-sum > .is-total dd,
-.orders-center .order-paper .order-comanda-sum .order-detail-total {
-  color: var(--ros-text);
-  font-family: var(--ros-font-mono);
-  font-size: 1.125rem;
-  font-weight: 700;
-}
-
-.orders-center .order-paper .channel-payment-document-row {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: 0.75rem;
-}
-
-/* A9: DESTAQUE DE COMANDA. No papel o alerta nao tem cor de tela: e caixa
-   de fio forte com texto em negrito, como a impressora termica faria. A
-   divergencia de dinheiro, o valor a cobrar e o troco, e as observacoes da
-   entrega (a homologacao do iFood pede "com destaque") voltam a pesar. */
-.orders-center .order-paper .channel-payment-divergence,
-.orders-center .order-paper > .channel-delivery-observations,
-.orders-center .order-paper .channel-payment-callout[data-tone="warning"] .channel-payment-change {
-  margin: 0;
-  padding: 0.25rem 0.5rem;
-  border: 2px solid var(--orders-paper-ink);
-  border-radius: 4px;
-  background: none;
-  color: var(--orders-paper-ink);
-  font-size: 0.8125rem;
-  font-weight: 800;
-  line-height: 1.3;
-}
-
-/* O DESTINO: rotulo e modo em caixa alta pequena; endereco forte; codigos
-   numa linha mono. */
-.orders-center .order-paper > .channel-fulfillment,
-.orders-center .order-paper > .order-fulfillment-card {
-  gap: 0.1875rem;
-}
-
-.orders-center .order-paper .channel-card-head,
-.orders-center .order-paper > .order-fulfillment-card > header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.625rem;
-}
-
-.orders-center .order-paper .channel-card-kicker,
-.orders-center .order-paper > .order-fulfillment-card > header strong,
-.orders-center .order-paper .channel-mode {
-  min-block-size: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ros-text-muted);
-  font-size: 0.6875rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.orders-center .order-paper .channel-address {
-  padding: 0;
-  border: 0;
-  background: none;
-}
-
-.orders-center .order-paper .channel-address > svg {
-  display: none;
-}
-
-.orders-center .order-paper .channel-address-line {
-  font-size: 1.0625rem;
-  font-weight: 700;
-}
-
-.orders-center .order-paper .order-items-card .channel-order-observations {
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
-
-.orders-center .order-paper .channel-reference {
-  overflow-wrap: anywhere;
-  line-height: 1.4;
-  margin: 0;
-  color: var(--ros-text);
-  font-size: 0.875rem;
-  font-weight: 700;
-}
-
-.orders-center .order-paper .channel-code-tiles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.375rem;
-  margin-block-start: 0.25rem;
-}
-
-.orders-center .order-paper .channel-code-tile {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.375rem;
-  min-inline-size: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-family: var(--ros-font-mono);
-  font-size: 0.8125rem;
-}
-
-.orders-center .order-paper .channel-code-tile .channel-code-label {
-  color: var(--ros-text);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.orders-center .order-paper .channel-code-tile .channel-pickup-code {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ros-text);
-  font-size: 0.875rem;
-  font-weight: 700;
-}
-
-.orders-center .order-paper .channel-code-tile small {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.orders-center .order-paper .channel-code-tiles > .channel-code-tile + .channel-code-tile::before {
-  content: "·";
-  margin-inline-end: 0.375rem;
-  color: var(--ros-text-muted);
-}
-
-.orders-center .order-paper .channel-code-history,
-.orders-center .order-paper .channel-code-phone {
-  color: var(--ros-text-muted);
-  font-family: var(--ros-font-ui);
-  font-size: 0.75rem;
-}
-
-.orders-center .order-paper .channel-event-latest {
-  margin: 0;
-  padding: 0 0 0 0.875rem;
-  border: 0;
-  background: none;
-  font-size: 0.8125rem;
-}
-
-.orders-center .order-paper > .order-fulfillment-card > div {
-  padding: 0;
-  border: 0;
-}
-
-/* ==========================================================================
-   A ACAO (Onda 1, 11/11/2026, prototipo aprovado): o que o operador faz
-   agora. Em cima, o estado do pedido e o fechar; as linhas de retorno (ok,
-   alerta, erro); o numero grande do relogio; a decisao da vez com UM botao
-   primario; os fatos; o caminho do pedido; e no pe, os atalhos quietos.
-   Nada de cartao: a coluna e plana, como no prototipo.
-   ========================================================================== */
-/* O rotulo da coluna quando o cancelamento do iFood ainda corre: o chip,
-   sem caixa, com o ponto do tom. O fechar mora no canto da coluna, na linha
-   do rotulo pequeno, sem fileira propria. */
-.orders-center .order-action-state {
-  display: flex;
-  align-items: center;
-  min-block-size: 1.75rem;
-  padding: 0 3rem 0 0;
-}
-
-.orders-center .order-action > .order-action-state .channel-cancellation-chip {
-  gap: 0.625rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  font-size: 0.9375rem;
-  font-style: normal;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: none;
-  white-space: normal;
-}
-
-.orders-center .order-action > .order-action-state .channel-cancellation-chip::before {
-  content: "";
-  flex: none;
-  inline-size: 0.5625rem;
-  block-size: 0.5625rem;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-/* O tom do rotulo pelo estado, so na coluna da acao (prototipo): pedido e
-   sem resposta e nao avisado em alerta; negado e cancelado pelo parceiro em
-   perigo. Nunca o azul de informacao da folha da fila. */
-.orders-center .order-action > .order-action-state .channel-cancellation-chip[data-state="REQUESTED"],
-.orders-center .order-action > .order-action-state .channel-cancellation-chip[data-state="UNCONFIRMED_BY_PARTNER"],
-.orders-center .order-action > .order-action-state .channel-cancellation-chip[data-state="NOT_DELIVERED_TO_PARTNER"] {
-  color: var(--ros-warning-strong);
-}
-
-.orders-center .order-action > .order-action-state .channel-cancellation-chip[data-state="REFUSED_BY_PARTNER"],
-.orders-center .order-action > .order-action-state .channel-cancellation-chip[data-state="CANCELLED_BY_PARTNER"] {
-  color: var(--ros-danger-strong);
-}
-
-.orders-center .order-action > .order-detail-close {
-  display: grid;
-  place-items: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--ros-text-soft);
-}
-
-.orders-center .order-action > .order-detail-close:focus-visible {
-  outline: none;
-  box-shadow: var(--ros-focus-ring);
-}
-
-/* A nota do cancelamento (pedido, negado, sem resposta, nao avisado) sem
-   caixa: o rotulo da coluna ja tem o tom; a nota e texto, como as outras. */
-.orders-center .order-action .order-detail-body > .channel-cancel-state > .channel-code-result,
-.orders-center .order-action .order-detail-body > .channel-cancel-refused > .channel-code-result {
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--ros-text-muted);
-  font-size: 0.8125rem;
-  line-height: 1.45;
-}
-
-/* Nada da primeira linha passa por baixo do fechar. */
-.orders-center .order-action-eyebrow,
-.orders-center .order-action-lines,
-.orders-center .order-action .order-review-headline,
-.orders-center .order-action .channel-dispute-header,
-.orders-center .order-action .order-cancel-form > label {
-  padding-inline-end: 3rem;
-}
-
-/* As linhas de retorno: ok em verde, alerta e erro em vermelho, com o
-   ponto do tom. No maximo duas linhas cada na coluna da acao. */
-.orders-center .order-action-lines {
-  display: grid;
-  gap: 0.5625rem;
-}
-
-.orders-center .order-action-lines > .order-detail-landed,
-.orders-center .order-action-lines > .order-detail-action-error {
-  display: grid;
-  grid-template-columns: 0.5625rem minmax(0, 1fr) auto;
-  align-items: start;
-  column-gap: 0.625rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: 0.9375rem;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-.orders-center .order-action-lines > .order-detail-landed::before,
-.orders-center .order-action-lines > .order-detail-action-error::before {
-  content: "";
-  inline-size: 0.5625rem;
-  block-size: 0.5625rem;
-  margin-block-start: 0.375rem;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.orders-center .order-action-lines > .order-detail-landed[data-tone="ok"] {
-  color: var(--ros-success-strong);
-}
-
-.orders-center .order-action-lines > .order-detail-landed[data-tone="warn"] {
-  color: var(--ros-warning-strong);
-}
-
-.orders-center .order-action-lines > .order-detail-action-error,
-.orders-center .order-action-lines > .order-detail-landed[data-tone="danger"],
-.orders-center .order-action-lines > .order-action-late {
-  color: var(--ros-danger-strong);
-}
-
-.orders-center .order-action-lines .order-detail-action-error-dismiss {
-  position: relative;
-  min-block-size: 1.75rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ros-text-soft);
-  font: inherit;
-  font-size: 0.8125rem;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.orders-center .order-action-lines .order-detail-action-error-dismiss::before {
-  content: "";
-  position: absolute;
-  inset: -0.5rem;
-}
-
-.orders-center .order-action-lines .order-detail-action-error-dismiss:focus-visible {
-  outline: none;
-  border-radius: 4px;
-  box-shadow: var(--ros-focus-ring);
-}
-
-/* O numero grande: o rotulo pequeno em cima, o relogio embaixo. */
-.orders-center .order-action-lead {
-  display: grid;
-  gap: 0.375rem;
-}
-
-.orders-center .order-action-eyebrow {
-  color: var(--ros-text-muted);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.orders-center .order-action-big {
-  color: var(--ros-text);
-  font-family: var(--ros-font-display);
-  font-size: 2.875rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
-  line-height: 0.95;
-  white-space: nowrap;
-}
-
-.orders-center .order-action-lead[data-tone="warning"] .order-action-big {
-  color: var(--ros-warning-strong);
-}
-
-.orders-center .order-action-lead[data-tone="danger"] .order-action-big {
-  color: var(--ros-danger-strong);
-}
-
-/* O corpo da acao e plano: as secoes perdem a caixa de cartao. */
-/* O corpo e uma pilha; a faixa viva nao abre caixa propria aqui (as pecas
-   dela sobem para a pilha). Os dois resumos recolhidos do pe, eventos do
-   iFood e historico, dividem uma linha: o historico sobe para a linha dos
-   eventos, encostado a direita. */
-.orders-center .order-action .order-detail-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-}
-
-.orders-center .order-action .order-detail-body > .order-detail-section.channel-live-strip {
-  display: contents;
-}
-
-.orders-center .order-action .channel-live-strip > .channel-events:not([open]),
-.orders-center .order-action .order-detail-body > .order-timeline:not([open]) {
-  gap: 0;
-}
-
-/* Na pilha da coluna os eventos nao crescem: a sobra de altura do corpo
-   ficava toda dentro deles, longe do historico. */
-.orders-center .order-action .channel-live-strip > .channel-events {
-  flex: none;
-}
-
-.orders-center .order-action .order-detail-body > .channel-live-strip:has(> .channel-events:not([open])) + .order-timeline:not([open]) {
-  align-self: flex-end;
-  margin-block-start: -3.375rem;
-}
-
-.orders-center .order-action .channel-live-strip[aria-disabled="true"] > .channel-courier,
-.orders-center .order-action .channel-live-strip[aria-disabled="true"] > .channel-live-actions,
-.orders-center .order-action .channel-live-strip[aria-disabled="true"] > .channel-events {
-  opacity: 0.78;
-}
-
-.orders-center .order-action .order-detail-body > .order-detail-section,
-.orders-center .order-action .order-detail-body > .order-review-panel,
-.orders-center .order-action .order-detail-body > .channel-cancel-request,
-.orders-center .order-action .order-detail-body > .order-timeline {
-  display: grid;
-  gap: 0.625rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
-
-/* Avisar pronto e saiu para entrega: o botao na largura da coluna e a
-   explicacao embaixo dele. */
-.orders-center .order-action .order-detail-body > .channel-ready {
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: stretch;
-  gap: 0.375rem;
-}
-
-.orders-center .order-action .order-detail-confirm {
-  display: grid;
-  gap: 0.75rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-}
-
-/* A pergunta da decisao: titulo forte, subtitulo explicativo. */
-.orders-center .order-action .order-review-headline {
-  display: grid;
-  gap: 0.375rem;
-}
-
-.orders-center .order-action .order-review-headline > strong {
-  color: var(--ros-text);
-  font-size: 0.9375rem;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-/* O titulo do formulario que toma a coluna (cancelar no iFood). */
-.orders-center .order-action .order-detail-confirm .order-review-headline > strong {
-  font-family: var(--ros-font-display);
-  font-size: 1.25rem;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-}
-
-.orders-center .order-action .order-review-headline > span,
-.orders-center .order-action .channel-logistics-hint,
-.orders-center .order-action .channel-dispute-limits,
-.orders-center .order-action .channel-dispute-scenario {
-  margin: 0;
-  color: var(--ros-text-muted);
-  font-size: 0.8125rem;
-  line-height: 1.45;
-}
-
-/* Botoes em pilha: o primario alto, os outros no tamanho do fantasma. */
-.orders-center .order-action .order-review-actions,
-.orders-center .order-action .channel-dispute-actions,
-.orders-center .order-action .order-cancel-form > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 0.5rem;
-}
-
-/* O lider ocupa a linha; os fantasmas dividem a de baixo quando cabem. */
-.orders-center .order-action .order-review-actions > .ds-btn,
-.orders-center .order-action .channel-dispute-actions > .ds-btn,
-.orders-center .order-action .order-cancel-form > div > button {
-  flex: 1 1 auto;
-  min-inline-size: 0;
-}
-
-.orders-center .order-action .order-review-actions > .ds-btn[data-lead-action],
-.orders-center .order-action .channel-dispute-actions > .ds-btn[data-lead-action],
-.orders-center .order-action .channel-dispute-actions > p,
-.orders-center .order-action .order-cancel-form > div > button[data-lead-action] {
-  flex-basis: 100%;
-}
-
-.orders-center .order-action .channel-dispute-actions > .ds-btn:not([data-lead-action]),
-.orders-center .order-action .order-review-actions > .ds-btn:not([data-lead-action]) {
-  padding-inline: 0.75rem;
-  font-size: 0.875rem;
-}
-
-/* Com uma decisao do iFood na frente, o proximo passo vira fantasma e a
-   explicacao dele fica so para o leitor de tela: ela ja nao e a da vez. */
-.orders-center .order-action .order-detail-body[data-lead] > .channel-ready > .channel-logistics-hint {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.orders-center .order-action .ds-btn {
-  justify-content: center;
-  min-block-size: 2.875rem;
-  border-radius: 14px;
-  font-size: 0.9375rem;
-  font-weight: 700;
-}
-
-/* UM LIDER POR VEZ. O JSX marca o unico botao da vez (`data-lead-action`):
-   so ele e alto e leva a cor de destaque. Todo outro primario ou perigo da
-   coluna e fantasma de tamanho normal, com o mesmo handler, o mesmo texto e o
-   mesmo desabilitado. O confirmar destrutivo de um formulario em foco lidera
-   em tinta cheia, sem a cor de destaque (prototipo `ifood-recusar`). */
-.orders-center .order-action .ds-btn-primary:not([data-lead-action]),
-.orders-center .order-action .ds-btn-danger:not([data-lead-action]) {
-  border: 1px solid var(--ros-border-strong);
-  background: transparent;
-  box-shadow: none;
-  color: var(--ros-text);
-}
-
-.orders-center .order-action .ds-btn-primary:not([data-lead-action]):disabled,
-.orders-center .order-action .ds-btn-danger:not([data-lead-action]):disabled {
-  color: var(--ros-text-muted);
-}
-
-.orders-center .order-action .ds-btn[data-lead-action],
-.orders-center .order-action .order-cancel-form button[data-lead-action] {
-  min-block-size: 3.5rem;
-  border-radius: 16px;
-  font-size: 1rem;
-  font-weight: 800;
-}
-
-.orders-center .order-action .ds-btn-danger[data-lead-action],
-.orders-center .order-action .order-cancel-form button[data-lead-action],
-.orders-center .order-action .channel-cancel-reopen .ds-btn-primary[data-lead-action],
-.orders-center .order-action .order-storefront-run .ds-btn-primary[data-lead-action] {
-  border-color: transparent;
-  background: var(--ros-text);
-  color: var(--ros-canvas);
-}
-
-.orders-center .order-action .ds-btn-danger[data-lead-action]:disabled,
-.orders-center .order-action .order-cancel-form button[data-lead-action]:disabled,
-.orders-center .order-action .channel-cancel-reopen .ds-btn-primary[data-lead-action]:disabled,
-.orders-center .order-action .order-storefront-run .ds-btn-primary[data-lead-action]:disabled {
-  background: var(--ros-surface-soft);
-  color: var(--ros-text-muted);
-}
-
-/* "Reabrir pedido" lider ocupa a linha, como todo lider da coluna (prototipo
-   `ifood-cancel-negado`): a moldura antiga o deixava encostado a esquerda. */
-.orders-center .order-action .channel-cancel-reopen .ds-btn-primary[data-lead-action] {
-  justify-self: stretch;
-}
-
-/* Os prazos da disputa e do cancelamento do cliente: grandes, no alto. */
-.orders-center .order-action .channel-dispute-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.25rem 0.75rem;
-}
-
-.orders-center .order-action .channel-dispute-countdown {
-  color: var(--ros-text);
-  font-family: var(--ros-font-display);
-  font-size: 1.75rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-  line-height: 1.05;
-}
-
-/* O prazo da disputa e do cliente mora num <header> da secao: o rotulo de
-   cartao (caixa alta miuda) nao vale para ele. */
-.orders-center .order-action .order-detail-body > .order-detail-section > header .channel-dispute-countdown {
-  color: var(--ros-text);
-  font-size: 1.25rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  text-transform: none;
-}
-
-/* O PRAZO DA FRENTE (Onda 2, 2a): o nome da decisao vira linha de alerta
-   (ponto e texto, sem caixa), o rotulo pequeno em cima e o numero grande
-   embaixo, no mesmo desenho do numero grande da coluna. */
-.orders-center .order-action .channel-dispute-header > .channel-dispute-chip {
-  gap: 0.625rem;
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--ros-danger-strong);
-  font-size: 0.9375rem;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: none;
-  white-space: normal;
-}
-
-.orders-center .order-action .channel-dispute-header > .channel-dispute-chip > svg {
-  display: none;
-}
-
-.orders-center .order-action .channel-dispute-header > .channel-dispute-chip::before {
-  content: "";
-  flex: none;
-  inline-size: 0.5625rem;
-  block-size: 0.5625rem;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.orders-center .order-action .channel-dispute-header > .channel-dispute-deadline {
-  display: grid;
-  flex-basis: 100%;
-  gap: 0.375rem;
-  margin-block-start: 0.375rem;
-}
-
-.orders-center .order-action .channel-dispute-deadline > .channel-dispute-eyebrow {
-  color: var(--ros-text-muted);
-  font-size: 0.875rem;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.orders-center .order-action .order-detail-body > .order-detail-section > header > .channel-dispute-deadline > .channel-dispute-countdown {
-  color: var(--ros-text);
-  font-family: var(--ros-font-display);
-  /* 68 px (D8): medido sem rolagem em 1366x820, 1440x820 e 1536x830. */
-  font-size: 4.25rem;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 0.95;
-  white-space: nowrap;
-}
-
-/* O pedido do cliente e nota, como no prototipo: o rotulo ja e a linha de
-   alerta. */
-.orders-center .order-action .order-detail-body > .channel-consumer-cancel > strong {
-  color: var(--ros-text-muted);
-  font-size: 0.8125rem;
-  font-weight: 400;
-  line-height: 1.45;
-}
-
-/* Dois prazos na coluna: so o da decisao da frente e grande. */
-.orders-center .order-action .order-detail-body[data-lead="dispute"] > .channel-consumer-cancel > header .channel-dispute-countdown,
-.orders-center .order-action .order-detail-body[data-lead="consumer"] > .channel-dispute > header .channel-dispute-countdown {
-  font-family: var(--ros-font-mono);
-  font-size: 0.9375rem;
-  font-weight: 700;
-}
-
-/* Lista de motivos: rola por dentro do formulario, com o total dito no
-   rotulo; os botoes ficam embaixo dela, sempre a vista. */
-.orders-center .order-action .order-reject-reasons {
-  max-block-size: min(12rem, 28vh);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-
-.orders-center .order-action .order-reject-count {
-  margin-inline-start: 0.375rem;
-  color: var(--ros-text-muted);
-  font-weight: 600;
-}
-
-/* Fatos: chave forte a esquerda, valor apagado a direita. */
-.orders-center .order-action .order-production-card > header {
-  display: none;
-}
-
-.orders-center .order-action .order-production-list {
-  display: grid;
-  gap: 0.4375rem;
-}
-
-.orders-center .order-action .order-production-chip {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-  min-block-size: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--ros-text-muted);
-  font-size: 0.875rem;
-}
-
-.orders-center .order-action .order-production-chip > b {
-  color: var(--ros-text);
-  font-weight: 700;
-}
-
-.orders-center .order-action .order-production-chip > span::before {
-  display: none;
-}
-
-/* A parte viva da entrega na coluna da acao. */
-
-/* O entregador e um fato de uma linha: nome e veiculo, sem avatar. */
-.orders-center .order-action .channel-courier {
-  min-block-size: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-}
-
-.orders-center .order-action .channel-courier > .channel-courier-avatar,
-.orders-center .order-action .channel-courier > .channel-courier-photo {
-  display: none;
-}
-
-.orders-center .order-action .channel-courier > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.5rem;
-  font-size: 0.875rem;
-}
-
-/* As acoes secundarias da entrega sao LINKS QUIETOS: texto sem caixa, alvo
-   de 44 px. Aberto, o campo da coleta ou da entrega ocupa a linha. */
-.orders-center .order-action .channel-live-actions {
-  column-gap: 1.25rem;
-  row-gap: 0;
-}
-
-.orders-center .order-action .channel-tracking > .ds-btn,
-.orders-center .order-action .channel-code-check > .ds-btn {
-  justify-content: flex-start;
-  gap: 0.375rem;
-  min-block-size: 2.75rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  color: var(--ros-text-soft);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.orders-center .order-action .channel-tracking > .ds-btn:disabled {
-  color: var(--ros-text-muted);
-}
-
-/* O CAMINHO DO PEDIDO: um ponto por passo, a hora registrada a direita. */
-.orders-center .order-path {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.orders-center .order-path-step {
-  display: grid;
-  grid-template-columns: 1.125rem minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 0.625rem;
-  min-block-size: 1.5rem;
-  color: var(--ros-text-soft);
-  font-size: 0.875rem;
-}
-
-.orders-center .order-path-dot {
-  justify-self: center;
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 2px var(--ros-text-muted);
-}
-
-.orders-center .order-path-step[data-state="done"] > .order-path-dot {
-  background: var(--ros-text-soft);
-  box-shadow: none;
-}
-
-.orders-center .order-path-step[data-state="now"] {
-  color: var(--ros-text);
-  font-weight: 700;
-}
-
-.orders-center .order-path-step[data-state="now"] > .order-path-dot {
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
-  box-shadow: none;
-}
-
-.orders-center .order-path-step > time {
-  color: var(--ros-text-muted);
-  font-family: var(--ros-font-mono);
-  font-size: 0.75rem;
-  font-weight: 500;
-}
-
-/* O historico e os eventos: links quietos que abrem por dentro, lado a
-   lado numa linha so. */
-.orders-center .order-action .order-detail-body > .order-timeline > summary,
-.orders-center .order-action .channel-live-strip > .channel-events > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  inline-size: auto;
-  min-block-size: 2.75rem;
-  margin: 0;
-  padding: 0;
-  color: var(--ros-text-soft);
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
-.orders-center .order-action .order-detail-body > .order-timeline > summary strong {
-  color: inherit;
-  font-size: inherit;
-  font-weight: inherit;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-/* Na linha dividida, a contagem do historico e o chevron dos eventos ficam
-   para o leitor de tela: os dois rotulos cabem lado a lado na coluna. */
-.orders-center .order-action .order-detail-body > .order-timeline:not([open]) > summary span {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.orders-center .order-action .channel-live-strip > .channel-events:not([open]) > summary > svg {
-  display: none;
-}
-
-/* OS ATALHOS QUIETOS no pe: abrir mesa, ver cozinha, editar, cancelar. */
-.orders-center .order-action-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 0.875rem;
-}
-
-.orders-center .order-action-foot svg {
-  display: none;
-}
-
-.orders-center .order-action-foot > .order-detail-links {
-  display: contents;
-}
-
-.orders-center .order-action-foot > .order-detail-links button,
-.orders-center .order-action-foot > footer > button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-block-size: 2.75rem;
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  box-shadow: none;
-  color: var(--ros-text-soft);
-  font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.orders-center .order-action-foot > footer {
-  display: contents;
-}
-
-/* "Receber R$ X" e dinheiro a cobrar: fantasma de verdade, nao link. */
-.orders-center .order-action-foot > .order-detail-links .order-detail-receive {
-  flex: 1 1 100%;
-  justify-content: center;
-  border: 1px solid var(--ros-border-strong);
-  border-radius: 14px;
-  padding-inline: 1rem;
-  color: var(--ros-text);
-  font-weight: 700;
-}
-
-/* A decisao do aceite e uma nota curta de uma linha; a explicacao continua
-   para o leitor de tela. */
-.orders-center .order-action .order-detail-body > .order-review-panel > .order-review-headline > strong {
-  color: var(--ros-text-muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
-.orders-center .order-action .order-detail-body > .order-review-panel > .order-review-headline > span {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.orders-center .order-action-foot > footer > button:focus-visible {
-  outline: none;
-  box-shadow: var(--ros-focus-ring);
-}
-
-/* FOCO: com um formulario aberto ele toma a coluna. O relogio, os fatos, o
-   caminho e os atalhos saem de cena ate o Voltar. */
-.orders-center .order-action[data-focus="form"] .order-action-lead,
-.orders-center .order-action[data-focus="form"] .order-path,
-.orders-center .order-action[data-focus="form"] .order-production-card,
-.orders-center .order-action[data-focus="form"] .order-detail-body > .channel-ready,
-.orders-center .order-action[data-focus="form"] .order-detail-body > .order-detail-section.channel-live-strip,
-.orders-center .order-action[data-focus="form"] .order-timeline,
-.orders-center .order-action[data-focus="form"] > .order-action-foot {
-  display: none;
-}
-
-/* DECISAO NA FRENTE (Onda 2, 2b): a disputa ou o pedido do cliente
-   acionavel toma a coluna como no prototipo. O caminho e o relogio ja saem
-   pelo JSX; o resto sai aqui e volta sozinho quando a decisao sai. */
-.orders-center .order-action[data-focus="decision"] .order-production-card,
-.orders-center .order-action[data-focus="decision"] .order-detail-body > .channel-ready,
-.orders-center .order-action[data-focus="decision"] .order-detail-body > .order-detail-section.channel-live-strip,
-.orders-center .order-action[data-focus="decision"] .order-timeline,
-.orders-center .order-action[data-focus="decision"] > .order-action-foot {
-  display: none;
-}
-
-/* Decisao pendente SEM permissao: o proximo passo e o pe ficam (A2); saem
-   so a faixa viva e o historico, para a coluna caber sem rolar. */
-.orders-center .order-action[data-focus="locked"] .order-detail-body > .order-detail-section.channel-live-strip,
-.orders-center .order-action[data-focus="locked"] .order-timeline {
-  display: none;
 }

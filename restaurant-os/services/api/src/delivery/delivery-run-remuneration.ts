@@ -70,7 +70,6 @@ export type RemunerationStopInput = {
   distanceMeters: number | null;
   plannedLegMeters: number | null;
   deliveryFeeCents: number | null;
-  quotedFeeCents?: number | null;
 };
 
 export function remunerationOf(input: {
@@ -101,7 +100,6 @@ export function remunerationOf(input: {
         // a planejada quando nao.
         outboundMeters: stop.distanceMeters ?? stop.plannedLegMeters,
         deliveryFeeCents: stop.deliveryFeeCents,
-        quotedFeeCents: stop.quotedFeeCents ?? null,
       },
       input.deliveryConfig,
       input.regionalization,

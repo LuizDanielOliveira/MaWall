@@ -307,7 +307,6 @@ jobs:
       DEADLINE_MONITOR_ENABLED: "false"
       OUTCOME_MONITOR_ENABLED: "false"
       INITIATIVE_MONITOR_ENABLED: "false"
-      READY_OVERDUE_SCAN_ENABLED: "false"
 
     defaults:
       run:

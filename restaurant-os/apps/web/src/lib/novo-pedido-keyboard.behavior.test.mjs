@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { click, input, waitFor } from "./test-support/component-harness.mjs";
-import { $, builder, button, choice, clearHeld, DESENHO_NOVO, key, PONTO, product, settle, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
+import { $, button, clearHeld, key, setupNovoPedido, tile, unmountAll, waitOutcome } from "./test-support/novo-pedido-fixture.mjs";
 
 /*
  * O TECLADO DO "NOVO PEDIDO" (W1, 08/11/2026).
@@ -125,76 +125,12 @@ test("B1: Enter na busca abre a montagem com o foco nela, nunca no body", async 
   search.focus();
   await input(search, "smash");
   await key(search, { key: "Enter" });
-  await waitFor(builder, "a montagem nao abriu");
+  await waitFor(() => $(".np-build"), "a montagem nao abriu");
   await waitFor(
-    () => document.activeElement !== document.body && builder()?.contains(document.activeElement),
+    () => document.activeElement !== document.body && $(".np-build")?.contains(document.activeElement),
     "o foco ficou fora da montagem",
   );
   assert.notEqual(document.activeElement?.id, "np-build-back", "o foco parou no Voltar com as escolhas na tela");
-  await view.unmount();
-});
-
-/*
- * B1 com o detalhe atrasado ou que falha (2a revisao, 13/11/2026), nos dois
- * modais (folha >= 1280 e montagem antiga a 1024). A lista traz o grupo so
- * como referencia: ate o detalhe chegar nao ha o que escolher.
- */
-const SO_REFERENCIA = [
-  product("smash", "Smash Duplo", 3890, { modifierGroups: [{ modifierGroupId: PONTO.id }] }),
-  product("coca", "Coca-Cola Lata", 800),
-];
-const smashFull = () => product("smash", "Smash Duplo", 3890, { modifierGroups: [{ modifierGroup: PONTO }] });
-const focused = () => document.activeElement;
-
-test("B1: detalhe atrasado: o foco espera na montagem (nunca no Voltar) e vai a 1a escolha quando ele chega", async () => {
-  let release = () => undefined;
-  const gate = new Promise((resolve) => {
-    release = resolve;
-  });
-  const np = setupNovoPedido({
-    products: SO_REFERENCIA,
-    productDetail: async (id) => {
-      await gate;
-      return id === "smash" ? smashFull() : SO_REFERENCIA.find((item) => item.id === id);
-    },
-  });
-  const view = await np.open();
-  await click(tile("Smash Duplo"));
-  await waitFor(() => builder()?.hasAttribute("data-wait"), "a montagem nao esperou o detalhe");
-  await settle(120);
-  assert.ok(focused()?.id !== "np-build-back", "esperando o detalhe, o foco pousou no Voltar");
-  assert.ok(focused() === builder(), "esperando o detalhe, o foco nao ficou na propria montagem");
-  release();
-  await waitFor(() => choice(), "o detalhe chegou e as escolhas nao apareceram");
-  await waitFor(
-    () => builder()?.contains(focused()) && focused() !== builder() && focused()?.id !== "np-build-back",
-    "o detalhe chegou e o foco nao foi a 1a escolha",
-  );
-  assert.ok(!builder().hasAttribute("data-wait"), "a montagem continuou esperando com o detalhe na tela");
-  await view.unmount();
-});
-
-test("B1: detalhe que falha: o foco que esperava na montagem vai ao Tentar de novo (folha) ou ao Voltar (montagem antiga), nunca ao body", async () => {
-  const np = setupNovoPedido({
-    products: SO_REFERENCIA,
-    productDetail: async () => {
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      throw Object.assign(new Error("rede"), { status: 0 });
-    },
-  });
-  const view = await np.open();
-  await click(tile("Smash Duplo"));
-  await waitFor(() => builder()?.hasAttribute("data-wait"), "a montagem nao esperou o detalhe");
-  await settle(60);
-  assert.ok(focused() === builder(), "esperando o detalhe, o foco nao ficou na propria montagem");
-  await waitFor(() => !builder()?.hasAttribute("data-wait"), "a montagem continuou esperando depois da falha");
-  // A folha (>= 1280) leva ao "Tentar de novo", como a barreira do pedaco preguicoso;
-  // a montagem antiga, ao Voltar (o "Tentar de novo" ao lado).
-  const alvo = DESENHO_NOVO ? "npm-retry" : "np-build-back";
-  await waitFor(() => focused()?.id === alvo, `com o detalhe que falhou o foco nao foi a ${alvo}`);
-  assert.ok(focused() !== document.body);
-  // A montagem antiga diz o erro e oferece o "Tentar de novo" ao lado.
-  if (!DESENHO_NOVO) assert.match(builder().textContent, /novoPedido\.build\.error[\s\S]*novoPedido\.build\.retry/);
   await view.unmount();
 });
 

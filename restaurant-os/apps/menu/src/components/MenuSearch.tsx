@@ -70,7 +70,7 @@ export const MenuSearch = forwardRef<
 
       {/* Live region: quem usa leitor de tela precisa saber quantos itens
           sobraram sem ter que varrer a lista inteira. */}
-      {value && resultCount != null ? (
+      {value ? (
         <p className="shop-search__count" role="status">
           {resultCount === 0
             ? t.menu.searchNone(value)

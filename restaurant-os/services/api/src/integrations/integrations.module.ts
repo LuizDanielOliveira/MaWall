@@ -13,7 +13,6 @@ import {
 import { CsvBrPosAdapter } from './adapters/csv-br-pos.adapter';
 import { FixtureBrPosAdapter } from './adapters/fixture-br-pos.adapter';
 import { IfoodAdapter } from './adapters/ifood.adapter';
-import { NinetyNineFoodAdapter } from './adapters/ninetynine-food.adapter';
 import { NuvemFiscalAdapter } from './adapters/nuvem-fiscal.adapter';
 // Os tres transportes e o token `INTEGRATION_HTTP_TRANSPORT` saiam importados
 // aqui e nao eram usados por nada: sobraram da mudanca que levou o transporte
@@ -31,7 +30,6 @@ import { IntegrationReconciliationService } from './integration-reconciliation.s
 import { IntegrationSyncService } from './integration-sync.service';
 import { DeliveryModule } from '../delivery/delivery.module';
 import { InventoryModule } from '../inventory/inventory.module';
-import { ProductsModule } from '../products/products.module';
 import { BackgroundJobLeaseService } from '../background-jobs/background-job-lease.service';
 import { BackgroundJobWatermarkService } from '../background-jobs/background-job-watermark.service';
 import { CatalogImportController } from './catalog-import.controller';
@@ -47,8 +45,6 @@ import { ChannelFinanceController } from './channel-finance.controller';
 import { ChannelFinanceService } from './channel-finance.service';
 import { ChannelMerchantController } from './channel-merchant.controller';
 import { ChannelMerchantService } from './channel-merchant.service';
-import { NinetyNineFoodMenuService } from './ninetynine-food-menu.service';
-import { ninetyNineFoodProductionOpen } from './ninetynine-food-production';
 import { ChannelFinanceReconciliationService } from './channel-finance-reconciliation.service';
 import { IntegrationAuthorityController } from './integration-authority.controller';
 import { IntegrationAuthorityPolicyService } from './integration-authority-policy.service';
@@ -79,11 +75,6 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
     CommercialModule,
     InventoryModule,
     DeliveryModule,
-    // "Criar produto e vincular" nos itens retidos do iFood (07/11/2026): o
-    // produto nasce pelo `ProductsService.create`, com as mesmas regras do
-    // cardapio. Sem ciclo: `ProductsModule` so importa `AuthModule` e registra
-    // o `ChannelAvailabilityService` como classe, sem importar este modulo.
-    ProductsModule,
     // Gravador de uso indevido da API do iFood: alimentado pelo adapter
     // (token IFOOD_MISUSE_METRICS) e lido pela rota, pela sonda de metricas e
     // pelo motor de alertas. Modulo proprio porque o motor de alertas nao
@@ -142,7 +133,6 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
     // para "indisponivel".
     ChannelFinanceService,
     ChannelMerchantService,
-    NinetyNineFoodMenuService,
     // Registrada como CLASSE aqui, nao importada de `BackgroundJobsModule`:
     // aquele modulo importa ESTE, e o import de volta seria ciclo. O estado da
     // lease vive no Postgres, entao uma segunda instancia e inofensiva — a
@@ -157,7 +147,6 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
     CsvBrPosAdapter,
     NuvemFiscalAdapter,
     IfoodAdapter,
-    NinetyNineFoodAdapter,
     IfoodProductionGrantsService,
     IfoodOrdersScopeGuard,
     {
@@ -172,7 +161,6 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
         CsvBrPosAdapter,
         NuvemFiscalAdapter,
         IfoodAdapter,
-        NinetyNineFoodAdapter,
       ],
       useFactory: (
         config: ConfigService,
@@ -180,21 +168,12 @@ import { IFOOD_PRODUCTION_AUTHORIZATION } from './ifood-production-policy';
         _csv: CsvBrPosAdapter,
         nuvemFiscal: NuvemFiscalAdapter,
         ifood: IfoodAdapter,
-        ninetyNineFood: NinetyNineFoodAdapter,
       ) =>
         selectIntegrationAdapters(
           config.get<string>('NODE_ENV', 'development'),
           fixture,
           nuvemFiscal,
           ifood,
-          // 99Food so entra no registro com a flag PROPRIA ligada. Desligada
-          // (o padrao), a lista e byte a byte a de antes em todo ambiente.
-          config.get<string>('NINETYNINE_FOOD_ENABLED', 'false') === 'true'
-            ? ninetyNineFood
-            : undefined,
-          // Em producao a 99Food so entra com a chave de producao PROPRIA
-          // (`NINETYNINE_FOOD_PRODUCTION_ENABLED`), alem da de cima.
-          ninetyNineFoodProductionOpen((key) => config.get<string>(key)),
         ),
     },
     AdapterRegistryService,
@@ -288,31 +267,10 @@ export function selectIntegrationAdapters(
   fixture: FixtureBrPosAdapter,
   nuvemFiscal: NuvemFiscalAdapter,
   ifood: IfoodAdapter,
-  /**
-   * Opcional. Ausente = lista identica a de antes, em todo ambiente.
-   */
-  ninetyNineFood?: NinetyNineFoodAdapter,
-  /**
-   * Producao aberta para a 99Food (`NINETYNINE_FOOD_PRODUCTION_ENABLED`). So
-   * com ela o adaptador entra na lista de producao: o kernel abre os pontos
-   * de producao para a 99Food com a mesma chave (`ninetynine-food-production`).
-   */
-  ninetyNineFoodInProduction = false,
 ) {
   // Fixture data must never be capable of satisfying a production baseline.
   // CSV remains unadvertised until a production-safe source loader is bound.
   return nodeEnv === 'production'
-    ? [
-        nuvemFiscal,
-        ifood,
-        ...(ninetyNineFood && ninetyNineFoodInProduction
-          ? [ninetyNineFood]
-          : []),
-      ]
-    : [
-        fixture,
-        nuvemFiscal,
-        ifood,
-        ...(ninetyNineFood ? [ninetyNineFood] : []),
-      ];
+    ? [nuvemFiscal, ifood]
+    : [fixture, nuvemFiscal, ifood];
 }

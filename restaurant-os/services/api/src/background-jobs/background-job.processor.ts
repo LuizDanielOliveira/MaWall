@@ -39,7 +39,6 @@ import { ProjectionScheduler } from '../projections/projection.scheduler';
 import { PublicOrderExpiryService } from '../public-store/public-order-expiry.service';
 import { WebhookDeliveryService } from '../webhooks/webhook-delivery.service';
 import { IntegrationSyncService } from '../integrations/integration-sync.service';
-import { ReadyOverdueWatchService } from '../kitchen/ready-overdue-watch.service';
 import {
   type BackgroundJobLeaseExecutionContext,
   BackgroundJobLeaseService,
@@ -125,14 +124,6 @@ export class BackgroundJobProcessor {
      */
     @Optional()
     private readonly fiscalEmission?: FiscalEmissionService,
-    /*
-     * Pronto pelo tempo (15/11/2026), por ultimo e `@Optional()` pela mesma
-     * regra: o vigia do pronto vencido (`kitchen.ready-overdue.scan`). Vem de
-     * `ReadyOverdueModule`, que este modulo importa. Sem ele, o job falha com
-     * nome e o tique seguinte tenta de novo.
-     */
-    @Optional()
-    private readonly readyOverdueWatch?: ReadyOverdueWatchService,
   ) {}
 
   async process(
@@ -588,40 +579,6 @@ export class BackgroundJobProcessor {
           ...(await this.fiscalEmission.sweep({ signal: execution.signal })),
         };
       }
-      case BackgroundJobName.ReadyOverdueScan: {
-        // O vigia do pronto vencido: so avisa na Central, nunca escreve
-        // status. Cada efeito confere a lease na propria transacao. O relogio
-        // e o de AGORA, e nao o do slot: um slot atrasado julgaria o pedido
-        // com um relogio velho e fecharia um aviso que ainda vale.
-        if (!this.readyOverdueWatch) {
-          throw new Error('Ready overdue watch worker is unavailable');
-        }
-        const result = await this.readyOverdueWatch.scan(new Date(), execution);
-        // O socket deste processo nao tem cliente: a Central (na API) fica
-        // sabendo pelo publicador de efeitos, so quando algo mudou. Falha no
-        // aviso a tela nao desfaz o que ja foi gravado; a cadencia da tela
-        // cobre.
-        if (
-          result.raised + result.updated + result.resolved > 0 &&
-          this.realtimeEffects?.isReady()
-        ) {
-          const effectId = createHash('sha256')
-            .update(
-              `${BackgroundJobName.ReadyOverdueScan}:${scheduledAt.toISOString()}`,
-            )
-            .digest('hex')
-            .slice(0, 24);
-          try {
-            await this.realtimeEffects.publishOperationalAlertsInvalidated(
-              scheduledAt,
-              effectId,
-            );
-          } catch {
-            /* a Central rele na cadencia dela */
-          }
-        }
-        return { ...result };
-      }
       case BackgroundJobName.StoreOrderReviewRedact: {
         if (!this.storeOrderReviews) {
           throw new Error('Store order review redaction worker is unavailable');
@@ -729,13 +686,6 @@ export class BackgroundJobProcessor {
         // por filial (D9). Com o teto fechado a passada nao consulta nada.
         return (
           this.config.get<string>('FISCAL_ISSUE_ENABLED', 'auto') !== 'false'
-        );
-      case BackgroundJobName.ReadyOverdueScan:
-        // `auto` liga: o vigia so avisa, e um pedido parado depois do prazo
-        // sem aviso nenhum e pior que uma varredura que roda para nada.
-        return (
-          this.config.get<string>('READY_OVERDUE_SCAN_ENABLED', 'auto') !==
-          'false'
         );
     }
   }

@@ -35,9 +35,6 @@ describe('background jobs priority contract', () => {
         [BackgroundJobName.CardMachineInboxSync, 20],
         // Nota fiscal F3: a emissao, atras da caixa de entrada da Mini.
         [BackgroundJobName.FiscalIssue, 25],
-        // Pronto pelo tempo: o vigia do pronto vencido, logo atras do motor
-        // de alertas e na frente do dinheiro parado.
-        [BackgroundJobName.ReadyOverdueScan, 12],
       ]),
     );
     expect(

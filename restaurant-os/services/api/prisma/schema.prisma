@@ -128,8 +128,6 @@ enum OrderOrigin {
   PUBLIC_LINK
   /// Marketplace iFood.
   IFOOD
-  /// Marketplace 99Food. So e gravado por conexao 99Food com a venda liberada.
-  NINETYNINE_FOOD
 }
 
 enum OrderItemStatus {
@@ -905,7 +903,6 @@ model Branch {
   outboxNotificationDispositions OutboxNotificationDisposition[]
   inboxMessages      InboxMessage[]
   kafkaInboxAttempts KafkaInboxAttempt[]
-  approvalGrants     ApprovalGrant[]
   eventStoreEntries  EventStoreEntry[]
   idempotencyKeys    IdempotencyKey[]
 
@@ -1732,20 +1729,6 @@ model BranchSettings {
   criticalOrderThresholdMinutes Int     @default(35)
   allowDirectReadyFromOpen      Boolean @default(false)
   showDeliveredTicketsInKds     Boolean @default(false)
-  /// PRONTO PELO TEMPO (15/11/2026): quem diz que o pedido ficou pronto.
-  /// `KITCHEN_SCREEN` (padrao, o comportamento de antes) = a cozinha toca
-  /// Pronto no KDS e a Tela de Tudo so chama quando passa do prazo;
-  /// `TIME_CONFIRM` = no tempo de preparo o pedido sobe em Preparando e alguem
-  /// confirma com um toque. Nos dois modos o relogio NUNCA grava pronto
-  /// sozinho. TEXT com CHECK (migracao 20261115120000), nunca enum.
-  readyAuthority                String  @default("KITCHEN_SCREEN")
-  /// "Balcao tambem": o pedido de BALCAO entra no relogio. Desligado, so
-  /// entrega e retirada entram; mesa nunca entra.
-  readyClockCounter             Boolean @default(false)
-  /// Quando avisar o gerente na Central se ninguem confirmar o pronto:
-  /// `AT_DEADLINE` (no fim do prazo), `AFTER_5`, `AFTER_10` ou `OFF`. O aviso so
-  /// avisa: nada muda no pedido. TEXT com CHECK, nunca enum.
-  readyOverdueAlert             String  @default("AT_DEADLINE")
 
   // Mesa
   dirtyTableAlertMinutes             Int     @default(10)
@@ -1872,20 +1855,6 @@ model BranchSettings {
   /// Quando este teto fecha, o ticket NAO e recusado — cai para revisao humana.
   /// Recusa automatica continua nao existindo, de proposito.
   publicOrderAutoAcceptHourlyCap Int @default(20)
-
-  /// ACEITE AUTOMATICO NA ENTREGA: tres niveis, escolha da loja.
-  ///
-  /// `OFF` (padrao): a entrega do link sempre espera alguem aceitar.
-  /// `PAID_ONLINE`: aceita sozinho so a entrega ja paga pelo link (Pix ou cartao
-  /// online), que e o caso sem risco de trote: quem pagou nao esta brincando.
-  /// `ALL`: aceita sozinho toda entrega, inclusive a que paga na porta. E a
-  /// combinacao em que um pedido falso manda comida e entregador para a rua sem
-  /// ninguem olhar; por isso e escolha explicita, nunca padrao.
-  ///
-  /// So vale com `publicOrderAutoAccept` ligado. Teto por hora e remetente
-  /// reincidente continuam valendo nos tres niveis. Texto com CHECK no banco
-  /// (mesma gramatica de `publicCheckoutVariant`).
-  publicOrderAutoAcceptDelivery String @default("OFF")
 
   /// PRE-PAGAMENTO PIX: desligado, oferecido ou exigido por regra.
   ///
@@ -2083,7 +2052,7 @@ model BranchSettings {
   /// (`SHEET`, o modal de hoje). Em tela larga (>= 62rem) e sempre SHEET.
   publicProductVariant  String @default("PAGE")
   /// Checkout de uma tela (`SINGLE`, o de hoje) ou em etapas (`STEPS`).
-  publicCheckoutVariant String @default("STEPS")
+  publicCheckoutVariant String @default("SINGLE")
 
   /// Mostra a nota da loja ("4,8 · 120 avaliacoes")? Nasce desligado: a nota
   /// so aparece com `publicRatingMinReviews` avaliacoes, para uma loja nova
@@ -2406,8 +2375,6 @@ model User {
   aiChatUserRateLimit  AiChatUserRateLimit?      @relation("AiChatRateUser")
   aiRestaurantMemories AiRestaurantMemory[]    @relation("AiRestaurantMemoryCreator")
   heldPaymentTerminals PaymentTerminal[]       @relation("PaymentTerminalHolder")
-  approvalsGranted     ApprovalGrant[]         @relation("ApprovalGrantApprover")
-  approvalsRequested   ApprovalGrant[]         @relation("ApprovalGrantRequester")
 
   @@unique([tenantId, id])
   @@index([tenantId])
@@ -2532,34 +2499,6 @@ model RefreshToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-}
-
-/// APROVACAO DO GERENTE NA TELA DO CAIXA (10/11/2026).
-///
-/// O gerente digita o codigo do app dele na tela de quem esta no caixa; nasce
-/// um comprovante de uso unico, valido por 300 s, preso a acao, ao valor, a
-/// filial e a quem pediu. So o hash do comprovante fica no banco.
-model ApprovalGrant {
-  id                String    @id @default(uuid())
-  tenantId          String
-  branchId          String
-  action            String
-  maxAmountCents    Int
-  tokenHash         String    @unique
-  approverUserId    String
-  approverName      String
-  requestedByUserId String
-  expiresAt         DateTime
-  consumedAt        DateTime?
-  consumedRef       String?
-  createdAt         DateTime  @default(now())
-
-  // FKs compostas da conta (revisao do #527): filial e pessoas do MESMO tenant.
-  branch    Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Cascade)
-  approver  User   @relation("ApprovalGrantApprover", fields: [tenantId, approverUserId], references: [tenantId, id], onDelete: Cascade)
-  requester User   @relation("ApprovalGrantRequester", fields: [tenantId, requestedByUserId], references: [tenantId, id], onDelete: Cascade)
-
-  @@index([tenantId, branchId, createdAt])
 }
 
 /**
@@ -3255,13 +3194,6 @@ model DeliveryOrder {
   /// não menos. Depois da criação, só é escrito quando está `null` (pedido de
   /// balcão sem cotação prévia).
   distanceMeters         Int? // distância COBRADA (leg da rota, congelada na criação)
-  /// TAXA TROCADA NO PAINEL (10/11/2026): a cotacao da criacao fica aqui, a
-  /// taxa cobrada segue em `deliveryFeeCents`. Motivo nulo = taxa da cotacao.
-  quotedFeeCents         Int?
-  feeOverrideReason      String?
-  feeOverrideNote        String?
-  feeApprovedById        String?
-  feeApprovedByName      String?
   /// ETA do DESPACHO — CUMULATIVO DESDE A LOJA (19/09/2026).
   ///
   /// O QUE MUDOU, E POR QUE ESTE BLOCO TEVE DE SER REESCRITO. Ele dizia, com
@@ -4286,10 +4218,6 @@ model Product {
   /// Ordered additional photos; imageUrl remains the cover.
   galleryImageUrls        String[]    @default([])
   priceCents             Int
-  /// PRECO DE ANTES (Loja publica 2.0, 17/11/2026): o "De R$ X" riscado na
-  /// loja. Nulo e o normal (sem promocao). So e publicado quando e MAIOR que o
-  /// preco atual: um valor velho, abaixo do preco de hoje, simplesmente some.
-  compareAtCents         Int?
   /// DEPRECIADO como fonte de custo direta. Continua gravável (é o custo
   /// manual que o dono digita para pratos sem receita), mas NENHUM leitor
   /// pode usá-lo sozinho: a autoridade única é `resolveUnitCogs`
@@ -4957,17 +4885,6 @@ model Order {
   /// Dinheiro: com quanto o cliente vai pagar. Nulo = leva contado. O troco
   /// nao e gravado: a comanda e o recolhimento calculam sobre o que falta.
   cashTenderedCents  Int?
-  /// AJUSTES DO PEDIDO DO PAINEL (10/11/2026). O dinheiro mora na conta
-  /// (`Bill.discountCents`, linha do acrescimo); aqui fica o que foi pedido,
-  /// por que e quem aprovou, para a comanda e os relatorios. Motivo em
-  /// `AdjustmentReason` (CHECK na migracao 20261110180000).
-  discountCents          Int     @default(0)
-  discountReason         String?
-  discountNote           String?
-  discountApprovedById   String?
-  discountApprovedByName String?
-  surchargeName          String?
-  surchargeCents         Int     @default(0)
   status             OrderStatus  @default(DRAFT)
   createdBy          String
   sentAt             DateTime?
@@ -5114,25 +5031,6 @@ model KitchenTicket {
   /// migracao 20261106230000). Os avisos REMOVAL/CANCELLATION nascem CANCELLED
   /// e so existem para o papel.
   changeKind       String?
-  /// PRONTO PELO TEMPO (15/11/2026): o relogio da comanda, CONGELADO quando ela
-  /// nasce (`kitchen/ready-clock.ts`). Nulos = fora do relogio (mesa, balcao
-  /// sem a chave, comanda de antes da migracao). `readyDueAt` = "deve estar
-  /// pronta" (o +5 empurra); `readyDeadlineAt` = o prazo da loja (nunca muda).
-  /// CHECK `KitchenTicket_readyClock_check` (migracao 20261115120100): os dois
-  /// nascem juntos ou nenhum.
-  readyDueAt       DateTime?
-  readyDeadlineAt  DateTime?
-  /// Como o pronto foi dado: `KITCHEN` (toque no KDS ou no passe),
-  /// `TIME_CONFIRMED` (confirmado no tempo) ou `EARLY` (confirmado antes do
-  /// tempo). Nulo = comanda viva ou pronta antes desta coluna. TEXT com CHECK.
-  readyHow         String?
-  /// Quem deu o pronto (`effectiveActorId`). So o id: o nome e lido de `User`
-  /// na hora, e a anonimizacao do funcionario continua valendo.
-  readyById        String?
-  /// O +5 min: quando foi tocado e de onde o `readyDueAt` saiu, para o
-  /// desfazer devolver o valor exato. Os dois juntos ou nenhum (CHECK).
-  readySnoozedAt     DateTime?
-  readySnoozedFromAt DateTime?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
 
@@ -5238,20 +5136,6 @@ model Bill {
   discountCents   Int          @default(0)
   totalCents      Int          @default(0)
   paidCents       Int          @default(0)
-  /// Por que o desconto e quem aprovou (10/11/2026). Nulos = sem motivo
-  /// registrado (contas antigas, ou desconto sem motivo da tela velha).
-  discountReason         String?
-  discountNote           String?
-  discountApprovedById   String?
-  discountApprovedByName String?
-  /// O desconto passou do limite % da filial com o gerente (11/11/2026).
-  discountOverLimit      Boolean @default(false)
-  /// SERVICO DESTA CONTA, por cima do da filial: 0 a 20 (%). Nulo = o da casa.
-  serviceFeeOverridePercent Int?
-  serviceReason             String?
-  serviceNote               String?
-  serviceApprovedById       String?
-  serviceApprovedByName     String?
   closedBy        String?
   closedAt        DateTime?
   createdAt       DateTime     @default(now())

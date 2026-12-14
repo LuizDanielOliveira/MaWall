@@ -59,13 +59,10 @@ const [
       new URL("../features/novo-pedido/model/abilities.ts", import.meta.url),
       "utf8",
     ),
-    // A Sacola e as linhas dela (`SacolaLinha.tsx`, separadas em 68c3d23b1):
-    // um texto so, para a varredura nao encolher quando um pedaco muda de arquivo.
-    Promise.all(
-      ["Sacola.tsx", "SacolaLinha.tsx"].map((name) =>
-        readFile(new URL(`../features/novo-pedido/ui/${name}`, import.meta.url), "utf8"),
-      ),
-    ).then((parts) => parts.join("\n")),
+    readFile(
+      new URL("../features/novo-pedido/ui/Sacola.tsx", import.meta.url),
+      "utf8",
+    ),
   ]);
 
 test("the floor map edit affordance is wired to the manifest decision", () => {

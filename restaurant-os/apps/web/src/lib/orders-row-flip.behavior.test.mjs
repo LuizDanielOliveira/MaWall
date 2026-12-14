@@ -225,35 +225,6 @@ test("oito linhas que apenas trocam de grupo conservam as oito vagas de FLIP", a
   } finally { await view.unmount();env.restore(); }
 });
 
-test("paginar a fila nao e saida: a linha que vai para a pagina 2 nao deixa copia", async () => {
-  const { env, OrdersList, view } = await setup();
-  try {
-    const pagina1 = new Set(["r1", "r2", "p1"]);
-    const pagina2 = new Set(["p2", "c1"]);
-    await view.render(props(base(), { visibleIds: pagina1, layoutKey: "sem-recorte|agora|0" }));
-    assert.deepEqual(
-      [...view.element.querySelectorAll("[data-flip-id]")].map((row) => row.dataset.flipId),
-      ["r1", "r2", "p1"],
-    );
-    // A releitura empurra "p1" para a pagina seguinte, no MESMO recorte.
-    await view.render(props(base(), { visibleIds: new Set(["r1", "r2"]), layoutKey: "sem-recorte|agora|0" }));
-    assert.ok(!view.element.querySelector(".operation-exit-copy"), "linha paginada virou saida");
-    // Trocar de pagina e trocar de recorte: nada anima.
-    await view.render(props(base(), { visibleIds: pagina2, layoutKey: "sem-recorte|agora|1" }));
-    assert.ok(!view.element.querySelector(".operation-exit-copy"), "trocar de pagina virou saida");
-    assert.equal(env.animations.length, 0, "paginar animou");
-    assert.deepEqual(
-      [...view.element.querySelectorAll("[data-flip-id]")].map((row) => row.dataset.flipId),
-      ["p2"],
-      "Concluidos continua recolhido: a porta nao abre por paginacao",
-    );
-    void OrdersList;
-  } finally {
-    await view.unmount();
-    env.restore();
-  }
-});
-
 test("montar e refetch sem mudanca nao animam nada", async () => {
   const { env, view } = await setup();
   try {

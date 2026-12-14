@@ -46,7 +46,6 @@ const apiSource = read("./api.ts");
 const detailPanel = read("../components/orders/OrderDetailPanel.tsx");
 const ordersCenter = read("../components/orders/OrdersCenter.tsx");
 const orderCard = read("../components/orders/OrderCard.tsx");
-const nextActionTable = read("../components/orders/orders-next-action.ts");
 const cancellationChip = read(
   "../components/orders/ChannelCancellationChip.tsx",
 );
@@ -231,14 +230,11 @@ test("dispute ACCEPT reasons are the partner's list too — never a table in the
 });
 
 test("an iFood rejection requires a partner code; the public link keeps free text", () => {
-  // O botao trava sem codigo escolhido (marketplace: iFood e 99Food) ou sem
-  // motivo >= 3 (link). `usesPartnerReasons` e `isMarketplaceOrder`, que para
-  // o iFood responde o mesmo que `origin === "IFOOD"` (channel-origin.test).
+  // O botao trava sem codigo escolhido (iFood) ou sem motivo >= 3 (link).
   assert.match(
     detailPanel,
-    /\(usesPartnerReasons\s*\?\s*rejectCode === null \|\|[\s\S]{0,400}?:\s*rejectReason\.trim\(\)\.length < 3\)/,
+    /\(isIfoodOrder\s*\?\s*rejectCode === null\s*:\s*rejectReason\.trim\(\)\.length < 3\)/,
   );
-  assert.match(detailPanel, /const usesPartnerReasons = isMarketplaceOrder;/);
   // E o que sobe carrega o code exato que o parceiro devolveu.
   assert.match(detailPanel, /onReject\(reasonText, chosen\.code\)/);
   assert.match(
@@ -584,16 +580,7 @@ test("a selecao nunca e roubada do operador — nem por guard, nem sozinha", () 
     "a selecao automatica voltou: ela troca o pedido sob as maos do operador",
   );
   // E o selo da disputa abre a do prazo que ELE EXIBE, nao a primeira da API.
-  // A escolha saiu para uma funcao pura (Onda 3, A6), avaliada de verdade em
-  // `orders-dispute-strip.behavior.test.mjs`; aqui fica a ligacao.
-  assert.match(ordersCenter, /setSelectedOrderId\(target\)/);
-  // Entre as disputas que o selo conta (as fora de vista, Onda 3).
-  assert.match(ordersCenter, /const target = disputeToOpen\(unseenDisputes\);/);
-  const queueSource = readFileSync(
-    new URL("../components/orders/orders-queue.ts", import.meta.url),
-    "utf8",
-  );
-  assert.match(queueSource, /dispute\.orderId && dispute\.expiresAt === nearest/);
+  assert.match(ordersCenter, /item\.expiresAt === nearestDisputeDeadline/);
 });
 
 /*
@@ -631,19 +618,16 @@ test("an ACCEPTED iFood order is cancelled on the partner, never by the generic 
    * PAINEL enquanto o estado durar, e muda quando o parceiro responde.
    */
   assert.match(ordersCenter, /onCancelChannel=\{cancelChannelOrder\}/);
-  assert.match(
-    detailPanel,
-    /<ChannelCancellationChip/,
-    "o painel do detalhe nao mostra o estado do cancelamento",
-  );
-  // A linha da fila diz o estado pela TABELA do proximo passo (Onda 2):
-  // "Aguardando o iFood" enquanto o parceiro nao responde.
-  assert.match(orderCard, /const next = orderNextAction\(nextInput\);/);
-  assert.match(
-    nextActionTable,
-    /cancellation === "REQUESTED"[\s\S]{0,200}labelKey: "orders\.queueRow\.cancelPending"/,
-    "o estado 'solicitado' saiu da linha da fila",
-  );
+  for (const [nome, fonte] of [
+    ["o cartao da lista", orderCard],
+    ["o painel do detalhe", detailPanel],
+  ]) {
+    assert.match(
+      fonte,
+      /<ChannelCancellationChip/,
+      `${nome} nao mostra o estado do cancelamento`,
+    );
+  }
   assert.match(
     cancellationChip,
     /REQUESTED:\s*\{\s*key:\s*"orders\.channelCancel\.chip\.requested"/,
@@ -661,9 +645,7 @@ test("an ACCEPTED iFood order is cancelled on the partner, never by the generic 
   // jeito, mas oferecer o botao e convidar ao erro)...
   assert.match(
     detailPanel,
-    // `isMarketplaceOrder` cobre o iFood (e, desde 13/11/2026, a 99Food): o
-    // cancelamento generico continua proibido para os dois.
-    /order\.status === "DRAFT" &&\s*!isMarketplaceOrder &&\s*canCancel &&/,
+    /order\.status === "DRAFT" &&\s*!isIfoodOrder &&\s*canCancel &&/,
   );
   // ...o MESMO formulario de motivos dinamicos (um so bloco, usado duas
   // vezes), e o envio com o codigo exato do parceiro.
@@ -678,7 +660,7 @@ test("an ACCEPTED iFood order is cancelled on the partner, never by the generic 
   // Sem codigo escolhido o botao trava.
   assert.match(
     detailPanel,
-    /disabled=\{\s*!canCancel \|\|\s*cancelling \|\|\s*rejectCode === null \|\|\s*\(partnerReasonNeedsDetail &&\s*rejectDetail\.trim\(\)\.length < 3\)\s*\}/,
+    /disabled=\{!canCancel \|\| cancelling \|\| rejectCode === null\}/,
   );
   // A lista e consultada a cada abertura: os motivos validos para o pedido
   // aceito nao sao os do rascunho.
@@ -846,7 +828,7 @@ test("the acceptance SLA is a LIVE countdown with 'expiring' (< 2 min) and 'over
   // Card da lista: so iFood em DRAFT, com o mesmo relogio do card.
   assert.match(
     orderCard,
-    /isMarketplaceOrigin\(order\.origin\) && order\.status === "DRAFT"/,
+    /order\.origin === "IFOOD" && order\.status === "DRAFT"/,
   );
   assert.match(
     orderCard,

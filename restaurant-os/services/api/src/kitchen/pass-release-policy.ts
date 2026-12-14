@@ -1,5 +1,4 @@
 import { DeliveryStatus, OrderChannel, OrderOrigin } from '@prisma/client';
-import { isChannelOrderOrigin } from '../orders/channel-origin';
 
 /**
  * ATE ONDE O PASSE LEVA UM PEDIDO.
@@ -62,7 +61,7 @@ export const KITCHEN_DELIVER_CHANNEL_ORDER = 'KITCHEN_DELIVER_CHANNEL_ORDER';
 export function passReleaseVerdict(
   order: PassReleaseOrder,
 ): PassReleaseVerdict {
-  if (isChannelOrderOrigin(order.origin)) return 'CHANNEL_OWNS_CONCLUSION';
+  if (order.origin === OrderOrigin.IFOOD) return 'CHANNEL_OWNS_CONCLUSION';
   if (order.origin !== OrderOrigin.PUBLIC_LINK) return 'FLOOR';
   if (order.channel === OrderChannel.TAKEAWAY) return 'CUSTOMER_PICKUP';
   if (order.channel !== OrderChannel.DELIVERY) return 'FLOOR';

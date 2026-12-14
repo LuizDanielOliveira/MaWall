@@ -543,14 +543,6 @@ describe('ChannelScheduledOrdersService.openStrandedPreparations', () => {
       integrationReconciliationIssue: {
         findFirst: jest.fn(() => Promise.resolve(null)),
       },
-      // O relogio do pronto le o pedido na transacao que abre a comanda
-      // (`kitchen/ready-clock-context.ts`). Sem o metodo, a abertura lancava e
-      // o erro era engolido como `channel_stranded_order_failed`. Pedido nao
-      // achado = comanda fora do relogio; o relogio do encalhado e provado no
-      // banco (`ready-clock-birth.integration.spec.ts`).
-      order: {
-        findFirst: jest.fn(() => Promise.resolve(null)),
-      },
     };
     const prisma = {
       $queryRaw: jest.fn(() =>
