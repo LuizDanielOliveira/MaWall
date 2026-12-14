@@ -150,8 +150,8 @@
     "local:stop": "node ./scripts/local-workspace.mjs stop"
   },
   "devDependencies": {
-    "prettier": "3.9.6",
-    "turbo": "2.10.12",
+    "prettier": "3.10.2",
+    "turbo": "2.11.14",
     "typescript": "5.9.3"
   }
 }
