@@ -816,7 +816,24 @@
   height: 100%;
   border-radius: 999px;
   background: linear-gradient(90deg, var(--ros-accent), var(--ros-brand-strong));
-  transition: width 0.4s ease;
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  html:not([data-ros-power="lite"]) .rep-bar-track i {
+    transform-origin: left center;
+    transition:
+      transform var(--ros-duration-context, 360ms) var(--ros-ease-enter, ease-out),
+      width var(--ros-duration-base, 220ms) var(--ros-ease-standard, ease);
+  }
+  html:not([data-ros-power="lite"]) .rep-export-menu > summary > svg:last-child {
+    transition: transform var(--ros-duration-base, 220ms) var(--ros-ease-standard, ease);
+  }
+  html:not([data-ros-power="lite"]) .rep-export-menu[open] > summary > svg:last-child {
+    transform: rotate(180deg);
+  }
+  @starting-style {
+    html:not([data-ros-power="lite"]) .rep-bar-track i { transform: scaleX(0); }
+  }
 }
 
 .rep-bar-value {

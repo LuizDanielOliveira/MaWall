@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment } from "react";
 import "./rolling-number.css";
 
 /*
@@ -38,24 +38,9 @@ export function RollingNumber({
   value: string;
   className?: string;
 }) {
-  const previous = useRef<string[] | null>(null);
-  // Na primeira montagem cada coluna ja nasce no digito final; nas seguintes
-  // nasce no digito anterior (alinhado pela direita) e rola ate o novo no
-  // proximo quadro, para a transicao CSS ter um "de" e um "para".
-  const [settled, setSettled] = useState(true);
-
-  useEffect(() => {
-    const chars = [...value];
-    const before = previous.current;
-    previous.current = chars;
-    if (!before || before.join("") === chars.join("")) return;
-    setSettled(false);
-    const frame = window.requestAnimationFrame(() => setSettled(true));
-    return () => window.cancelAnimationFrame(frame);
-  }, [value]);
-
+  // As chaves estaveis preservam as pilhas. O CSS interpola do quadro atual,
+  // mesmo quando chega outro valor no meio da transicao.
   const chars = [...value];
-  const before = previous.current;
   const classes = ["ros-roll", className].filter(Boolean).join(" ");
   const words: { key: string; start: number; text: string }[] = [];
   let cursor = 0;
@@ -82,10 +67,6 @@ export function RollingNumber({
             {[...word.text].map((ch, offset) => {
               const index = word.start + offset;
               const fromRight = chars.length - index;
-              const prior =
-                before && !settled
-                  ? before[before.length - fromRight]
-                  : undefined;
               if (!isDigit(ch)) {
                 return (
                   <span key={`c${fromRight}`} className="ros-roll-col">
@@ -95,12 +76,11 @@ export function RollingNumber({
                   </span>
                 );
               }
-              const shown = prior !== undefined && isDigit(prior) ? prior : ch;
               return (
                 <span key={`d${fromRight}`} className="ros-roll-col">
                   <span
                     className="ros-roll-stack"
-                    style={{ transform: `translateY(-${Number(shown)}em)` }}
+                    style={{ transform: `translateY(-${Number(ch)}em)` }}
                   >
                     {[...DIGITS].map((digit) => (
                       <i key={digit}>{digit}</i>

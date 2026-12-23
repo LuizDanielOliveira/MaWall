@@ -54,9 +54,8 @@
 
 .ros-roll-stack {
   display: block;
-  transition: transform var(--ros-duration-story, 720ms)
-    var(--ros-ease-spring, ease-out);
-  will-change: transform;
+  transition: transform var(--ros-duration-context, 360ms)
+    var(--ros-ease-enter, ease-out);
 }
 
 .ros-roll-stack i {

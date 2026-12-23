@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 
 /*
  * AS ABAS DA GAVETA, COM A PELE DO DESIGN SYSTEM (`ds-tabs`/`ds-tab`).
@@ -37,6 +37,30 @@ export function KitTabs({
   className?: string;
 }) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const lastActive = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    const prev = lastActive.current;
+    const next = refs.current[tabs.findIndex(t => t.id === active)] ?? null;
+    lastActive.current = next;
+    if (!prev?.isConnected || !next || prev === next || document.hidden ||
+        document.documentElement.dataset.rosPower === "lite" ||
+        !window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches ||
+        typeof KeyframeEffect === "undefined" || !("pseudoElement" in KeyframeEffect.prototype)) return;
+
+    const a = prev.getBoundingClientRect();
+    const b = next.getBoundingClientRect();
+    const line = getComputedStyle(next, "::after");
+    const inset = parseFloat(line.left) + parseFloat(line.right);
+    if (!(Math.min(a.width, b.width) > inset) || Math.abs(a.top - b.top) > 3) return;
+    const dx = a.left - b.left + (a.width - b.width) / 2;
+    const scale = (a.width - inset) / (b.width - inset);
+    const slide = next.animate([
+      { transform: "translateX(" + dx + "px) scaleX(" + scale + ")" },
+      { transform: "none" },
+    ], { pseudoElement: "::after", duration: 220, easing: "cubic-bezier(.2,0,0,1)" });
+    return () => slide.cancel();
+  }, [active]);
+
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const last = tabs.length - 1;
     const next =

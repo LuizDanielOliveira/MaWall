@@ -106,7 +106,7 @@ export function Button({
         {iconRight}
       </span>
       {busy ? (
-        <span className="ds-btn-state" aria-hidden="true">
+        <span key={actionState} className="ds-btn-state" aria-hidden="true">
           {actionState === "loading" ? (
             <LoaderCircle className="ds-btn-spinner" />
           ) : (

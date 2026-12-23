@@ -400,6 +400,35 @@ button.ds-metric-clickable {
   margin-bottom: 4px;
 }
 
+@media screen and (prefers-reduced-motion: no-preference) {
+  html:not([data-ros-power="lite"]) .ds-empty-icon {
+    animation: ds-empty-land var(--ros-duration-spring, 480ms) var(--ros-ease-spring, ease-out);
+  }
+  html:not([data-ros-power="lite"]) .ds-btn-state {
+    animation: ds-state-in var(--ros-duration-fast, 140ms) var(--ros-ease-enter, ease-out);
+  }
+  html:not([data-ros-power="lite"]) .ds-toggle-track {
+    transition: background-color var(--ros-duration-base, 220ms) var(--ros-ease-standard, ease);
+  }
+  html:not([data-ros-power="lite"]) .ds-toggle-thumb {
+    transition: transform var(--ros-duration-base, 220ms) var(--ros-ease-standard, ease);
+  }
+  html:not([data-ros-power="lite"]) .ds-toggle:not(.is-disabled):active .ds-toggle-thumb {
+    transform: translateX(1px) scaleX(1.12);
+  }
+  html:not([data-ros-power="lite"]) .ds-toggle:not(.is-disabled):active input:checked + .ds-toggle-track .ds-toggle-thumb {
+    transform: translateX(15px) scaleX(1.12);
+  }
+}
+@keyframes ds-empty-land {
+  from { transform: translateY(5px) rotate(-6deg) scale(.92); }
+  to { transform: none; }
+}
+@keyframes ds-state-in {
+  from { opacity: 0; transform: scale(.86); }
+  to { opacity: 1; transform: none; }
+}
+
 .ds-empty-title {
   font-size: 1rem;
   font-weight: 800;
